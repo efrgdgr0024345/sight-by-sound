@@ -1,5 +1,7 @@
 # sight-by-sound
 
+See [Project rules 1.1](PROJECT_RULES.md) for the agreed design and release criteria.
+
 ## Browser prototype
 
 Run `python3 -m http.server 3000 --bind 127.0.0.1` from the checkout and open http://localhost:3000 on that computer. For a phone, serve index.html, app.js and motion.js over HTTPS with JavaScript MIME types for .js. Motion, tapping and edge tracking need no downloads beyond the three site files. Run `node --test test.mjs` for synthetic checks.
