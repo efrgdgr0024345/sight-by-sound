@@ -40,11 +40,16 @@ export function expansion(points, seconds) {
     }
     if(count>=4) rates[Math.floor(p.x*3/W)].push(sum/weight/seconds)
   }
-  return rates.map(r=>{
+  // A wide object can straddle a boundary. Give more weight to the
+  // zone carrying most of the expanding surface than to a narrow edge.
+  const support=rates.map(r=>r.filter(value=>value>.14).length)
+  const largest=Math.max(1,...support)
+  return rates.map((r,zone)=>{
     // Require a cluster of expanding patches, not just one outlier.
     r.sort((a,b)=>b-a)
     const rate=r[Math.max(4,Math.floor(r.length*.24))] || 0
-    return Math.max(0,Math.min(1,(rate-.14)/.85))
+    const strength=Math.max(0,Math.min(1,(rate-.14)/.85))
+    return strength*support[zone]/largest
   })
 }
 

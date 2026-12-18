@@ -1,4 +1,4 @@
-import {W,H,tracks,expansion,cue,directionFor} from './motion.js?v=2'
+import {W,H,tracks,expansion,cue,directionFor} from './motion.js?v=3'
 const $=s=>document.querySelector(s)
 const video=$('video'), status=$('#status'), volume=$('#volume'), growth=$('#growth')
 const zones=[...document.querySelectorAll('.zone')]

@@ -1,11 +1,11 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {W,H,tracks,expansion,cue} from './motion.js'
-function frame(cx,scale=1,shift=0) {
+function frame(cx,scale=1,shift=0,radius=23) {
   const data=new Uint8Array(W*H)
   for(let i=0;i<data.length;i++) {
     const x=(i%W-cx-shift)/scale, y=(Math.floor(i/W)-60)/scale
-    if(Math.abs(x)<23 && Math.abs(y)<39)
+    if(Math.abs(x)<radius && Math.abs(y)<39)
       data[i]=128+40*Math.sin(x*.7+y*.2)+38*Math.cos(y*.8)+45*Math.sin(x*.34-y*.55)
   }
   return data
@@ -33,4 +33,16 @@ test('asymmetric growth and quiet frames',()=>{
   assert.equal(directionFor([.6,.2,0]),0)
   assert.equal(directionFor([0,.1,.5]),2)
   assert.equal(directionFor([.02,0,.01]),-1)
+})
+
+test('large textured targets crossing zone boundaries stay on the dominant side',()=>{
+  for(const cx of [24,30,74,80,86,130,136]){
+    const initial=frame(cx,1,0,39)
+    for(const scale of [.93,1,1.06,1.10,1.14]){
+      const next=frame(cx,scale,0,39)
+      const levels=expansion(tracks(initial,next),.15)
+      assert.equal(directionFor(levels),scale>1?Math.floor(cx*3/W):-1,
+        'centre '+cx+' scale '+scale)
+    }
+  }
 })
