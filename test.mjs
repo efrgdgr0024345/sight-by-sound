@@ -23,3 +23,14 @@ for(const [name,s,t] of [['static',1,0],['translation',1,4],['shrinking',.9,0]])
 test('stronger and faster',()=>{
   assert.ok(cue(1).gain>cue(0).gain && cue(1).interval<cue(0).interval)
 })
+
+import {directionFor} from './motion.js'
+test('wide central growth stays in both ears',()=>{
+  for(const levels of [[1,1,1],[.79,.8,.81],[.25,.23,.22]])
+    assert.equal(directionFor(levels),1)
+})
+test('asymmetric growth and quiet frames',()=>{
+  assert.equal(directionFor([.6,.2,0]),0)
+  assert.equal(directionFor([0,.1,.5]),2)
+  assert.equal(directionFor([.02,0,.01]),-1)
+})

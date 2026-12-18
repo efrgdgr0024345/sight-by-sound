@@ -29,29 +29,52 @@ h2{font-size:22px;margin:22px 0 4px}
 label{display:flex;justify-content:space-between;font-weight:650;margin-top:16px}
 input{width:100%;height:32px;accent-color:#087363;margin:0}
 aside{background:#fff1d6;border-radius:12px;padding:14px;margin:18px 0;font-size:16px}
+select{width:100%;max-width:100%;padding:12px;border-radius:10px;color:#102f32;background:white;font:inherit;border:1px solid #a6bfba}
+#route{background:white;border:1px solid #c5d7d0;border-radius:16px;padding:14px;margin:14px 0;overflow-wrap:anywhere}
+#route p{margin:4px 0;font-size:16px}
+#route button{width:100%;margin-top:8px}
+#heard{color:#075d48;font-weight:700}
+#source{margin:0 0 14px}
+#actual{font-size:15px;margin:8px 0 0;color:#cff7ed}
+#confirm{width:100%;margin-top:10px}
+button:disabled{opacity:.65;cursor:default}
 </style>
 <main>
 <header><span>◖))) Sight by Sound</span><small>SHOKZ S661</small></header>
 <h1>Directional pulses</h1>
 <p>Faster growth in the camera view produces louder, more frequent pulses on that side.</p>
 <aside><strong>Stationary testing only.</strong> This prototype can miss hazards. Silence never means the path is clear. Start with low headphone volume.</aside>
+<div id="route">
+<strong>Headphone output</strong>
+<div role="status"><p id="output">Checking audio output…</p><p id="heard">Listening check pending</p></div>
+<button id="choose" hidden>Choose audio output</button>
+<a href="#headphones">Check left and right audio</a>
+</div>
 <section aria-label="Motion monitor">
-<div id="status" role="status">Ready for testing</div>
+<label for="source">Camera</label>
+<select id="source">
+<option value="environment">Back camera</option>
+<option value="user">Front camera</option>
+<option value="default">Default camera / webcam</option>
+</select>
+<div id="status" role="status">Loading controls…</div>
 <div id="field">
 <video muted playsinline aria-hidden="true"></video>
 <div id="zones" aria-hidden="true">
 <div class="zone"><i></i>Left</div><div class="zone"><i></i>Centre</div><div class="zone"><i></i>Right</div>
 </div></div>
 <div class="row"><button id="camera">Start camera</button><button id="stop">Stop</button></div>
+<p id="actual" role="status">Camera off</p>
 </section>
 <label for="volume">Pulse volume <output id="vol"></output></label>
 <input id="volume" type="range" min="0" max="100" value="20">
-<h2>Headphone test</h2>
+<h2 id="headphones">Headphone test</h2>
 <p>Pair your headphones and turn off mono audio. Choose a direction to simulate an approach for 10 seconds. Centre plays equally on both sides.</p>
 <div class="row" id="tests"><button>Left</button><button>Centre</button><button>Right</button></div>
+<button id="confirm" disabled>I heard left and right correctly</button>
 <label for="growth">Simulated growth <output id="speed"></output></label>
 <input id="growth" type="range" min="1" max="100" value="45">
-<p>Camera frames stay on this device. Use a forward-facing rear camera and keep the page visible.</p>
+<p>Camera frames stay on this device. Use the back camera for forward views. The front camera is mirrored for seated tests. Keep this page visible.</p>
 </main>
-<script type="module" src="./app.js"></script>
+<script type="module" src="./app.js?v=2"></script>
 </html>

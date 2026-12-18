@@ -6,7 +6,13 @@ Run `python3 -m http.server 3000 --bind 127.0.0.1` from the checkout and open ht
 
 Stay seated. Pair stereo headphones, disable mono mixing, start at low volume and test each direction. Move the simulated growth slider during a test. Stop ends playback and releases the camera. For camera testing, hold the phone steady facing a helper moving a patterned card toward the rear camera. Leave the page visible.
 
-The browser matches textured patches between frames and measures local changes in spacing. The strongest expanding third controls a 330 Hz stereo pulse. Growth rate is a proxy for approach. It cannot measure distance, recognise obstacles or establish that a path is clear. Camera motion, zoom and lighting changes can trigger false cues. Smooth, transparent, small, fast or stationary hazards can go undetected. Bluetooth can delay cues or route them elsewhere. Never use this experiment for navigation.
+The browser matches textured patches between frames and measures local changes in spacing. The strongest expanding third (with preference for a similarly strong centre) controls a 330 Hz stereo pulse. Growth rate is a proxy for approach. It cannot measure distance, recognise obstacles or establish that a path is clear. Camera motion, zoom and lighting changes can trigger false cues. Smooth, transparent, small, fast or stationary hazards can go undetected. Bluetooth can delay cues or route them elsewhere. Never use this experiment for navigation.
+
+## Camera and headphone controls
+
+Choose **Back camera** for the forward view, **Front camera** for a mirrored seated test or **Default camera / webcam** for computers. After granting access, the list can include individual cameras. Switching during a test releases the previous stream. Check the displayed camera name and orientation before interpreting the cues.
+
+The headphone panel shows the browser's default output name when available. **Choose audio output** appears in browsers supporting both output selection and Web Audio routing. Otherwise use your device's Bluetooth and media output controls. The app never requests microphone access. Play **Left** and **Right** at low volume, then confirm only if both were correct. The confirmation records your listening test at that time. Browsers can miss Bluetooth disconnections, so repeat the test after any routing change.
 
 ## Optional PHP installer
 

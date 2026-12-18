@@ -51,3 +51,12 @@ export function expansion(points, seconds) {
 export function cue(level) {
   return {interval: 850-690*level, gain:.07+.24*level}
 }
+
+// A large central pattern can span all three zones. Small differences in
+// patch counts should not switch an equally strong centre signal to one ear.
+export function directionFor(levels) {
+  const peak=Math.max(...levels)
+  if(peak<=.08)return -1
+  if(levels[1]>=peak*.85)return 1
+  return levels.indexOf(peak)
+}
