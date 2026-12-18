@@ -1,6 +1,26 @@
 // Track textured patches across a short baseline. Local expansion is
 // the fractional change in spacing between neighbouring tracks.
 export const W = 160, H = 120
+// One Lucas–Kanade refinement step recovers subpixel motion that the
+// integer patch search loses when an object is small or growing slowly.
+function refine(a,b,i,offset) {
+  let xx=0,xy=0,yy=0,xt=0,yt=0
+  for(let j=-1;j<=1;j++) for(let k=-1;k<=1;k++){
+    const p=i+j*W+k,q=p+offset
+    const gx=(a[p+1]-a[p-1]+b[q+1]-b[q-1])/4
+    const gy=(a[p+W]-a[p-W]+b[q+W]-b[q-W])/4
+    const t=a[p]-b[q]
+    // So a sharp boundary does not drown out softer texture.
+    const w=1/(1+(gx*gx+gy*gy)/900)
+    xx+=w*gx*gx;xy+=w*gx*gy;yy+=w*gy*gy;xt+=w*gx*t;yt+=w*gy*t
+  }
+  // Skip flat and one-dimensional patches with ambiguous displacement.
+  const det=xx*yy-xy*xy
+  if(det<=.01*(xx+yy)**2)return null
+  const u=(yy*xt-xy*yt)/det,v=(xx*yt-xy*xt)/det
+  return u*u+v*v<=1?[u,v]:[0,0]
+}
+
 export function tracks(a,b) {
   const points = []
   for(let y=12;y<H-11;y+=6) for(let x=12;x<W-11;x+=6) {
@@ -20,7 +40,10 @@ export function tracks(a,b) {
         second=best; best=error; dx=u; dy=v
       } else if(error<second) second=error
     }
-    if(best<900 && best<second*.92) points.push({x,y,dx,dy})
+    if(best<900 && best<second*.92) {
+      const refined=refine(a,b,i,dy*W+dx)
+      if(refined)points.push({x,y,dx:dx+refined[0],dy:dy+refined[1]})
+    }
   }
   return points
 }
@@ -31,11 +54,12 @@ export function expansion(points, seconds) {
     let sum=0, weight=0, count=0
     for(const q of points) {
       const x=q.x-p.x, y=q.y-p.y, d=x*x+y*y
-      if(d<100 || d>625) continue
+      if(d<36 || d>625) continue
       const u=q.dx-p.dx, v=q.dy-p.dy
       if(u*u+v*v>36) continue
-      sum+=x*u+y*v
-      weight+=d
+      const distance=Math.sqrt(d)
+      sum+=(x*u+y*v)/distance
+      weight+=distance
       count++
     }
     if(count>=4) rates[Math.floor(p.x*3/W)].push(sum/weight/seconds)

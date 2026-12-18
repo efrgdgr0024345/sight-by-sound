@@ -1,11 +1,11 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {W,H,tracks,expansion,cue} from './motion.js'
-function frame(cx,scale=1,shift=0,radius=23) {
+function frame(cx,scale=1,shift=0,radius=23,height=39) {
   const data=new Uint8Array(W*H)
   for(let i=0;i<data.length;i++) {
     const x=(i%W-cx-shift)/scale, y=(Math.floor(i/W)-60)/scale
-    if(Math.abs(x)<radius && Math.abs(y)<39)
+    if(Math.abs(x)<radius && Math.abs(y)<height)
       data[i]=128+40*Math.sin(x*.7+y*.2)+38*Math.cos(y*.8)+45*Math.sin(x*.34-y*.55)
   }
   return data
@@ -87,5 +87,15 @@ test('high contrast target partly above the frame expands on each side',()=>{
     const upper=r=>contours(Uint8Array.from({length:W*H},(_,i)=>
       Math.abs(i%W-cx)<r && Math.floor(i/W)<r+4?190:10))
     assert.equal(directionFor(edgeGrowth(upper(16),upper(19),.15)),Math.floor(cx*3/W))
+  }
+})
+
+test('subpixel growth in small textured patches distinguishes translation and shrinkage',()=>{
+  for(const cx of [24,30,74,80,86,130,136]){
+    const small=(scale,shift=0)=>frame(cx,scale,shift,9.05,9.05)
+    const initial=small(1)
+    const zone=next=>directionFor(expansion(tracks(initial,next),.15))
+    for(const scale of [1.10,1.14])assert.equal(zone(small(scale)),Math.floor(cx*3/W))
+    for(const next of [initial,small(.93),small(1,4),small(1,-4)])assert.equal(zone(next),-1)
   }
 })
