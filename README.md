@@ -2,11 +2,17 @@
 
 ## Browser prototype
 
-Run `python3 -m http.server 3000 --bind 127.0.0.1` from the checkout and open http://localhost:3000 on that computer. For a phone, serve index.html, app.js and motion.js over HTTPS with JavaScript MIME types for .js. No dependencies or model downloads are required. Run `node --test test.mjs` for synthetic checks.
+Run `python3 -m http.server 3000 --bind 127.0.0.1` from the checkout and open http://localhost:3000 on that computer. For a phone, serve index.html, app.js and motion.js over HTTPS with JavaScript MIME types for .js. Motion, tapping and edge tracking need no downloads beyond the three site files. Run `node --test test.mjs` for synthetic checks.
 
 Stay seated. Pair stereo headphones, disable mono mixing, start at low volume and test each direction. Move the simulated growth slider during a test. Stop ends playback and releases the camera. For camera testing, hold the phone steady facing a helper moving a patterned card toward the rear camera. Leave the page visible.
 
-The browser matches textured patches between frames and measures local changes in spacing. The strongest expanding third (with preference for a similarly strong centre) controls a 330 Hz stereo pulse. Growth rate is a proxy for approach. It cannot measure distance, recognise obstacles or establish that a path is clear. Camera motion, zoom and lighting changes can trigger false cues. Smooth, transparent, small, fast or stationary hazards can go undetected. Bluetooth can delay cues or route them elsewhere. Never use this experiment for navigation.
+The browser matches textured patches between frames and measures local changes in spacing. The detector also matches high-contrast outlines that grow along both axes. It chooses one zone at a time, favouring comparable growth ahead, and plays 330 Hz stereo taps. Growth rate is a proxy for approach. It cannot measure distance, recognise obstacles or establish that a path is clear. Camera motion, zoom and lighting changes can trigger false cues. Smooth, transparent, small, fast or stationary hazards can go undetected. Bluetooth can delay cues or route them elsewhere. Never use this experiment for navigation.
+
+## Tapping and diagnostics
+
+A tap lasts about 105 ms. Side tapping ranges from 850 to 220 ms between starts. Forward tapping ranges from 580 to 160 ms with higher gain per ear at equal growth. A rapidly growing side target can outrank a moderate front target. The left and right meters show software gain relative to the app limit, before device volume. The approach percentage is a growth score, not collision probability. Head-height hazards outside the camera view produce no warning. Lateral movement without visible expansion can be missed.
+
+The optional depth view runs [Depth Anything V2 Small](https://huggingface.co/onnx-community/depth-anything-v2-small) locally in a worker using ONNX Runtime Web 1.22.0 and WebAssembly. It downloads approximately 26 MiB of quantized weights from Hugging Face plus runtime files from jsDelivr. The browser sends normal requests for these resources. Frames stay on the device. The model operates at reduced resolution (224 × 168) and the colours are scaled within each frame. Depth is visual only and can lag. Tapping stays independent of the model. Green marks show matched features and gold boxes indicate candidate outlines, which may span several objects or fragments of one object.
 
 ## Camera and headphone controls
 

@@ -53,8 +53,14 @@ export function expansion(points, seconds) {
   })
 }
 
-export function cue(level) {
-  return {interval: 850-690*level, gain:.07+.24*level}
+// Tap onset intervals in ms. A centred mono source is attenuated by
+// sqrt(1/2) per ear by StereoPannerNode. Keep each ear below 0.31.
+export function cue(level,side=0) {
+  const intensity=Math.max(0,Math.min(1,level))
+  const front=side===1
+  const interval=front ? 580-420*intensity : 850-630*intensity
+  const perEar=front ? .08+.23*intensity : .065+.215*intensity
+  return {interval,gain:front?perEar*Math.SQRT2:perEar,perEar}
 }
 
 // A large central pattern can span all three zones. Small differences in
@@ -62,6 +68,96 @@ export function cue(level) {
 export function directionFor(levels) {
   const peak=Math.max(...levels)
   if(peak<=.08)return -1
-  if(levels[1]>=peak*.85)return 1
+  if(levels[1]>=peak*.85 || (levels[1]>=.35 && levels[1]>=peak*.7 && peak<.8))return 1
   return levels.indexOf(peak)
+}
+
+// Connect neighbouring high-contrast boundaries, including silhouettes
+// with no texture inside. Coordinates refer to the displayed camera view.
+export function contours(frame){
+  const mask=new Uint8Array(frame.length), queue=new Int32Array(frame.length)
+  for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){
+    const i=y*W+x
+    if(Math.abs(frame[i+1]-frame[i-1])+Math.abs(frame[i+W]-frame[i-W])>64)mask[i]=1
+  }
+  const boxes=[]
+  for(let i=W;i<frame.length-W;i++){
+    if(!mask[i])continue
+    let n=1,left=W,right=0,top=H,bottom=0
+    mask[i]=0;queue[0]=i
+    for(let j=0;j<n;j++){
+      const p=queue[j],x=p%W,y=Math.floor(p/W)
+      left=Math.min(left,x);right=Math.max(right,x)
+      top=Math.min(top,y);bottom=Math.max(bottom,y)
+      for(let row=p-W;row<=p+W;row+=W)for(let k=row-1;k<=row+1;k++){
+        if(mask[k]){mask[k]=0;queue[n++]=k}
+      }
+    }
+    const w=right-left+1,h=bottom-top+1
+    if(w>=12 && h>=12 && n>=w+h && n<w*h*.65)
+      boxes.push({x:(left+right)/2,y:(top+bottom)/2,w,h})
+  }
+  return boxes.sort((a,b)=>b.w*b.h-a.w*a.h).slice(0,24)
+}
+
+export function edgeGrowth(before,after,seconds){
+  const levels=[0,0,0], used=new Set()
+  for(const b of after){
+    let match, best=Infinity
+    for(const a of before){
+      if(used.has(a))continue
+      const move=Math.hypot(a.x-b.x,a.y-b.y)
+      const dw=b.w/a.w-1,dh=b.h/a.h-1
+      if(move>9 || Math.max(Math.abs(dw),Math.abs(dh))>.4)continue
+      const score=move+Math.abs(a.w-b.w)+Math.abs(a.h-b.h)
+      if(score<best){match=a;best=score}
+    }
+    if(!match)continue
+    used.add(match)
+    const dx=b.w/match.w-1,dy=b.h/match.h-1
+    if(dx<=0 || dy<=0 || Math.abs(dx-dy)>.13)continue
+    const zone=Math.floor(b.x*3/W)
+    const rate=(dx+dy)/(2*seconds)
+    levels[zone]=Math.max(levels[zone],Math.min(1,(rate-.14)/.85))
+  }
+  return levels
+}
+
+// Run inference in a dedicated worker. No video frames are sent to a server.
+if(typeof WorkerGlobalScope!=='undefined' && self instanceof WorkerGlobalScope){
+  const modelURL='https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/4472b7362082ad9968fee890ca0f1e5aca36b93d/onnx/model_quantized.onnx'
+  let ort, model
+  self.onmessage=async({data})=>{
+    try{
+      if(data==='init'){
+        ort=await import('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.wasm.min.mjs')
+        ort.env.wasm.numThreads=1
+        const response=await fetch(modelURL)
+        if(!response.ok)throw Error('Model unavailable')
+        const bytes=await response.arrayBuffer()
+        const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))
+        const hash=Array.from(digest,b=>b.toString(16).padStart(2,'0')).join('')
+        if(hash!=='fcf51f1b230362b28690bb9d1809bf0431f29cad20534e3f589bd7285547f20d')throw Error('Model checksum mismatch')
+        model=await ort.InferenceSession.create(bytes,{executionProviders:['wasm']})
+        self.postMessage('ready')
+        return
+      }
+      const start=performance.now(),width=224,height=168,n=width*height
+      const input=new Float32Array(n*3)
+      const mean=[.485,.456,.406],std=[.229,.224,.225]
+      for(let i=0;i<n;i++){
+        const y=Math.floor(Math.floor(i/width)*H/height)
+        const x=Math.floor((i%width)*W/width)
+        const p=4*(y*W+x)
+        for(let c=0;c<3;c++)input[c*n+i]=(data[p+c]/255-mean[c])/std[c]
+      }
+      const outputs=await model.run({pixel_values:new ort.Tensor('float32',input,[1,3,height,width])})
+      const depth=outputs[model.outputNames[0]].data
+      const values=new Float32Array(W*H)
+      for(let i=0;i<values.length;i++){
+        values[i]=depth[Math.floor(Math.floor(i/W)*height/H)*width+Math.floor(i%W*width/W)]
+      }
+      self.postMessage({values,ms:Math.round(performance.now()-start)},[values.buffer])
+    }catch(error){console.error(error);self.postMessage('error')}
+  }
 }

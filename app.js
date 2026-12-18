@@ -1,4 +1,4 @@
-import {W,H,tracks,expansion,cue,directionFor} from './motion.js?v=3'
+import {W,H,tracks,expansion,cue,directionFor,contours,edgeGrowth} from './motion.js?v=4'
 const $=s=>document.querySelector(s)
 const video=$('video'), status=$('#status'), volume=$('#volume'), growth=$('#growth')
 const zones=[...document.querySelectorAll('.zone')]
@@ -6,7 +6,7 @@ const tests=[...document.querySelectorAll('#tests button')]
 const canvas=document.createElement('canvas')
 canvas.width=W; canvas.height=H
 const ctx=canvas.getContext('2d',{willReadFrequently:true})
-let audio, timer, pulseTimer, session=0, last=0, direction=-1
+let audio, timer, tapTimer, session=0, last=0, direction=-1
 function labels(){
   $('#vol').value=volume.value+'%'
   $('#speed').value=growth.value+'%'
@@ -15,12 +15,19 @@ volume.oninput=growth.oninput=labels
 labels()
 
 function stop(message='Stopped'){
+  clearTimeout(tapReset)
+  stopDepth()
+  $('#field').classList.remove('live')
+  overlay.clearRect(0,0,W,H)
+  $('#stats').textContent=legend
+  meters(-1,0)
+  approachMeter.textContent="Approach 0%"
   cameraActive=false
   $('#actual').textContent='Camera off'
   video.style.transform=''
   session++
   clearInterval(timer)
-  clearInterval(pulseTimer)
+  clearInterval(tapTimer)
   video.srcObject?.getTracks().forEach(track=>track.stop())
   video.srcObject=null
   audio?.close()
@@ -33,7 +40,7 @@ function stop(message='Stopped'){
 function signal(side,level){
   zones.forEach((z,i)=>z.classList.toggle('active',i===side))
   if(side<0){direction=-1;return}
-  const {interval,gain}=cue(level)
+  const {interval,gain}=cue(level,side)
   const now=audio.currentTime
   if(now-last<(direction===side?interval/1000:.15) && direction!==-1)return
   if(!cameraActive && Number(volume.value)>0){
@@ -49,6 +56,9 @@ function signal(side,level){
     .linearRampToValueAtTime(gain*volume.value/100,now+.015)
     .linearRampToValueAtTime(0,now+.105)
   tone.connect(envelope).connect(pan).connect(audio.destination)
+  meters(side,level)
+  clearTimeout(tapReset)
+  tapReset=setTimeout(()=>meters(-1,0),110)
   tone.start(now);tone.stop(now+.11)
 }
 async function start(side){
@@ -95,8 +105,11 @@ async function start(side){
     track.onmute=()=>{if(id===session)stop('Camera interrupted. Test stopped.')}
     await video.play()
     if(id!==session)return
+    $('#field').classList.add('live')
+    startDepth()
+    let priorBoxes=[]
     let target=-1, intensity=0
-    pulseTimer=setInterval(()=>signal(target,intensity),20)
+    tapTimer=setInterval(()=>signal(target,intensity),20)
     let previous, stamp, updated=performance.now(), time=-1, levels=[0,0,0]
     timer=setInterval(()=>{
       try{
@@ -112,9 +125,18 @@ async function start(side){
         const rgba=ctx.getImageData(0,0,W,H).data
         const frame=new Uint8Array(W*H)
         for(let i=0;i<frame.length;i++)frame[i]=(rgba[i*4]+2*rgba[i*4+1]+rgba[i*4+2])/4
+        const boxes=contours(frame)
+        if(depthReady && now>=nextDepth){
+          depthReady=false
+          watchdog=setTimeout(()=>{stopDepth();$('#depthState').textContent='Depth timed out. Motion and edges still active.'},15000)
+          worker.postMessage(rgba,[rgba.buffer])
+          nextDepth=now+700
+        }
         if(previous){
           const points=tracks(previous,frame)
-          const raw=expansion(points,(now-stamp)/1000)
+          const seconds=(now-stamp)/1000
+          const edges=edgeGrowth(priorBoxes,boxes,seconds)
+          const raw=expansion(points,seconds).map((v,i)=>Math.max(v,edges[i]))
           levels=raw.map((v,i)=>v*.65+levels[i]*.35)
           const peak=Math.max(...levels)
           const zone=directionFor(levels)
@@ -122,8 +144,9 @@ async function start(side){
             points.length<15?'Few features to track':'Watching for growth'
           if(status.textContent!==state)status.textContent=state
           target=zone; intensity=peak
+          draw(points,boxes,peak)
         }
-        previous=frame;stamp=now
+        previous=frame;stamp=now;priorBoxes=boxes
       }catch{stop('Camera analysis failed. Test stopped.')}
     },150)
   }catch(error){
@@ -209,3 +232,78 @@ document.addEventListener('visibilitychange',()=>{
 })
 refreshDevices()
 status.textContent='Ready for testing'
+
+const overlay=$('#overlay').getContext('2d')
+overlay.scale(4,4)
+const legend=$('#stats').textContent
+const [leftMeter,approachMeter,rightMeter]=$('#meters').children
+let tapReset
+function meters(side,level){
+  // Percentages of the maximum app gain, before system volume or Bluetooth.
+  const amplitude=Math.round(cue(level,side).perEar/.31*volume.value)
+  leftMeter.textContent='Left '+(side===0||side===1?amplitude:0)+'%'
+  rightMeter.textContent='Right '+(side===2||side===1?amplitude:0)+'%'
+}
+const heat=document.createElement('canvas')
+heat.width=W;heat.height=H
+const heatCtx=heat.getContext('2d')
+let worker,depthReady=false,nextDepth=0,heatTime=0,watchdog
+function stopDepth(){
+  worker?.terminate()
+  worker=null
+  clearTimeout(watchdog)
+  depthReady=false;nextDepth=0;heatTime=0
+  $('#depthState').textContent=$('#ai').checked?'Start the camera to load depth.':'Depth off'
+}
+function startDepth(){
+  stopDepth()
+  if(!$('#ai').checked || !video.srcObject)return
+  function fail(){
+    stopDepth()
+    $('#depthState').textContent='Depth unavailable. Motion and edges still active.'
+  }
+  try{
+    worker=new Worker(new URL('./motion.js?v=4',import.meta.url),{type:'module'})
+    $('#depthState').textContent='Loading depth model and runtime…'
+    watchdog=setTimeout(fail,90000)
+    worker.onerror=fail
+    worker.onmessage=({data})=>{
+      clearTimeout(watchdog)
+      if(data==='error')return fail()
+      depthReady=true
+      if(data==='ready'){
+        $('#depthState').textContent='Depth loaded. Analysing the first frame…'
+        return
+      }
+      const sorted=data.values.slice().sort()
+      const low=sorted[Math.floor(sorted.length*.05)],high=sorted[Math.floor(sorted.length*.95)]
+      if(!Number.isFinite(high-low)||high-low<.001){
+        heatTime=0
+        $('#depthState').textContent='No clear depth contrast'
+        return
+      }
+      const image=heatCtx.createImageData(W,H)
+      for(let i=0;i<data.values.length;i++){
+        const t=Math.min(1,Math.max(0,(data.values[i]-low)/(high-low)))
+        image.data.set([255*t,90+70*t,255*(1-t),115],4*i)
+      }
+      heatCtx.putImageData(image,0,0)
+      heatTime=performance.now()
+      $('#depthState').textContent='Relative depth active · '+data.ms+' ms per estimate'
+    }
+    worker.postMessage('init')
+  }catch{fail()}
+}
+$('#ai').onchange=startDepth
+function draw(points,boxes,peak){
+  overlay.clearRect(0,0,W,H)
+  approachMeter.textContent='Approach '+Math.round(peak*100)+'%'
+  $('#stats').textContent=points.length+' tracked points · '+boxes.length+' outlines'
+  if(heatTime && performance.now()-heatTime<1600)overlay.drawImage(heat,0,0)
+  if(!$('#show').checked)return
+  overlay.fillStyle='#74ffbd'
+  for(const p of points)overlay.fillRect(p.x+p.dx-.6,p.y+p.dy-.6,1.2,1.2)
+  overlay.strokeStyle='#ffcf4a'
+  overlay.lineWidth=.7
+  for(const b of boxes)overlay.strokeRect(b.x-b.w/2,b.y-b.h/2,b.w,b.h)
+}

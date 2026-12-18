@@ -46,3 +46,46 @@ test('large textured targets crossing zone boundaries stay on the dominant side'
     }
   }
 })
+
+import {contours,edgeGrowth} from './motion.js'
+function solid(cx,radius) {
+  return Uint8Array.from({length:W*H},(_,i)=>
+    Math.abs(i%W-cx)<=radius && Math.abs(Math.floor(i/W)-60)<=radius?150:0)
+}
+test('smooth expanding outlines trigger the correct zone',()=>{
+  for(const cx of [24,30,74,80,86,130,136]){
+    const prior=contours(solid(cx,22))
+    for(const radius of [20,22,23,24,25]){
+      const levels=edgeGrowth(prior,contours(solid(cx,radius)),.15)
+      assert.equal(directionFor(levels),radius>22?Math.floor(cx*3/W):-1)
+    }
+  }
+})
+test('sideways solid outline and blank view stay quiet',()=>{
+  const prior=contours(solid(80,22))
+  for(const frame of [solid(84,22),new Uint8Array(W*H)])
+    assert.equal(directionFor(edgeGrowth(prior,contours(frame),.15)),-1)
+})
+test('front tapping has shorter gaps and greater per-ear gain across the range',()=>{
+  for(let step=0;step<=100;step++){
+    const level=step/100, side=cue(level,0), front=cue(level,1)
+    assert.deepEqual(side,cue(level,2))
+    assert.ok(front.interval<side.interval && front.interval>=160)
+    assert.ok(front.perEar>side.perEar && front.perEar<=.31)
+    if(step>0)assert.ok(side.interval<cue(level-.01,0).interval && front.perEar>cue(level-.01,1).perEar)
+  }
+  assert.ok(cue(1,0).interval<cue(0,1).interval)
+})
+
+test('forward priority yields to rapid side growth',()=>{
+  assert.equal(directionFor([.6,.45,0]),1)
+  assert.equal(directionFor([.95,.45,0]),0)
+  assert.equal(directionFor([0,.45,.95]),2)
+})
+test('high contrast target partly above the frame expands on each side',()=>{
+  for(const cx of [28,80,132]){
+    const upper=r=>contours(Uint8Array.from({length:W*H},(_,i)=>
+      Math.abs(i%W-cx)<r && Math.floor(i/W)<r+4?190:10))
+    assert.equal(directionFor(edgeGrowth(upper(16),upper(19),.15)),Math.floor(cx*3/W))
+  }
+})

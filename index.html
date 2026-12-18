@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Sight by Sound · Pulse lab</title>
+<title>Sight by Sound · Tapping lab</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f2f5f2;color:#102f32;font:17px/1.5 system-ui,sans-serif}
@@ -38,11 +38,23 @@ select{width:100%;max-width:100%;padding:12px;border-radius:10px;color:#102f32;b
 #actual{font-size:15px;margin:8px 0 0;color:#cff7ed}
 #confirm{width:100%;margin-top:10px}
 button:disabled{opacity:.65;cursor:default}
+#overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#zones{position:relative}
+#field.live .zone{align-content:end;padding-bottom:6px;font-size:14px}
+#field.live i{display:none}
+#field.live .active{box-shadow:inset 0 -5px #98f5c9}
+#field.live video{opacity:1}
+#field.live .zone{background:linear-gradient(transparent 75%,#081e27b3)}
+.toggle{justify-content:start;align-items:center;gap:10px;margin:8px 0;min-height:44px}
+.toggle input{width:22px;height:22px;accent-color:#98f5c9}
+#stats,#depthState,#meters{font-size:15px;color:#cff7ed;margin:8px 0;font-variant-numeric:tabular-nums}
+#meters{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap}
+#meters span{border-bottom:3px solid #98f5c9}
 </style>
 <main>
 <header><span>◖))) Sight by Sound</span><small>SHOKZ S661</small></header>
-<h1>Directional pulses</h1>
-<p>Faster growth in the camera view produces louder, more frequent pulses on that side.</p>
+<h1>Directional tapping</h1>
+<p>Side taps are spaced further apart. Front taps reach both ears with shorter gaps. Faster growth makes tapping stronger and quicker.</p>
 <aside><strong>Stationary testing only.</strong> This prototype can miss smooth, small or stationary hazards. Silence never means the path is clear. Start with low headphone volume.</aside>
 <div id="route">
 <strong>Headphone output</strong>
@@ -60,13 +72,20 @@ button:disabled{opacity:.65;cursor:default}
 <div id="status" role="status">Loading controls…</div>
 <div id="field">
 <video muted playsinline aria-hidden="true"></video>
+<canvas id="overlay" width="640" height="480" aria-hidden="true"></canvas>
 <div id="zones" aria-hidden="true">
 <div class="zone"><i></i>Left</div><div class="zone"><i></i>Centre</div><div class="zone"><i></i>Right</div>
 </div></div>
 <div class="row"><button id="camera">Start camera</button><button id="stop">Stop</button></div>
 <p id="actual" role="status">Camera off</p>
+<div id="meters"><span>Left 0%</span><span>Approach 0%</span><span>Right 0%</span></div>
+<label class="toggle"><input type="checkbox" id="show" checked>Show tracking overlay</label>
+<p id="stats">Green dots show tracked points. Gold boxes outline edges.</p>
+<label class="toggle"><input type="checkbox" id="ai">AI depth · downloads model and runtime</label>
+<p id="depthState" role="status">Depth off</p>
+<p>Orange appears nearer and blue farther within one frame. Estimates may lag. Depth is visual only. Tapping follows growth. No distance in metres.</p>
 </section>
-<label for="volume">Pulse volume <output id="vol"></output></label>
+<label for="volume">Tap volume <output id="vol"></output></label>
 <input id="volume" type="range" min="0" max="100" value="20">
 <h2 id="headphones">Headphone test</h2>
 <p>Pair your headphones and turn off mono audio. Choose a direction to simulate an approach for 10 seconds. Centre plays equally on both sides.</p>
@@ -76,5 +95,5 @@ button:disabled{opacity:.65;cursor:default}
 <input id="growth" type="range" min="1" max="100" value="45">
 <p>Camera frames stay on this device. Use the back camera for forward views. The front camera is mirrored for seated tests. Keep this page visible.</p>
 </main>
-<script type="module" src="./app.js?v=3"></script>
+<script type="module" src="./app.js?v=4"></script>
 </html>
