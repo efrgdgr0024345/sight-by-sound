@@ -64,6 +64,14 @@ summary{cursor:pointer;padding:10px 0;font-weight:700}
 #audioLog{width:100%;box-sizing:border-box;min-height:10rem;font:14px/1.5 monospace}
 #fileState{font-weight:600}
 #route a{display:inline-block;margin:6px 0}
+#compare{margin:16px 0;background:#fff;border:1px solid #afc4c0;border-radius:16px;padding:16px}
+#compare h2{margin-top:0}
+#compare p{font-size:16px;margin:8px 0}
+#tones{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+#compareStop{width:100%;margin-top:10px;background:#102f32;color:white}
+#compare .toggle{accent-color:#087363;background:#fff1d6;border-radius:10px;padding:10px}
+#compare .toggle input{accent-color:#087363;flex-shrink:0}
+#toneState{font-weight:650}
 </style>
 <main>
 <header><span>◖))) Sight by Sound</span><small>SHOKZ S661</small></header>
@@ -85,7 +93,22 @@ summary{cursor:pointer;padding:10px 0;font-weight:700}
 </details>
 <div role="status"><p id="output">Checking audio output…</p><p id="heard">Listening check pending</p></div>
 <button id="choose" hidden>Choose audio output</button>
-<a href="#headphones">Compare with generated tapping</a>
+<a href="#compare">Compare stronger taps ↓</a>
+</div>
+<div id="compare">
+<h2>Compare tap strength</h2>
+<p>Pause other audio. Sit down and lower phone volume first. Stop at the first clear sensation or any discomfort. Do not tighten the band.</p>
+<label class="toggle"><input id="strong" type="checkbox" autocomplete="off">Stronger sustained taps</label>
+<p>Switching on lowers the app volume to at most 10%. Increase in small steps.</p>
+<label for="volume">Tap volume <output id="vol"></output></label>
+<input id="volume" type="range" min="0" max="100" value="20" autocomplete="off">
+<p>Pick a frequency to play three taps on both sides at the strongest approach setting. The camera and listening tests use your selection. The WAV above stays unchanged.</p>
+<div id="tones">
+<button>80 Hz</button><button>120 Hz</button><button>160 Hz</button>
+<button>200 Hz</button><button>250 Hz</button><button>330 Hz</button>
+</div>
+<p id="toneState" role="status">Ready</p>
+<button id="compareStop">Stop tapping</button>
 </div>
 <section aria-label="Motion monitor">
 <strong>Handheld · 45° down</strong>
@@ -131,9 +154,6 @@ summary{cursor:pointer;padding:10px 0;font-weight:700}
 <label for="spacing">Gap scale <output id="gapValue"></output></label>
 <input type="range" id="spacing" min="75" max="200" step="5" value="100">
 </details>
-<label for="volume">Tap volume <output id="vol"></output></label>
-<input id="volume" type="range" min="0" max="100" value="20">
-<p>These settings apply to the camera and listening tests.</p>
 <h3>Listening test</h3>
 <p>Pair your headphones and turn off mono audio. Choose a direction to simulate an approach for 10 seconds. Centre plays equally on both sides.</p>
 <div class="row" id="tests"><button>Left</button><button>Centre</button><button>Right</button></div>
@@ -252,5 +272,5 @@ summary{cursor:pointer;padding:10px 0;font-weight:700}
   get('downloadFile').href=URL.createObjectURL(tapFile())
 })()
 </script>
-<script id="appModule" type="module" src="./app.js?v=7"></script>
+<script id="appModule" type="module" src="./app.js?v=8"></script>
 </html>

@@ -43,6 +43,14 @@ with sync_playwright() as pw:
  p.click('#reset')
  assert p.input_value('#frequency')=='330' and p.input_value('#duration')=='105'
  assert p.evaluate('document.documentElement.scrollWidth<=320')
+ p.check('#strong')
+ assert p.input_value('#volume')=='10'
+ p.evaluate('window.notes=[]')
+ p.get_by_role('button',name='160 Hz',exact=True).click()
+ p.wait_for_function('document.querySelector("#status").textContent==="Comparison complete"',timeout=4000)
+ assert p.evaluate('notes.map(n=>n[1])')==[160,160,160]
+ p.click('#reset')
+ assert not p.is_checked('#strong') and p.input_value('#frequency')=='330'
  assert not errors,errors
  p.evaluate('''HTMLMediaElement.prototype.play=()=>Promise.reject(new DOMException("Simulated file denial","NotAllowedError"))
  AudioContext.prototype.resume=()=>Promise.reject(new DOMException("Simulated context denial","NotAllowedError"));void 0''')
