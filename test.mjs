@@ -1,0 +1,25 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {W,H,tracks,expansion,cue} from './motion.js'
+function frame(cx,scale=1,shift=0) {
+  const data=new Uint8Array(W*H)
+  for(let i=0;i<data.length;i++) {
+    const x=(i%W-cx-shift)/scale, y=(Math.floor(i/W)-60)/scale
+    if(Math.abs(x)<23 && Math.abs(y)<39)
+      data[i]=128+40*Math.sin(x*.7+y*.2)+38*Math.cos(y*.8)+45*Math.sin(x*.34-y*.55)
+  }
+  return data
+}
+function measure(x,s,t=0) {
+  return expansion(tracks(frame(x),frame(x,s,t)),.16)
+}
+for(const [zone,x] of [27,80,133].entries()) test('growth in zone '+zone,()=>{
+  const slow=measure(x,1.07),fast=measure(x,1.14)
+  assert.ok(slow[zone]>0 && fast[zone]>slow[zone])
+  assert.ok(fast.every((v,i)=>i===zone || v===0))
+})
+for(const [name,s,t] of [['static',1,0],['translation',1,4],['shrinking',.9,0]])
+  test(name,()=>assert.deepEqual(measure(80,s,t),[0,0,0]))
+test('stronger and faster',()=>{
+  assert.ok(cue(1).gain>cue(0).gain && cue(1).interval<cue(0).interval)
+})
