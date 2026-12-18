@@ -99,3 +99,42 @@ test('subpixel growth in small textured patches distinguishes translation and sh
     for(const next of [initial,small(.93),small(1,4),small(1,-4)])assert.equal(zone(next),-1)
   }
 })
+
+import {createDetector} from './motion.js'
+function sequence(frames){
+  const detect=createDetector()
+  return frames.slice(1).map((b,i)=>detect(frames[i],b,tracks(frames[i],b),contours(b),.15))
+}
+
+test('confirm growth, stop on hold, resume, then suppress retreat',()=>{
+  const decisions=sequence([12,13,14,15,15,15,15,15,16,17,18,17,16].map(r=>solid(80,r)))
+  assert.deepEqual(decisions.map(d=>d.zone),[-1,-1,1,-1,-1,-1,-1,-1,1,1,-1,-1])
+  assert.match(decisions[2].reason,/Outline #1 expanding/)
+})
+
+test('a global light change does not trigger tapping',()=>{
+  const frames=[30,45,60,75].map(v=>new Uint8Array(W*H).fill(v))
+  assert.ok(sequence(frames).every(d=>d.zone===-1 && d.reason==='Lighting shift'))
+})
+
+// Project a textured horizontal plane with 45 degree downward pitch.
+// The growing rectangle is a separate foreground test layer.
+function ground(t,centre){
+  return Uint8Array.from({length:W*H},(_,i)=>{
+    const x=i%W,y=Math.floor(i/W),v=(y-60)/100
+    const X=(x-80)*Math.SQRT2/(100*(1+v)),Z=(1-v)/(1+v)+t*.3
+    if(Math.max(Math.abs(x-centre),Math.abs(y-60))<11+t*9)return 255
+    return 112+30*Math.sin(30*X+22*Z)+27*Math.sin(19*X-29*Z)+24*Math.sin(47*Z+8*X)
+  })
+}
+test('moving floor stays quiet while foreground growth keeps its direction',()=>{
+  for(const cx of [-100,28,80,132]){
+    const decisions=sequence(Array.from({length:9},(_,i)=>ground(i*.15,cx)))
+    const alerts=decisions.filter(d=>d.zone!==-1)
+    if(cx<0)assert.equal(alerts.length,0)
+    else {
+      assert.ok(alerts.length>0)
+      assert.ok(alerts.every(d=>d.zone===Math.floor(cx*3/W)))
+    }
+  }
+})

@@ -6,13 +6,17 @@ See [Project rules 1.1](PROJECT_RULES.md) for the agreed design and release crit
 
 Run `python3 -m http.server 3000 --bind 127.0.0.1` from the checkout and open http://localhost:3000 on that computer. For a phone, serve index.html, app.js and motion.js over HTTPS with JavaScript MIME types for .js. Motion, tapping and edge tracking need no downloads beyond the three site files. Run `node --test test.mjs` for synthetic checks.
 
-Stay seated. Pair stereo headphones, disable mono mixing, start at low volume and test each direction. Move the simulated growth slider during a test. Stop ends playback and releases the camera. For camera testing, hold the phone steady facing a helper moving a patterned card toward the rear camera. Leave the page visible.
+Stay seated. Hold the back camera about 45° below horizontal and aim at the floor ahead. The app assumes this orientation and does not measure tilt. Pair stereo headphones, disable mono mixing, start at low volume and test each direction. Move the simulated growth slider during a test. Stop ends playback and releases the camera. For camera testing, hold the phone steady facing a helper moving a patterned card toward the rear camera. Leave the page visible.
+
+The default diagnostic display includes a fixed guide and a live decision reason. Open **Overlay key and decision log** to inspect the last 100 changes and requested taps, even after Stop. These local entries are cleared on reload. IDs follow nearby outlines and can change or swap. Red marks the selected tapping zone, not a confirmed collision.
+
+The filter looks for repeated expansion. It suppresses some broad lighting changes, retreat and shared movement. A moving floor can create an expanding pattern across the image. If motion appears to radiate from above the frame, the detector switches to smooth regions growing against the floor. This approximation can miss textured hazards or misinterpret a different lens, tilt or uneven ground. There is no calibrated distance, path prediction or time to collision.
 
 The browser matches textured patches between frames and measures local changes in spacing. The detector also matches high-contrast outlines that grow along both axes. It chooses one zone at a time, favouring comparable growth ahead, and plays 330 Hz stereo taps. Growth rate is a proxy for approach. It cannot measure distance, recognise obstacles or establish that a path is clear. Camera motion, zoom and lighting changes can trigger false cues. Smooth, transparent, small, fast or stationary hazards can go undetected. Bluetooth can delay cues or route them elsewhere. Never use this experiment for navigation.
 
 ## Tapping and diagnostics
 
-In **Neck tapping lab**, compare 120 Hz with the default 330 Hz. Adjust frequency from 60 to 330 Hz, length from 40 to 125 ms, gap scale from 75 to 200 percent, and volume. Settings apply to both camera and test tapping until reset or reload. The optional local music file loops quietly through the same browser audio graph during each ten-second listening test. Stop ends both. This checks whether the taps stand out against music. Other apps may handle audio mixing differently.
+In **Neck tapping lab**, expand **Engineering calibration** to compare 120 Hz with the default 330 Hz. Adjust frequency from 60 to 330 Hz, length from 40 to 125 ms, gap scale from 75 to 200 percent, and volume. Settings apply to both camera and test tapping until reset or reload. The optional local music file loops quietly through the same browser audio graph during each ten-second listening test. Stop ends both. This checks whether the taps stand out against music. Other apps may handle audio mixing differently.
 
 Neck contact can produce weak or ambiguous sensations. Test seated at low volume and confirm both directions. The app controls audio and cannot measure tactile strength. Run `python test_calibration.py` with Playwright and Chromium installed for a local browser regression test.
 

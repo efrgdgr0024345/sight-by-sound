@@ -19,6 +19,7 @@ with sync_playwright() as pw:
  OscillatorNode.prototype.start=function(t){notes.push([t,this.frequency.value]);return start.call(this,t)}
  OscillatorNode.prototype.stop=function(t){notes.at(-1).push(t);return stop.call(this,t)}""")
  p.goto('http://127.0.0.1:'+str(server.server_port))
+ p.get_by_text("Engineering calibration",exact=True).click()
  p.click('#low')
  p.locator('#duration').press('Home')
  p.locator('#spacing').press('End')

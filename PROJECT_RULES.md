@@ -2,6 +2,10 @@
 
 Help people with low vision or blindness move with greater independence. Communicate developing collision risks with the least sensory interruption possible. Users choose how to respond.
 
+## First test position
+
+Hold the phone with its rear camera facing forward and tilted approximately 45° below horizontal. Test with the user stationary and a helper moving a soft object in view. Include floor-only motion, texture, shadow and uneven lighting in test feeds. The actual viewing area depends on phone height, lens and tilt. Never claim coverage outside the frame.
+
 ## When to tap
 
 - Evaluate relative approach. A walker heading towards a fixed pole and a person moving towards a seated user both warrant attention.

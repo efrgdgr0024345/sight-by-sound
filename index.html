@@ -56,6 +56,12 @@ button:disabled{opacity:.65;cursor:default}
 #music{height:auto;padding:8px 0}
 #music::file-selector-button{padding:10px;border:1px solid #92b4ae;border-radius:8px;background:#edfaf4}
 #testStop{width:100%;margin-top:10px;background:#102f32;color:white}
+#decision{font-weight:650;margin:8px 0}
+details{font-size:16px;margin:12px 0}
+summary{cursor:pointer;padding:10px 0;font-weight:700}
+#events{padding:0;max-height:240px;overflow:auto;list-style:none;font-variant-numeric:tabular-nums}
+#events li{padding:8px 0;border-bottom:1px solid #527679}
+#clear{padding:10px}
 </style>
 <main>
 <header><span>◖))) Sight by Sound</span><small>SHOKZ S661</small></header>
@@ -69,6 +75,8 @@ button:disabled{opacity:.65;cursor:default}
 <a href="#headphones">Check left and right audio</a>
 </div>
 <section aria-label="Motion monitor">
+<strong>Handheld · 45° down</strong>
+<p>Use the back camera. Aim halfway between straight ahead and the floor. Keep the phone steady. The angle is a setup guide only. Higher hazards may be out of view.</p>
 <label for="source">Camera</label>
 <select id="source">
 <option value="environment">Back camera</option>
@@ -86,13 +94,21 @@ button:disabled{opacity:.65;cursor:default}
 <p id="actual" role="status">Camera off</p>
 <div id="meters"><span>Left 0%</span><span>Approach 0%</span><span>Right 0%</span></div>
 <label class="toggle"><input type="checkbox" id="show" checked>Show tracking overlay</label>
-<p id="stats">Green dots show tracked points. Gold boxes outline edges.</p>
+<p id="decision">Camera idle</p>
+<p id="stats">Tracking starts with the camera.</p>
+<details><summary>Overlay key and decision log</summary>
+<p>Green dots track features. Gold outlines turn orange as they grow. Blue arrows show movement. Red marks the selected zone. The dashed centre guide is fixed.</p>
+<p>Outline numbers can change. Growth measures image size. The last 100 decisions and tap requests stay here until you reload or clear them. Times are UTC.</p>
+<button id="clear">Clear log</button>
+<ol id="events" aria-label="Recent decisions, newest first"></ol>
+</details>
 <label class="toggle"><input type="checkbox" id="ai">AI depth · downloads model and runtime</label>
 <p id="depthState" role="status">Depth off</p>
 <p>Orange appears nearer and blue farther within one frame. Estimates may lag. Depth is visual only. Tapping follows growth. No distance in metres.</p>
 </section>
 <div id="calibration">
 <h2 id="headphones">Neck tapping lab</h2>
+<details><summary>Engineering calibration</summary>
 <p>Stay seated. Start at low volume. Compare the original 330 Hz tone with a lower tone to find what you can feel on each side. Stop if uncomfortable.</p>
 <div class="row"><button id="low">Try 120 Hz</button><button id="reset">Reset settings</button></div>
 <label for="frequency">Frequency <output id="hz"></output></label>
@@ -101,6 +117,7 @@ button:disabled{opacity:.65;cursor:default}
 <input type="range" id="duration" min="40" max="125" step="5" value="105">
 <label for="spacing">Gap scale <output id="gapValue"></output></label>
 <input type="range" id="spacing" min="75" max="200" step="5" value="100">
+</details>
 <label for="volume">Tap volume <output id="vol"></output></label>
 <input id="volume" type="range" min="0" max="100" value="20">
 <p>These settings apply to the camera and listening tests.</p>
@@ -116,7 +133,7 @@ button:disabled{opacity:.65;cursor:default}
 <input id="growth" type="range" min="1" max="100" value="45">
 <p id="gaps"></p>
 </div>
-<p>Camera frames stay on this device. Use the back camera for forward views. The front camera is mirrored for seated tests. Keep this page visible.</p>
+<p>Camera frames stay on this device.  The front camera is mirrored for seated tests. Keep this page visible.</p>
 </main>
-<script type="module" src="./app.js?v=5"></script>
+<script type="module" src="./app.js?v=6"></script>
 </html>

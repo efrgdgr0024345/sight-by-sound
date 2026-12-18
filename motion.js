@@ -98,11 +98,12 @@ export function directionFor(levels) {
 
 // Connect neighbouring high-contrast boundaries, including silhouettes
 // with no texture inside. Coordinates refer to the displayed camera view.
-export function contours(frame){
+export function contours(frame,smooth=false){
   const mask=new Uint8Array(frame.length), queue=new Int32Array(frame.length)
   for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){
     const i=y*W+x
-    if(Math.abs(frame[i+1]-frame[i-1])+Math.abs(frame[i+W]-frame[i-W])>64)mask[i]=1
+    const contrast=Math.abs(frame[i+1]-frame[i-1])+Math.abs(frame[i+W]-frame[i-W])
+    if(smooth ? contrast<6 : contrast>64)mask[i]=1
   }
   const boxes=[]
   for(let i=W;i<frame.length-W;i++){
@@ -118,7 +119,7 @@ export function contours(frame){
       }
     }
     const w=right-left+1,h=bottom-top+1
-    if(w>=12 && h>=12 && n>=w+h && n<w*h*.65)
+    if(w>=12 && h>=12 && (smooth ? n>w*h*.6 && w*h<W*H*.85 : n>=w+h && n<w*h*.65))
       boxes.push({x:(left+right)/2,y:(top+bottom)/2,w,h})
   }
   return boxes.sort((a,b)=>b.w*b.h-a.w*a.h).slice(0,24)
@@ -138,10 +139,15 @@ export function edgeGrowth(before,after,seconds){
     }
     if(!match)continue
     used.add(match)
+    b.id=match.id
+    b.dx=b.x-match.x
+    b.dy=b.y-match.y
     const dx=b.w/match.w-1,dy=b.h/match.h-1
+    if(dx>=0 && dy>=0)b.previousGrowth=match.growthAge
     if(dx<=0 || dy<=0 || Math.abs(dx-dy)>.13)continue
     const zone=Math.floor(b.x*3/W)
     const rate=(dx+dy)/(2*seconds)
+    b.rate=rate
     levels[zone]=Math.max(levels[zone],Math.min(1,(rate-.14)/.85))
   }
   return levels
@@ -183,5 +189,89 @@ if(typeof WorkerGlobalScope!=='undefined' && self instanceof WorkerGlobalScope){
       }
       self.postMessage({values,ms:Math.round(performance.now()-start)},[values.buffer])
     }catch(error){console.error(error);self.postMessage('error')}
+  }
+}
+
+// Screen-wide checks need distributed matches. Avoid treating a small
+// target crossing a zone boundary as global camera motion.
+function sceneFilter(a,b,points){
+  let brighter=0,darker=0
+  for(let i=0;i<a.length;i++){
+    if(b[i]-a[i]>3)brighter++
+    if(a[i]-b[i]>3)darker++
+  }
+  if(Math.max(brighter,darker)>a.length*.45 && Math.min(brighter,darker)<a.length*.04)
+    return 'Lighting shift'
+  if(points.length<32)return ''
+  const zones=[0,0,0]
+  for(const p of points)zones[Math.floor(p.x*3/W)]++
+  if(Math.min(...zones)<5)return ''
+  // With a 45° downward pitch the forward vanishing point is above
+  // the frame. Look for distributed motion away from that point.
+  const floor=points.filter(p=>p.dy>.5 &&
+    Math.abs(p.dx-(p.x-W/2)*p.dy/(p.y-H/2+100))<.8)
+  if(floor.length>points.length*.35 && floor.filter(p=>p.x<W/3).length>=5 &&
+     floor.filter(p=>p.x>2*W/3).length>=5)return 'Floor-like motion'
+  const median=values=>values.sort((x,y)=>x-y)[Math.floor(values.length/2)]
+  const dx=median(points.map(p=>p.dx)),dy=median(points.map(p=>p.dy))
+  let aligned=0,inward=0,outer=0
+  for(const p of points){
+    const u=p.dx-dx,v=p.dy-dy,x=p.x-W/2,y=p.y-H/2
+    if(u*u+v*v<.49)aligned++
+    const d=x*x+y*y
+    if(d<400)continue
+    outer++
+    if(x*u+y*v<-.012*d)inward++
+  }
+  if(outer>=20 && inward>outer*.65)return 'Scene receding'
+  if(aligned>points.length*.75 && Math.hypot(dx,dy)>.15)return 'Shared camera movement'
+  return ''
+}
+
+export function createDetector(){
+  let previous=[], prior=[0,0,0], nextId=1, lastFloor=false, floorHold=0
+  return (a,b,points,boxes,seconds)=>{
+    let filter=seconds>.4?'Frame gap':sceneFilter(a,b,points)
+    // Keep a floor estimate across short gaps in the feature matches.
+    if(filter==='Floor-like motion')floorHold=2
+    else if(floorHold>0){
+      floorHold--
+      if(!filter && points.length>=32)filter='Floor-like motion'
+    }
+    const floor=filter==='Floor-like motion'
+    // A textured floor can merge outlines into one large component.
+    // Look for connected smooth interiors on the moving floor or
+    // when low contrast leaves neither edges nor textured features.
+    if(floor || (!boxes.length && points.length<5))
+      boxes.splice(0,boxes.length,...contours(b,true))
+    if(lastFloor!==floor){previous=[];prior=[0,0,0]}
+    lastFloor=floor
+    const edges=edgeGrowth(previous,boxes,seconds)
+    for(const box of boxes)box.id??=nextId++
+    previous=boxes
+    const flow=floor?[0,0,0]:expansion(points,seconds)
+    const raw=flow.map((v,i)=>filter && !floor?0:Math.max(v,edges[i]))
+    // A small outline may only grow by one pixel every few frames.
+    // Count repeated growth on the same ID, clearing on retreat.
+    const repeated=[false,false,false]
+    for(const box of boxes){
+      const before=box.previousGrowth
+      if(box.rate>.14 && before!=null && before<3)repeated[Math.floor(box.x*3/W)]=true
+      box.growthAge=filter && !floor?4:box.rate>.14?0:(before??3)+1
+    }
+    const levels=raw.map((v,i)=>v>.08 && (prior[i]>.08 || repeated[i])?
+      (prior[i]>.08?v*.7+prior[i]*.3:v):0)
+    prior=raw
+    const zone=directionFor(levels)
+    const level=levels[zone]||0
+    let reason=filter || (Math.max(...raw)>.08?'Confirming growth':
+      points.length<5 && !boxes.length?'Too little detail':'No consistent approach')
+    if(zone>=0){
+      const box=boxes.filter(b=>Math.floor(b.x*3/W)===zone && b.rate>0)
+        .sort((a,b)=>b.rate-a.rate)[0]
+      reason=box && edges[zone]>=flow[zone]?
+        'Outline #'+box.id+' expanding '+Math.round(box.rate*100)+'%/s':'Expanding feature spacing'
+    }
+    return {zone,level,reason}
   }
 }

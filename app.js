@@ -1,4 +1,4 @@
-import {W,H,tracks,expansion,cue,directionFor,contours,edgeGrowth} from './motion.js?v=5'
+import {W,H,tracks,cue,contours,createDetector} from './motion.js?v=6'
 const $=s=>document.querySelector(s)
 const video=$('video'), status=$('#status'), volume=$('#volume'), growth=$('#growth')
 const zones=[...document.querySelectorAll('.zone')]
@@ -60,6 +60,8 @@ labels()
 
 function stop(message='Stopped'){
   clearTimeout(tapReset)
+  if(cameraActive)record('Camera session ended')
+  $('#decision').textContent='Camera idle'
   stopDepth()
   $('#field').classList.remove('live')
   overlay.clearRect(0,0,W,H)
@@ -89,7 +91,7 @@ function stop(message='Stopped'){
   zones.forEach(z=>z.classList.remove('active'))
   status.textContent=message
 }
-function signal(side,level){
+function signal(side,level,reason){
   zones.forEach((z,i)=>z.classList.toggle('active',i===side))
   if(side<0){direction=-1;return}
   const {interval,gain}=cue(level,side)
@@ -113,6 +115,11 @@ function signal(side,level){
   meters(side,level)
   clearTimeout(tapReset)
   tapReset=setTimeout(()=>meters(-1,0),length)
+  if(cameraActive){
+    const gainPercent=Math.round(cue(level,side).perEar/.31*volume.value)
+    record((gainPercent?'Tap ':'Muted ')+tests[side].textContent+' · '+reason+
+      ' · '+gainPercent+'% gain · '+Math.round(length+gapMs(interval))+' ms period')
+  }
   tone.start(now);tone.stop(now+(length+5)/1000)
 }
 async function start(side){
@@ -162,10 +169,12 @@ async function start(side){
     if(id!==session)return
     $('#field').classList.add('live')
     startDepth()
-    let priorBoxes=[]
+    const detect=createDetector()
+    let reason='',lastReason=''
+    record('Camera started')
     let target=-1, intensity=0
-    tapTimer=setInterval(()=>signal(target,intensity),20)
-    let previous, stamp, updated=performance.now(), time=-1, levels=[0,0,0]
+    tapTimer=setInterval(()=>signal(target,intensity,reason),20)
+    let previous, stamp, updated=performance.now(), time=-1
     timer=setInterval(()=>{
       try{
         const now=performance.now()
@@ -190,18 +199,20 @@ async function start(side){
         if(previous){
           const points=tracks(previous,frame)
           const seconds=(now-stamp)/1000
-          const edges=edgeGrowth(priorBoxes,boxes,seconds)
-          const raw=expansion(points,seconds).map((v,i)=>Math.max(v,edges[i]))
-          levels=raw.map((v,i)=>v*.65+levels[i]*.35)
-          const peak=Math.max(...levels)
-          const zone=directionFor(levels)
-          const state=zone>=0?'Growth on screen · '+tests[zone].textContent:
-            points.length<15?'Few features to track':'Watching for growth'
+          const decision=detect(previous,frame,points,boxes,seconds)
+          target=decision.zone
+          intensity=decision.level
+          reason=decision.reason
+          const state=target>=0?'Growth on screen · '+tests[target].textContent:
+            reason==='Too little detail'?'Few features to track':'Watching for growth'
           if(status.textContent!==state)status.textContent=state
-          target=zone; intensity=peak
-          draw(points,boxes,peak)
+          const message=target<0?'Quiet · '+reason:tests[target].textContent+' · '+reason
+          $('#decision').textContent=message
+          if(target<0 && reason!==lastReason)record(message)
+          lastReason=reason
+          draw(points,boxes,intensity,target)
         }
-        previous=frame;stamp=now;priorBoxes=boxes
+        previous=frame;stamp=now
       }catch{stop('Camera analysis failed. Test stopped.')}
     },150)
   }catch(error){
@@ -318,7 +329,7 @@ function startDepth(){
     $('#depthState').textContent='Depth unavailable. Motion and edges still active.'
   }
   try{
-    worker=new Worker(new URL('./motion.js?v=5',import.meta.url),{type:'module'})
+    worker=new Worker(new URL('./motion.js?v=6',import.meta.url),{type:'module'})
     $('#depthState').textContent='Loading depth model and runtime…'
     watchdog=setTimeout(fail,90000)
     worker.onerror=fail
@@ -350,7 +361,7 @@ function startDepth(){
   }catch{fail()}
 }
 $('#ai').onchange=startDepth
-function draw(points,boxes,peak){
+function draw(points,boxes,peak,target){
   overlay.clearRect(0,0,W,H)
   approachMeter.textContent='Approach '+Math.round(peak*100)+'%'
   $('#stats').textContent=points.length+' tracked points · '+boxes.length+' outlines'
@@ -358,7 +369,44 @@ function draw(points,boxes,peak){
   if(!$('#show').checked)return
   overlay.fillStyle='#74ffbd'
   for(const p of points)overlay.fillRect(p.x+p.dx-.6,p.y+p.dy-.6,1.2,1.2)
-  overlay.strokeStyle='#ffcf4a'
-  overlay.lineWidth=.7
-  for(const b of boxes)overlay.strokeRect(b.x-b.w/2,b.y-b.h/2,b.w,b.h)
+  overlay.strokeStyle='#97eaff'
+  overlay.lineWidth=.45
+  overlay.setLineDash([2,2])
+  overlay.strokeRect(W/3,0,W/3,H)
+  overlay.setLineDash([])
+  if(target>=0){
+    overlay.strokeStyle='#ff5961'
+    overlay.lineWidth=1.1
+    overlay.strokeRect(target*W/3+1,1,W/3-2,H-2)
+  }
+  for(const b of boxes){
+    const left=b.x-b.w/2,top=b.y-b.h/2
+    overlay.strokeStyle=b.rate>.14?'#ff8d37':'#ffcf4a'
+    overlay.lineWidth=.7
+    overlay.strokeRect(left,top,b.w,b.h)
+    overlay.font='bold 5px monospace'
+    overlay.fillStyle='black'
+    overlay.fillText('#'+b.id,left+1,top+6)
+    overlay.fillStyle=overlay.strokeStyle
+    overlay.fillText('#'+b.id,left+.6,top+5.6)
+    if(Math.hypot(b.dx,b.dy)>=1){
+      overlay.save()
+      overlay.translate(b.x,b.y)
+      overlay.rotate(Math.atan2(b.dy,b.dx))
+      overlay.strokeStyle='#46baff'
+      overlay.beginPath()
+      overlay.moveTo(0,0);overlay.lineTo(7,0)
+      overlay.moveTo(4,-2);overlay.lineTo(7,0);overlay.lineTo(4,2)
+      overlay.stroke()
+      overlay.restore()
+    }
+  }
 }
+
+function record(message){
+  const list=$('#events'),item=document.createElement('li')
+  item.textContent=new Date().toISOString().slice(11,23)+' · '+message
+  list.prepend(item)
+  if(list.children.length>100)list.lastChild.remove()
+}
+$('#clear').onclick=()=>$('#events').replaceChildren()
