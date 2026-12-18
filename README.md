@@ -16,7 +16,9 @@ The browser matches textured patches between frames and measures local changes i
 
 ## Tapping and diagnostics
 
-In **Neck tapping lab**, expand **Engineering calibration** to compare 120 Hz with the default 330 Hz. Adjust frequency from 60 to 330 Hz, length from 40 to 125 ms, gap scale from 75 to 200 percent, and volume. Settings apply to both camera and test tapping until reset or reload. The optional local music file loops quietly through the same browser audio graph during each ten-second listening test. Stop ends both. This checks whether the taps stand out against music. Other apps may handle audio mixing differently.
+In **Neck tapping lab**, expand **Engineering calibration** to compare 120 Hz with the default 330 Hz. Adjust frequency from 60 to 330 Hz, length from 40 to 125 ms, gap scale from 75 to 200 percent, and volume. Settings apply to both camera and test tapping until reset or reload. The built-in **Play test taps** button generates a six-second stereo PCM WAV in the page and plays it through the phone’s normal media output. It runs independently of camera permissions, app tap volume, the Web Audio output picker and the motion module. It stops any running camera or listening test. Start at low phone volume.
+
+Compare the file with the generated Left and Right tests. If only the file works, check Audio diagnostics for Web Audio startup and output errors. If neither works, verify the system media route and site sound settings. The console prefix is `[Sight by Sound]`. The copyable on-page log retains 80 recent events in memory. It excludes device labels and identifiers. A playback event confirms browser activity only. It cannot verify what reaches the headphones.
 
 Neck contact can produce weak or ambiguous sensations. Test seated at low volume and confirm both directions. The app controls audio and cannot measure tactile strength. Run `python test_calibration.py` with Playwright and Chromium installed for a local browser regression test.
 

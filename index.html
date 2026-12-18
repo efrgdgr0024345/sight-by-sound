@@ -53,8 +53,6 @@ button:disabled{opacity:.65;cursor:default}
 #calibration{border:1px solid #b0c6c2;background:white;border-radius:16px;padding:16px;margin:16px 0}
 #calibration h2{margin-top:0}
 #calibration p{font-size:16px}
-#music{height:auto;padding:8px 0}
-#music::file-selector-button{padding:10px;border:1px solid #92b4ae;border-radius:8px;background:#edfaf4}
 #testStop{width:100%;margin-top:10px;background:#102f32;color:white}
 #decision{font-weight:650;margin:8px 0}
 details{font-size:16px;margin:12px 0}
@@ -62,6 +60,10 @@ summary{cursor:pointer;padding:10px 0;font-weight:700}
 #events{padding:0;max-height:240px;overflow:auto;list-style:none;font-variant-numeric:tabular-nums}
 #events li{padding:8px 0;border-bottom:1px solid #527679}
 #clear{padding:10px}
+#playFile{background:#102f32;color:white;margin:10px 0}
+#audioLog{width:100%;box-sizing:border-box;min-height:10rem;font:14px/1.5 monospace}
+#fileState{font-weight:600}
+#route a{display:inline-block;margin:6px 0}
 </style>
 <main>
 <header><span>◖))) Sight by Sound</span><small>SHOKZ S661</small></header>
@@ -70,9 +72,20 @@ summary{cursor:pointer;padding:10px 0;font-weight:700}
 <aside><strong>Stationary testing only.</strong> This prototype can miss smooth, small or stationary hazards. Silence never means the path is clear. Start with low headphone volume.</aside>
 <div id="route">
 <strong>Headphone output</strong>
+<p>Start with low phone media volume. The six-second file taps left, right, then both. It uses the phone’s media output and stops the camera.</p>
+<button id="playFile">Play test taps</button>
+<audio id="tapFile" preload="none"></audio>
+<p id="fileState" role="status">Ready for file test</p>
+<a id="downloadFile" download="sight-by-sound-taps.wav">Download test WAV</a>
+<details><summary>Audio diagnostics</summary>
+<label for="audioLog">Recent audio events · UTC</label>
+<textarea id="audioLog" readonly></textarea>
+<button id="copyLog">Copy audio log</button>
+<p id="copyState" role="status"></p>
+</details>
 <div role="status"><p id="output">Checking audio output…</p><p id="heard">Listening check pending</p></div>
 <button id="choose" hidden>Choose audio output</button>
-<a href="#headphones">Check left and right audio</a>
+<a href="#headphones">Compare with generated tapping</a>
 </div>
 <section aria-label="Motion monitor">
 <strong>Handheld · 45° down</strong>
@@ -122,9 +135,6 @@ summary{cursor:pointer;padding:10px 0;font-weight:700}
 <input id="volume" type="range" min="0" max="100" value="20">
 <p>These settings apply to the camera and listening tests.</p>
 <h3>Listening test</h3>
-<label for="music">Optional music file</label>
-<input type="file" id="music" accept="audio/*">
-<p id="musicState" role="status">Music stays on this device and plays quietly during tests only.</p>
 <p>Pair your headphones and turn off mono audio. Choose a direction to simulate an approach for 10 seconds. Centre plays equally on both sides.</p>
 <div class="row" id="tests"><button>Left</button><button>Centre</button><button>Right</button></div>
 <button id="testStop">Stop test</button>
@@ -135,5 +145,112 @@ summary{cursor:pointer;padding:10px 0;font-weight:700}
 </div>
 <p>Camera frames stay on this device.  The front camera is mirrored for seated tests. Keep this page visible.</p>
 </main>
-<script type="module" src="./app.js?v=6"></script>
+<script>
+// This test runs even if the camera module fails to load. Generate a small
+// stereo PCM WAV locally and play it through the normal media player.
+(()=>{
+  const get=id=>document.getElementById(id)
+  const test=get('tapFile'), play=get('playFile'), result=get('fileState')
+  const log=get('audioLog'), lines=[]
+  function trace(event,details={},error=null){
+    const entry={...details}
+    if(error){
+      entry.error=error.name || 'Error'
+      entry.message=String(error.message || error).slice(0,200)
+    }
+    console[error?'error':'info']('[Sight by Sound]',event,entry)
+    lines.push(new Date().toISOString().slice(11,23)+' '+event+' '+JSON.stringify(entry))
+    if(lines.length>80)lines.shift()
+    log.value=lines.join('\n')
+    log.scrollTop=log.scrollHeight
+  }
+  window.tapTrace=trace
+  get('copyLog').onclick=async()=>{
+    try{
+      await navigator.clipboard.writeText(log.value)
+      get('copyState').textContent='Copied.'
+    }catch{
+      log.focus();log.select()
+      get('copyState').textContent='Select Copy on your phone.'
+    }
+  }
+  function tapFile(){
+    const rate=22050, frames=rate*6, size=frames*4
+    const bytes=new ArrayBuffer(44+size), view=new DataView(bytes)
+    const text=(at,s)=>[...s].forEach((c,i)=>view.setUint8(at+i,c.charCodeAt(0)))
+    const u32=(at,v)=>view.setUint32(at,v,true)
+    const u16=(at,v)=>view.setUint16(at,v,true)
+    text(0,'RIFF');u32(4,size+36);text(8,'WAVEfmt ');u32(16,16)
+    u16(20,1);u16(22,2);u32(24,rate);u32(28,rate*4)
+    u16(32,4);u16(34,16);text(36,'data');u32(40,size)
+    for(let group=0;group<3;group++){
+      for(const offset of [.35,.85,1.35]){
+        const first=Math.round((group*2+offset)*rate)
+        for(let i=0;i<rate*.24;i++){
+          const t=i/rate, envelope=Math.min(1,t/.015,(.24-t)/.10)
+          const value=Math.round(2600*envelope*Math.sin(2*Math.PI*330*t))
+          const pos=44+4*(first+i)
+          if(group!==1)view.setInt16(pos,value,true)
+          if(group!==0)view.setInt16(pos+2,value,true)
+        }
+      }
+    }
+    return new Blob([bytes],{type:'audio/wav'})
+  }
+  let pending=false,attempt=0,timeout
+  function finish(message,error){
+    clearTimeout(timeout)
+    attempt++
+    pending=false
+    test.pause()
+    play.textContent='Play test taps'
+    result.textContent=message
+    trace('WAV '+message,{seconds:test.currentTime,mediaError:test.error?.code},error)
+  }
+  function stopFile(){
+    if(pending || !test.paused)finish('File stopped.')
+  }
+  window.stopTapFile=stopFile
+  play.onclick=async()=>{
+    if(pending || !test.paused)return stopFile()
+    window.dispatchEvent(new Event('tapfile-start'))
+    const id=++attempt
+    pending=true
+    play.textContent='Stop test taps'
+    result.textContent='Starting file…'
+    trace('WAV play requested',{gesture:navigator.userActivation?.isActive,muted:test.muted,volume:test.volume,route:'system'})
+    try{
+      if(!test.src || test.error)test.src=get('downloadFile').href
+      test.currentTime=0
+      timeout=setTimeout(()=>finish('Playback stalled. Check media settings.',new Error('Playback timeout')),12000)
+      await test.play()
+    }catch(error){
+      if(id!==attempt)return
+      finish(error.name==='NotAllowedError'?'Playback blocked. Check site sound settings and press Play again.':'Cannot play WAV. Try the download link.',error)
+    }
+  }
+  test.onplaying=()=>{
+    if(!pending)return
+    trace('WAV playing',{readyState:test.readyState})
+    result.textContent='Playing through system media output…'
+  }
+  test.onended=()=>finish('File finished. Did you hear left, right, then both?')
+  test.onerror=()=>finish('File failed. Try the download link.',test.error)
+  for(const event of ['waiting','stalled','pause','volumechange']){
+    test.addEventListener(event,()=>trace('WAV '+event,{seconds:test.currentTime,muted:test.muted,volume:test.volume}))
+  }
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)stopFile()})
+  window.addEventListener('pagehide',stopFile)
+  window.addEventListener('error',e=>{
+    if(e.target===get('appModule')){
+      trace('App module failed',{},new Error('Check network and JavaScript module loading'))
+      get('status').textContent='Camera controls failed to load. Reload the page or try the file test.'
+    }
+  },true)
+  trace('Audio diagnostics ready',{secure:isSecureContext,webAudio:!!(window.AudioContext||window.webkitAudioContext),
+    wav:test.canPlayType('audio/wav'),outputPicker:!!navigator.mediaDevices?.selectAudioOutput})
+  get('downloadFile').href=URL.createObjectURL(tapFile())
+})()
+</script>
+<script id="appModule" type="module" src="./app.js?v=7"></script>
 </html>

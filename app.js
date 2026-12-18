@@ -8,9 +8,9 @@ canvas.width=W; canvas.height=H
 const ctx=canvas.getContext('2d',{willReadFrequently:true})
 let audio, timer, tapTimer, session=0, last=0, direction=-1
 const frequency=$('#frequency'),duration=$('#duration'),spacing=$('#spacing')
-const music=$('#music'),musicState=$('#musicState')
-const musicHint=musicState.textContent
-let player, musicURL
+const trace=window.tapTrace
+let resumeTimer, tapCount=0
+window.addEventListener('tapfile-start',()=>stop('File test selected'))
 function gapMs(interval){
   return Math.max(40,(interval-105)*Number(spacing.value)/100)
 }
@@ -31,31 +31,10 @@ $('#low').onclick=()=>{frequency.value=120;labels();resetCheck()}
 $('#reset').onclick=()=>{
   stop()
   for(const control of [frequency,duration,spacing,volume,growth])control.value=control.defaultValue
-  music.value=''
-  musicState.textContent=musicHint
   resetCheck()
   labels()
 }
 $('#testStop').onclick=()=>stop()
-music.onchange=()=>{
-  stop()
-  resetCheck()
-  musicState.textContent=music.files.length?'Music ready for the next test.':musicHint
-}
-function playMusic(id){
-  if(!music.files.length)return
-  musicURL=URL.createObjectURL(music.files[0])
-  player=new Audio(musicURL)
-  const mix=audio.createGain()
-  mix.gain.value=.08
-  audio.createMediaElementSource(player).connect(mix).connect(audio.destination)
-  player.loop=true
-  player.play().then(()=>{
-    if(id===session)musicState.textContent='Playing music with tapping.'
-  }).catch(()=>{
-    if(id===session)musicState.textContent='Music unavailable. Testing taps only.'
-  })
-}
 labels()
 
 function stop(message='Stopped'){
@@ -76,14 +55,14 @@ function stop(message='Stopped'){
   clearInterval(tapTimer)
   video.srcObject?.getTracks().forEach(track=>track.stop())
   video.srcObject=null
-  if(player){
-    player.pause()
-    player.removeAttribute('src')
-    URL.revokeObjectURL(musicURL)
-    player=null
-    musicState.textContent='Music stopped.'
+  clearTimeout(resumeTimer)
+  window.stopTapFile()
+  if(audio){
+    trace('Web Audio stop',{message,state:audio.state,tapCount})
+    audio.onstatechange=null
+    audio.close().catch(error=>trace('Audio close failed',{},error))
   }
-  audio?.close()
+  tapCount=0
   audio=null
   direction=-1
   last=-1
@@ -92,6 +71,14 @@ function stop(message='Stopped'){
   status.textContent=message
 }
 function signal(side,level,reason){
+  try{
+    scheduleTap(side,level,reason)
+  }catch(error){
+    trace('Tap scheduling failed',{side,level,state:audio?.state},error)
+    stop('Tap playback failed. Check Audio diagnostics.')
+  }
+}
+function scheduleTap(side,level,reason){
   zones.forEach((z,i)=>z.classList.toggle('active',i===side))
   if(side<0){direction=-1;return}
   const {interval,gain}=cue(level,side)
@@ -121,6 +108,11 @@ function signal(side,level,reason){
       ' · '+gainPercent+'% gain · '+Math.round(length+gapMs(interval))+' ms period')
   }
   tone.start(now);tone.stop(now+(length+5)/1000)
+  tapCount++
+  if(tapCount===1 || tapCount%10===0){
+    trace('Tap scheduled',{tapCount,side:tests[side].textContent,frequency:frequency.value,
+      volume:volume.value,level:level.toFixed(2),state:audio.state,time:now.toFixed(3)})
+  }
 }
 async function start(side){
   stop('Starting audio…')
@@ -128,19 +120,33 @@ async function start(side){
   cameraActive=side<0
   let stage='audio'
   try{
-    audio=new AudioContext()
-    await audio.resume()
+    trace('Web Audio requested',{mode:cameraActive?'camera':tests[side].textContent,
+      gesture:navigator.userActivation?.isActive,route:sink?'selected':'system',volume:volume.value})
+    const Context=window.AudioContext || window.webkitAudioContext
+    audio=new Context()
+    const context=audio
+    trace('Audio context created',{state:context.state,sampleRate:context.sampleRate,
+      channels:context.destination.channelCount})
+    resumeTimer=setTimeout(()=>{
+      if(id!==session)return
+      trace('Audio startup timed out',{state:context.state,stage},new Error('No response in 6 seconds'))
+      stop('Audio did not start. Check site sound settings and try Play test taps.')
+    },6000)
+    await context.resume()
     if(id!==session)return
     if(sink){
       stage='output'
       await audio.setSinkId(sink)
       if(id!==session)return
     }
+    clearTimeout(resumeTimer)
+    trace('Audio ready',{state:context.state,route:sink?'selected':'system'})
+    if(context.state!=='running')throw new Error('Audio context '+context.state)
     audio.onstatechange=()=>{
+      trace('Audio state changed',{state:context.state})
       if(id===session && audio.state!=='running')stop('Audio interrupted. Test stopped.')
     }
     if(side>=0){
-      playMusic(id)
       tests[side].setAttribute('aria-pressed','true')
       status.textContent='Testing '+tests[side].textContent.toLowerCase()
       const end=performance.now()+10000
@@ -148,6 +154,7 @@ async function start(side){
       return
     }
     stage='camera'
+    trace('Camera requested',{audioCapture:false})
     if(!devices?.getUserMedia)return stop('Camera unavailable. Open this page over HTTPS in Safari or Chrome.')
     const choice=source.value
     const constraints=choice==='default'?true:choice.startsWith('id:')?
@@ -213,11 +220,13 @@ async function start(side){
           draw(points,boxes,intensity,target)
         }
         previous=frame;stamp=now
-      }catch{stop('Camera analysis failed. Test stopped.')}
+      }catch(error){trace('Camera analysis failed',{},error);stop('Camera analysis failed. Test stopped.')}
     },150)
   }catch(error){
     if(id!==session)return
-    if(stage==='audio')return stop('Audio unavailable. Check your browser audio settings.')
+    trace('Startup failed',{stage,state:audio?.state},error)
+    if(stage==='audio')return stop(error.name==='NotAllowedError'?
+      'Audio blocked. Check site sound settings and try Play test taps.':'Audio unavailable. Check Audio diagnostics.')
     if(stage==='output'){
       sink=selectedLabel=''
       resetCheck()
@@ -256,7 +265,10 @@ confirmAudio.onclick=()=>{
 async function refreshDevices(){
   const request=++generation
   let list=[]
-  try{ list=await devices.enumerateDevices() }catch{}
+  try{
+    list=await devices.enumerateDevices()
+    trace('Device list',{outputs:list.filter(d=>d.kind==='audiooutput').length})
+  }catch(error){trace('Cannot list devices',{},error)}
   if(request!==generation)return
   const previous=source.value
   while(source.options.length>3)source.remove(3)
@@ -277,15 +289,19 @@ if(devices?.selectAudioOutput && window.AudioContext?.prototype.setSinkId){
     resetCheck()
     try{
       const device=await devices.selectAudioOutput()
+      trace('Audio output selected')
       sink=device.deviceId
       selectedLabel=device.label
       await refreshDevices()
-    }catch{
+    }catch(error){
+      trace('Output selection failed',{},error)
       output.textContent='Output selection cancelled or unavailable. Check system settings.'
     }
   }
 }
 devices?.addEventListener?.('devicechange',()=>{
+  trace('Device change detected')
+  window.stopTapFile()
   if(audio)stop('Devices changed. Restart and check audio.')
   sink=selectedLabel=''
   resetCheck()
