@@ -1,4 +1,4 @@
-import {W,H,tracks,expansion,cue,directionFor,contours,edgeGrowth} from './motion.js?v=4'
+import {W,H,tracks,expansion,cue,directionFor,contours,edgeGrowth} from './motion.js?v=5'
 const $=s=>document.querySelector(s)
 const video=$('video'), status=$('#status'), volume=$('#volume'), growth=$('#growth')
 const zones=[...document.querySelectorAll('.zone')]
@@ -318,7 +318,7 @@ function startDepth(){
     $('#depthState').textContent='Depth unavailable. Motion and edges still active.'
   }
   try{
-    worker=new Worker(new URL('./motion.js?v=4',import.meta.url),{type:'module'})
+    worker=new Worker(new URL('./motion.js?v=5',import.meta.url),{type:'module'})
     $('#depthState').textContent='Loading depth model and runtime…'
     watchdog=setTimeout(fail,90000)
     worker.onerror=fail
