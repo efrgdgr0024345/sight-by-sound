@@ -275,3 +275,59 @@ export function createDetector(){
     return {zone,level,reason}
   }
 }
+
+// Match detections in display coordinates, independent of result ordering.
+function overlap(a,b){
+  const extent=(d,u,v)=>Math.max(0,Math.min(u,v,(u+v)/2-Math.abs(d)))
+  const area=extent(a.x-b.x,a.w,b.w)*extent(a.y-b.y,a.h,b.h)
+  return area/(a.w*a.h+b.w*b.h-area)
+}
+
+export function createBoxTracker(){
+  let previous=[],nextId=1
+  return (boxes,now)=>{
+    const pairs=[]
+    for(const box of boxes){
+      for(const old of previous){
+        if(box.kind!==old.kind || now-old.time>500 || now<=old.time)continue
+        const score=overlap(box,old)
+        if(score>.4)pairs.push({box,old,score})
+      }
+    }
+    const matches=new Map(),used=new Set()
+    for(const {box,old} of pairs.sort((a,b)=>b.score-a.score)){
+      if(matches.has(box)||used.has(old))continue
+      matches.set(box,old)
+      used.add(old)
+    }
+    const levels=[0,0,0]
+    for(const box of boxes){
+      const old=matches.get(box)
+      box.id=old?.id??nextId++
+      box.time=now
+      box.rate=0
+      const sample={w:box.w,h:box.h,time:now}
+      box.history=[sample]
+      if(!old)continue
+      // Use linear scale so doubling area does not count as doubling size.
+      const scale=(a,b)=>Math.sqrt(a.w*a.h/(b.w*b.h))
+      const change=scale(box,old)
+      if(change<.97 || change>1.38)continue
+      box.history=old.history.filter(s=>now-s.time<=900).slice(-3).concat(sample)
+      if(box.history.length<3 || change<1.012)continue
+      const first=box.history[0]
+      if(scale(old,box.history.at(-3))<1.015 || scale(old,first)<1.025 || box.w<first.w*1.03 || box.h<first.h*1.03)continue
+      const growth=scale(box,first)-1
+      const rate=growth*1000/(now-first.time)
+      if(growth<.07 || rate<.14)continue
+      box.rate=rate
+      const zone=Math.max(0,Math.min(2,Math.floor(box.x*3/W)))
+      levels[zone]=Math.max(levels[zone],Math.min(1,rate))
+    }
+    previous=boxes
+    const zone=directionFor(levels)
+    const reason=zone>=0?'Box expanding '+Math.round(levels[zone]*100)+'%/s'+(levels[zone]===1?'+':''):
+      boxes.length?'No sustained box growth':'No objects detected'
+    return {zone,level:levels[zone]||0,reason}
+  }
+}

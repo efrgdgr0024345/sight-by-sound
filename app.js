@@ -1,4 +1,4 @@
-import {W,H,tracks,cue,contours,createDetector} from './motion.js?v=6'
+import {W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=7'
 const $=s=>document.querySelector(s)
 const video=$('video'), status=$('#status'), volume=$('#volume'), growth=$('#growth')
 const zones=[...document.querySelectorAll('.zone')]
@@ -157,6 +157,41 @@ function scheduleTap(side,level,reason){
       volume:volume.value,sustained:strong.checked,monoPeak:peak.toFixed(3),level:level.toFixed(2),state:audio.state,time:now.toFixed(3)})
   }
 }
+const mode=$('#mode')
+function updateMode(){
+  const objects=mode.value==='objects'
+  $('#modelInfo').hidden=!objects
+  $('#ai').disabled=objects
+  if(objects)$('#ai').checked=false
+}
+mode.onchange=()=>{
+  updateMode()
+  if(cameraActive)start(-1)
+}
+updateMode()
+
+let modelPromise
+function loadModel(){
+  if(!modelPromise)modelPromise=(async()=>{
+    const root='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22-rc.20250304'
+    const {FilesetResolver,ObjectDetector}=await import(root+'/vision_bundle.mjs')
+    const files=await FilesetResolver.forVisionTasks(root+'/wasm')
+    return ObjectDetector.createFromOptions(files,{
+      baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/int8/1/efficientdet_lite0.tflite'},
+      scoreThreshold:.42,maxResults:12
+    })
+  })().catch(error=>{modelPromise=null;throw error})
+  return modelPromise
+}
+function objectBoxes(model,mirror){
+  const sx=W/video.videoWidth,sy=H/video.videoHeight
+  return model.detect(video).detections.map(({boundingBox:b,categories})=>{
+    const x=(b.originX+b.width/2)*sx
+    return {kind:categories[0].categoryName,x:mirror?W-x:x,
+      y:(b.originY+b.height/2)*sy,w:b.width*sx,h:b.height*sy}
+  })
+}
+
 async function start(side,compare=false){
   stop('Starting audio…')
   comparing=compare
@@ -233,8 +268,19 @@ async function start(side,compare=false){
     await video.play()
     if(id!==session)return
     $('#field').classList.add('live')
-    startDepth()
-    const detect=createDetector()
+    const objects=mode.value==='objects'
+    let model,slowFrames=0
+    if(objects){
+      stage='model'
+      status.textContent='Loading object detector…'
+      resumeTimer=setTimeout(()=>{
+        if(id===session)stop('Model timed out. Retry or select Motion and outlines.')
+      },60000)
+      model=await loadModel()
+      if(id!==session)return
+      clearTimeout(resumeTimer)
+    }else startDepth()
+    const detect=createDetector(),trackBoxes=createBoxTracker()
     let reason='',lastReason=''
     record('Camera started')
     let target=-1, intensity=0
@@ -253,22 +299,43 @@ async function start(side,compare=false){
           return
         }
         updated=now;time=video.currentTime
-        ctx.setTransform(mirror?-1:1,0,0,1,mirror?W:0,0)
-        ctx.drawImage(video,0,0,W,H)
-        const rgba=ctx.getImageData(0,0,W,H).data
-        const frame=new Uint8Array(W*H)
-        for(let i=0;i<frame.length;i++)frame[i]=(rgba[i*4]+2*rgba[i*4+1]+rgba[i*4+2])/4
-        const boxes=contours(frame)
-        if(depthReady && now>=nextDepth){
-          depthReady=false
-          watchdog=setTimeout(()=>{stopDepth();$('#depthState').textContent='Depth timed out. Motion and edges still active.'},15000)
-          worker.postMessage(rgba,[rgba.buffer])
-          nextDepth=now+700
+        let points=[],boxes,decision
+        if(objects){
+          boxes=objectBoxes(model,mirror)
+          if(performance.now()-now>500){
+            if(++slowFrames>=3)return stop('Object detection too slow. Try Motion and outlines.')
+            target=-1
+            $('#decision').textContent='Quiet · Late frame discarded'
+            approachMeter.textContent='Approach 0%'
+            $('#stats').textContent='Waiting for a fresh frame'
+            updated=performance.now()
+            status.textContent='Waiting for faster detection. Try Motion and outlines if this continues.'
+            overlay.clearRect(0,0,W,H)
+            return
+          }
+          slowFrames=0
+          decision=trackBoxes(boxes,now)
+        }else{
+          ctx.setTransform(mirror?-1:1,0,0,1,mirror?W:0,0)
+          ctx.drawImage(video,0,0,W,H)
+          const rgba=ctx.getImageData(0,0,W,H).data
+          const frame=new Uint8Array(W*H)
+          for(let i=0;i<frame.length;i++)frame[i]=(rgba[i*4]+2*rgba[i*4+1]+rgba[i*4+2])/4
+          boxes=contours(frame)
+          if(depthReady && now>=nextDepth){
+            depthReady=false
+            watchdog=setTimeout(()=>{stopDepth();$('#depthState').textContent='Depth timed out. Motion and edges still active.'},15000)
+            worker.postMessage(rgba,[rgba.buffer])
+            nextDepth=now+700
+          }
+          if(previous){
+            points=tracks(previous,frame)
+            const seconds=(now-stamp)/1000
+            decision=detect(previous,frame,points,boxes,seconds)
+          }
+          previous=frame;stamp=now
         }
-        if(previous){
-          const points=tracks(previous,frame)
-          const seconds=(now-stamp)/1000
-          const decision=detect(previous,frame,points,boxes,seconds)
+        if(decision){
           target=decision.zone
           intensity=decision.level
           reason=decision.reason
@@ -281,14 +348,14 @@ async function start(side,compare=false){
           $('#decision').textContent=message
           if(target<0 && reason!==lastReason)record(message)
           lastReason=reason
-          draw(points,boxes,intensity,target)
+          draw(points,boxes,intensity,target,objects)
         }
-        previous=frame;stamp=now
       }catch(error){trace('Camera analysis failed',{},error);stop('Camera analysis failed. Test stopped.')}
     },150)
   }catch(error){
     if(id!==session)return
     trace('Startup failed',{stage,state:audio?.state},error)
+    if(stage==='model')return stop('Object detector unavailable. Retry or select Motion and outlines.')
     if(stage==='audio')return stop(error.name==='NotAllowedError'?
       'Audio blocked. Check site sound settings and try Play test taps.':'Audio unavailable. Check Audio diagnostics.')
     if(stage==='output'){
@@ -412,7 +479,7 @@ function startDepth(){
     $('#depthState').textContent='Depth unavailable. Motion and edges still active.'
   }
   try{
-    worker=new Worker(new URL('./motion.js?v=6',import.meta.url),{type:'module'})
+    worker=new Worker(new URL('./motion.js?v=7',import.meta.url),{type:'module'})
     $('#depthState').textContent='Loading depth model and runtime…'
     watchdog=setTimeout(fail,90000)
     worker.onerror=fail
@@ -444,10 +511,10 @@ function startDepth(){
   }catch{fail()}
 }
 $('#ai').onchange=startDepth
-function draw(points,boxes,peak,target){
+function draw(points,boxes,peak,target,objects){
   overlay.clearRect(0,0,W,H)
   approachMeter.textContent='Approach '+Math.round(peak*100)+'%'
-  $('#stats').textContent=points.length+' tracked points · '+boxes.length+' outlines'
+  $('#stats').textContent=objects?boxes.length+(boxes.length===1?' object box · ':' object boxes · ')+boxes.filter(b=>b.rate>0).length+' growing':points.length+' tracked points · '+boxes.length+' outlines'
   if(heatTime && performance.now()-heatTime<1600)overlay.drawImage(heat,0,0)
   if(!$('#show').checked)return
   overlay.fillStyle='#74ffbd'
@@ -464,9 +531,10 @@ function draw(points,boxes,peak,target){
   }
   for(const b of boxes){
     const left=b.x-b.w/2,top=b.y-b.h/2
-    overlay.strokeStyle=b.rate>.14?'#ff8d37':'#ffcf4a'
+    overlay.strokeStyle=b.rate>=.14?'#ff8d37':'#ffcf4a'
     overlay.lineWidth=.7
     overlay.strokeRect(left,top,b.w,b.h)
+    if(objects)continue
     overlay.font='bold 5px monospace'
     overlay.fillStyle='black'
     overlay.fillText('#'+b.id,left+1,top+6)

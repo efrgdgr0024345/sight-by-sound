@@ -49,6 +49,7 @@ with sync_playwright() as pw:
       return feed
     }""")
     page.goto(url)
+    page.select_option('#mode','motion')
     page.click('#camera')
     page.wait_for_function("document.querySelector('video').currentTime>.5")
     page.evaluate('window.original=feed')

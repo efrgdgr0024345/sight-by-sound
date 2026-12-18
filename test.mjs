@@ -138,3 +138,23 @@ test('moving floor stays quiet while foreground growth keeps its direction',()=>
     }
   }
 })
+
+import {createBoxTracker} from './motion.js'
+const object=(x,size,kind='a')=>({x,y:50,w:size,h:size,kind})
+test('box growth follows individual detections across reordered results',()=>{
+  const track=createBoxTracker()
+  track([object(25,24),object(80,25)],0)
+  assert.equal(track([object(80,25),object(25,27)],150).zone,-1)
+  assert.equal(track([object(25,30),object(80,25)],300).zone,0)
+  assert.equal(track([object(25,30)],450).zone,-1)
+  assert.equal(track([object(25,25)],600).zone,-1)
+})
+test('jitter, lateral motion, gaps and changed classes cannot confirm growth',()=>{
+  const track=createBoxTracker()
+  for(const [t,x,w,k] of [[0,70,30],[150,73,31],[300,76,30],[450,79,31],
+    [600,82,31],[750,85,36],[900,85,40,'b'],[1050,85,45,'b'],[1800,85,50,'b']]){
+    assert.equal(track([object(x,w,k)],t).zone,-1)
+  }
+  track([],1950)
+  assert.equal(track([object(85,55,'b')],2100).zone,-1)
+})

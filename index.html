@@ -112,6 +112,12 @@ summary{cursor:pointer;padding:10px 0;font-weight:700}
 <section aria-label="Motion monitor">
 <strong>Handheld · 45° down</strong>
 <p>Use the back camera. Aim halfway between straight ahead and the floor. Keep the phone steady. The angle is a setup guide only. Higher hazards may be out of view.</p>
+<label for="mode">Detection method</label>
+<select id="mode" autocomplete="off">
+<option value="objects">Object boxes · experimental</option>
+<option value="motion">Motion and outlines</option>
+</select>
+<p id="modelInfo">The first start downloads a model. Boxes turn orange with sustained growth. Walls, poles and unfamiliar objects can be missed.</p>
 <label for="source">Camera</label>
 <select id="source">
 <option value="environment">Back camera</option>
@@ -133,14 +139,14 @@ summary{cursor:pointer;padding:10px 0;font-weight:700}
 <p id="decision">Camera idle</p>
 <p id="stats">Tracking starts with the camera.</p>
 <details><summary>Overlay key and decision log</summary>
-<p>Green dots track features. Gold outlines turn orange as they grow. Blue arrows show movement. Red marks the selected zone. The dashed centre guide is fixed.</p>
+<p>Object mode shows gold boxes that turn orange when growing. In motion mode, green dots track features. Gold outlines turn orange as they grow. Blue arrows show movement. Red marks the selected zone. The dashed centre guide is fixed.</p>
 <p>Outline numbers can change. Growth measures image size. The last 100 decisions and tap requests stay here until you reload or clear them. Times are UTC.</p>
 <button id="clear">Clear log</button>
 <ol id="events" aria-label="Recent decisions, newest first"></ol>
 </details>
 <label class="toggle"><input type="checkbox" id="ai">AI depth · downloads model and runtime</label>
 <p id="depthState" role="status">Depth off</p>
-<p>Orange appears nearer and blue farther within one frame. Estimates may lag. Depth is visual only. Tapping follows growth. No distance in metres.</p>
+<p>Orange appears nearer and blue farther within one frame. Estimates may lag. Depth is visual only. Depth is available in motion mode. Tapping follows growth. No distance in metres.</p>
 </section>
 <div id="calibration">
 <h2 id="headphones">Neck tapping lab</h2>
@@ -272,5 +278,5 @@ summary{cursor:pointer;padding:10px 0;font-weight:700}
   get('downloadFile').href=URL.createObjectURL(tapFile())
 })()
 </script>
-<script id="appModule" type="module" src="./app.js?v=10"></script>
+<script id="appModule" type="module" src="./app.js?v=11"></script>
 </html>

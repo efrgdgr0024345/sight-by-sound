@@ -6,9 +6,17 @@ See [Project rules 1.1](PROJECT_RULES.md) for the agreed design and release crit
 
 Run `python3 -m http.server 3000 --bind 127.0.0.1` from the checkout and open http://localhost:3000 on that computer. For a phone, serve index.html, app.js and motion.js over HTTPS with JavaScript MIME types for .js. Motion, tapping and edge tracking need no downloads beyond the three site files. Run `node --test test.mjs` for synthetic checks.
 
-Stay seated. Hold the back camera about 45° below horizontal and aim at the floor ahead. The app assumes this orientation and does not measure tilt. Pair stereo headphones, disable mono mixing, start at low volume and test each direction. Move the simulated growth slider during a test. Stop ends playback and releases the camera. For camera testing, hold the phone steady facing a helper moving a patterned card toward the rear camera. Leave the page visible.
+Stay seated. Hold the back camera about 45° below horizontal and aim at the floor ahead. The app assumes this orientation and does not measure tilt. Pair stereo headphones, disable mono mixing, start at low volume and test each direction. Move the simulated growth slider during a test. Stop ends playback and releases the camera. For camera testing, hold the phone steady facing a helper moving a familiar object such as a backpack toward the rear camera. Leave the page visible.
 
 The default diagnostic display includes a fixed guide and a live decision reason. Open **Overlay key and decision log** to inspect the last 100 changes and requested taps, even after Stop. These local entries are cleared on reload. IDs follow nearby outlines and can change or swap. Red marks the selected tapping zone, not a confirmed collision.
+
+## Object boxes (default)
+
+The browser downloads MediaPipe Tasks Vision from jsDelivr and EfficientDet Lite0 (int8) from Google on first use. Inference runs on the device. The tracker matches overlapping boxes of the same class across frames without showing or speaking names. Gold boxes turn orange when both dimensions increase and linear scale grows by at least 7% across multiple frames at 14% per second or faster. The box centre selects the channel. Gaps over 500 ms break the match. Orientation changes, zoom, occlusion and shifting detections can mimic approach. The model covers common objects and can miss walls, poles and other hazards.
+
+For a browser check, download the [test photograph](https://raw.githubusercontent.com/pytorch/hub/master/images/dog.jpg) and run `python test_objects.py URL dog.jpg`. This exercises the actual model on still, enlarging and receding images and checks the overlay colours and stereo routing.
+
+## Motion and outlines (selectable)
 
 The filter looks for repeated expansion. It suppresses some broad lighting changes, retreat and shared movement. A moving floor can create an expanding pattern across the image. If motion appears to radiate from above the frame, the detector switches to smooth regions growing against the floor. This approximation can miss textured hazards or misinterpret a different lens, tilt or uneven ground. There is no calibrated distance, path prediction or time to collision.
 
