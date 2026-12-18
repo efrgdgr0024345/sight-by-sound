@@ -7,11 +7,55 @@ const canvas=document.createElement('canvas')
 canvas.width=W; canvas.height=H
 const ctx=canvas.getContext('2d',{willReadFrequently:true})
 let audio, timer, tapTimer, session=0, last=0, direction=-1
+const frequency=$('#frequency'),duration=$('#duration'),spacing=$('#spacing')
+const music=$('#music'),musicState=$('#musicState')
+const musicHint=musicState.textContent
+let player, musicURL
+function gapMs(interval){
+  return Math.max(40,(interval-105)*Number(spacing.value)/100)
+}
 function labels(){
+  $('#hz').value=frequency.value+' Hz'
+  $('#lengthValue').value=duration.value+' ms'
+  $('#gapValue').value=spacing.value+'%'
+  const gap=side=>Math.round(gapMs(cue(growth.value/100,side).interval))
+  $('#gaps').textContent='Test gaps at this growth level · Side '+gap(0)+' ms · Front '+gap(1)+' ms'
   $('#vol').value=volume.value+'%'
   $('#speed').value=growth.value+'%'
 }
-volume.oninput=growth.oninput=labels
+growth.oninput=labels
+for(const control of [frequency,duration,spacing,volume]){
+  control.oninput=()=>{labels(); resetCheck()}
+}
+$('#low').onclick=()=>{frequency.value=120;labels();resetCheck()}
+$('#reset').onclick=()=>{
+  stop()
+  for(const control of [frequency,duration,spacing,volume,growth])control.value=control.defaultValue
+  music.value=''
+  musicState.textContent=musicHint
+  resetCheck()
+  labels()
+}
+$('#testStop').onclick=()=>stop()
+music.onchange=()=>{
+  stop()
+  resetCheck()
+  musicState.textContent=music.files.length?'Music ready for the next test.':musicHint
+}
+function playMusic(id){
+  if(!music.files.length)return
+  musicURL=URL.createObjectURL(music.files[0])
+  player=new Audio(musicURL)
+  const mix=audio.createGain()
+  mix.gain.value=.08
+  audio.createMediaElementSource(player).connect(mix).connect(audio.destination)
+  player.loop=true
+  player.play().then(()=>{
+    if(id===session)musicState.textContent='Playing music with tapping.'
+  }).catch(()=>{
+    if(id===session)musicState.textContent='Music unavailable. Testing taps only.'
+  })
+}
 labels()
 
 function stop(message='Stopped'){
@@ -30,9 +74,17 @@ function stop(message='Stopped'){
   clearInterval(tapTimer)
   video.srcObject?.getTracks().forEach(track=>track.stop())
   video.srcObject=null
+  if(player){
+    player.pause()
+    player.removeAttribute('src')
+    URL.revokeObjectURL(musicURL)
+    player=null
+    musicState.textContent='Music stopped.'
+  }
   audio?.close()
   audio=null
   direction=-1
+  last=-1
   tests.forEach(b=>b.setAttribute('aria-pressed','false'))
   zones.forEach(z=>z.classList.remove('active'))
   status.textContent=message
@@ -42,7 +94,9 @@ function signal(side,level){
   if(side<0){direction=-1;return}
   const {interval,gain}=cue(level,side)
   const now=audio.currentTime
-  if(now-last<(direction===side?interval/1000:.15) && direction!==-1)return
+  const length=Number(duration.value)
+  const wait=direction===side?length+gapMs(interval):165
+  if((now-last)*1000<wait)return
   if(!cameraActive && Number(volume.value)>0){
     heard.add(side)
     confirmAudio.disabled=!(heard.has(0) && heard.has(2))
@@ -50,16 +104,16 @@ function signal(side,level){
   last=now
   direction=side
   const tone=audio.createOscillator(), envelope=audio.createGain(), pan=audio.createStereoPanner()
-  tone.frequency.value=330
+  tone.frequency.value=Number(frequency.value)
   pan.pan.value=side-1
   envelope.gain.setValueAtTime(0,now)
     .linearRampToValueAtTime(gain*volume.value/100,now+.015)
-    .linearRampToValueAtTime(0,now+.105)
+    .linearRampToValueAtTime(0,now+length/1000)
   tone.connect(envelope).connect(pan).connect(audio.destination)
   meters(side,level)
   clearTimeout(tapReset)
-  tapReset=setTimeout(()=>meters(-1,0),110)
-  tone.start(now);tone.stop(now+.11)
+  tapReset=setTimeout(()=>meters(-1,0),length)
+  tone.start(now);tone.stop(now+(length+5)/1000)
 }
 async function start(side){
   stop('Starting audio…')
@@ -79,6 +133,7 @@ async function start(side){
       if(id===session && audio.state!=='running')stop('Audio interrupted. Test stopped.')
     }
     if(side>=0){
+      playMusic(id)
       tests[side].setAttribute('aria-pressed','true')
       status.textContent='Testing '+tests[side].textContent.toLowerCase()
       const end=performance.now()+10000

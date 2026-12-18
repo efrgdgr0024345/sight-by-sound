@@ -50,6 +50,12 @@ button:disabled{opacity:.65;cursor:default}
 #stats,#depthState,#meters{font-size:15px;color:#cff7ed;margin:8px 0;font-variant-numeric:tabular-nums}
 #meters{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap}
 #meters span{border-bottom:3px solid #98f5c9}
+#calibration{border:1px solid #b0c6c2;background:white;border-radius:16px;padding:16px;margin:16px 0}
+#calibration h2{margin-top:0}
+#calibration p{font-size:16px}
+#music{height:auto;padding:8px 0}
+#music::file-selector-button{padding:10px;border:1px solid #92b4ae;border-radius:8px;background:#edfaf4}
+#testStop{width:100%;margin-top:10px;background:#102f32;color:white}
 </style>
 <main>
 <header><span>◖))) Sight by Sound</span><small>SHOKZ S661</small></header>
@@ -85,15 +91,32 @@ button:disabled{opacity:.65;cursor:default}
 <p id="depthState" role="status">Depth off</p>
 <p>Orange appears nearer and blue farther within one frame. Estimates may lag. Depth is visual only. Tapping follows growth. No distance in metres.</p>
 </section>
+<div id="calibration">
+<h2 id="headphones">Neck tapping lab</h2>
+<p>Stay seated. Start at low volume. Compare the original 330 Hz tone with a lower tone to find what you can feel on each side. Stop if uncomfortable.</p>
+<div class="row"><button id="low">Try 120 Hz</button><button id="reset">Reset settings</button></div>
+<label for="frequency">Frequency <output id="hz"></output></label>
+<input type="range" id="frequency" min="60" max="330" step="5" value="330">
+<label for="duration">Tap length <output id="lengthValue"></output></label>
+<input type="range" id="duration" min="40" max="125" step="5" value="105">
+<label for="spacing">Gap scale <output id="gapValue"></output></label>
+<input type="range" id="spacing" min="75" max="200" step="5" value="100">
 <label for="volume">Tap volume <output id="vol"></output></label>
 <input id="volume" type="range" min="0" max="100" value="20">
-<h2 id="headphones">Headphone test</h2>
+<p>These settings apply to the camera and listening tests.</p>
+<h3>Listening test</h3>
+<label for="music">Optional music file</label>
+<input type="file" id="music" accept="audio/*">
+<p id="musicState" role="status">Music stays on this device and plays quietly during tests only.</p>
 <p>Pair your headphones and turn off mono audio. Choose a direction to simulate an approach for 10 seconds. Centre plays equally on both sides.</p>
 <div class="row" id="tests"><button>Left</button><button>Centre</button><button>Right</button></div>
-<button id="confirm" disabled>I heard left and right correctly</button>
+<button id="testStop">Stop test</button>
+<button id="confirm" disabled>I could tell left from right</button>
 <label for="growth">Simulated growth <output id="speed"></output></label>
 <input id="growth" type="range" min="1" max="100" value="45">
+<p id="gaps"></p>
+</div>
 <p>Camera frames stay on this device. Use the back camera for forward views. The front camera is mirrored for seated tests. Keep this page visible.</p>
 </main>
-<script type="module" src="./app.js?v=4"></script>
+<script type="module" src="./app.js?v=neck1"></script>
 </html>
