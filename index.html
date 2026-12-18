@@ -67,7 +67,7 @@ summary{cursor:pointer;padding:10px 0;font-weight:700}
 #compare{margin:16px 0;background:#fff;border:1px solid #afc4c0;border-radius:16px;padding:16px}
 #compare h2{margin-top:0}
 #compare p{font-size:16px;margin:8px 0}
-#tones{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+#tones{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:12px}
 #compareStop{width:100%;margin-top:10px;background:#102f32;color:white}
 #compare .toggle{accent-color:#087363;background:#fff1d6;border-radius:10px;padding:10px}
 #compare .toggle input{accent-color:#087363;flex-shrink:0}
@@ -93,25 +93,20 @@ summary{cursor:pointer;padding:10px 0;font-weight:700}
 </details>
 <div role="status"><p id="output">Checking audio output…</p><p id="heard">Listening check pending</p></div>
 <button id="choose" hidden>Choose audio output</button>
-<a href="#compare">Compare stronger taps ↓</a>
+<a href="#compare">Set up live taps ↓</a>
 </div>
 <div id="compare">
-<h2>Compare tap strength</h2>
+<h2>Live tap setup</h2>
 <p>Pause other audio. Sit down and lower phone volume first. Stop at the first clear sensation or any discomfort. Do not tighten the band.</p>
-<label class="toggle"><input id="strong" type="checkbox" autocomplete="off">Stronger sustained taps</label>
-<p>Switching on lowers the app volume to at most 10%. Increase in small steps.</p>
+<label class="toggle"><input id="strong" type="checkbox" checked autocomplete="off">Stronger sustained taps</label>
+<p>App volume starts at maximum. Lower your phone’s media volume before testing.</p>
 <label for="volume">Tap volume <output id="vol"></output></label>
-<input id="volume" type="range" min="0" max="100" value="20" autocomplete="off">
-<p>Start with 330 Hz. Compare one frequency at a time without changing either volume. Choose the clearest feel. Stop if the sound gets loud or uncomfortable.</p>
-<div id="tones">
-<button>330 Hz</button><button>360 Hz</button><button>400 Hz</button>
-<button>450 Hz</button><button>500 Hz</button><button>600 Hz</button>
-<button>300 Hz</button><button>250 Hz</button><button>200 Hz</button>
-<button>160 Hz</button><button>120 Hz</button><button>80 Hz</button>
-</div>
+<input id="volume" type="range" min="0" max="100" value="100" autocomplete="off">
+<p>Choose a frequency to preview three taps on both sides. With the camera running, changes apply to the next approach without playing a preview.</p>
+<div id="tones"><button>300 Hz</button><button>330 Hz</button></div>
 <p id="toneState" role="status">Ready</p>
 <button id="compareStop">Stop tapping</button>
-<p>Each button plays three taps on both sides at the strongest simulated approach. The camera and listening tests use your last selection. The WAV above stays at 330 Hz.</p>
+<p>For other frequencies, open <a href="#headphones">the engineering controls</a> (60–600 Hz). The separate WAV stays at 330 Hz.</p>
 <a href="#headphones">Check left and right separately</a>
 </div>
 <section aria-label="Motion monitor">
@@ -131,6 +126,7 @@ summary{cursor:pointer;padding:10px 0;font-weight:700}
 <div class="zone"><i></i>Left</div><div class="zone"><i></i>Centre</div><div class="zone"><i></i>Right</div>
 </div></div>
 <div class="row"><button id="camera">Start camera</button><button id="stop">Stop</button></div>
+<p id="liveTaps" hidden></p>
 <p id="actual" role="status">Camera off</p>
 <div id="meters"><span>Left 0%</span><span>Approach 0%</span><span>Right 0%</span></div>
 <label class="toggle"><input type="checkbox" id="show" checked>Show tracking overlay</label>
@@ -152,7 +148,7 @@ summary{cursor:pointer;padding:10px 0;font-weight:700}
 <p>Stay seated. Start at low volume. Compare the original 330 Hz tone with other frequencies to find what you can feel on each side. Stop if uncomfortable.</p>
 <div class="row"><button id="low">Try 120 Hz</button><button id="reset">Reset settings</button></div>
 <label for="frequency">Frequency <output id="hz"></output></label>
-<input type="range" id="frequency" min="60" max="600" step="5" value="330">
+<input type="range" id="frequency" min="60" max="600" step="5" value="330" autocomplete="off">
 <label for="duration">Tap length <output id="lengthValue"></output></label>
 <input type="range" id="duration" min="40" max="125" step="5" value="105">
 <label for="spacing">Gap scale <output id="gapValue"></output></label>
@@ -276,5 +272,5 @@ summary{cursor:pointer;padding:10px 0;font-weight:700}
   get('downloadFile').href=URL.createObjectURL(tapFile())
 })()
 </script>
-<script id="appModule" type="module" src="./app.js?v=8"></script>
+<script id="appModule" type="module" src="./app.js?v=10"></script>
 </html>

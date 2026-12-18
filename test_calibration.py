@@ -43,20 +43,18 @@ with sync_playwright() as pw:
  p.click('#reset')
  assert p.input_value('#frequency')=='330' and p.input_value('#duration')=='105'
  assert p.evaluate('document.documentElement.scrollWidth<=320')
+ assert p.is_checked('#strong') and p.input_value('#volume')=='100'
+ p.uncheck('#strong')
  p.check('#strong')
- assert p.input_value('#volume')=='10'
- p.evaluate('window.notes=[]')
- p.get_by_role('button',name='160 Hz',exact=True).click()
- p.wait_for_function('document.querySelector("#status").textContent==="Comparison complete"',timeout=4000)
- assert p.evaluate('notes.map(n=>n[1])')==[160,160,160]
- for hz in [330,360,400,450,500,600]:
+ assert p.locator('#tones button').all_text_contents()==['300 Hz','330 Hz']
+ for hz in [300,330]:
   p.evaluate('window.notes=[]')
   p.get_by_role('button',name=f'{hz} Hz',exact=True).click()
   p.wait_for_function('document.querySelector("#status").textContent==="Comparison complete"',timeout=4000)
   assert p.evaluate('notes.map(n=>n[1])')==[hz]*3
-  assert p.input_value('#volume')=='10' and p.is_checked('#strong')
+  assert p.input_value('#volume')=='100' and p.is_checked('#strong')
  p.click('#reset')
- assert not p.is_checked('#strong') and p.input_value('#frequency')=='330'
+ assert p.is_checked('#strong') and p.input_value('#frequency')=='330'
  assert not errors,errors
  p.evaluate('''HTMLMediaElement.prototype.play=()=>Promise.reject(new DOMException("Simulated file denial","NotAllowedError"))
  AudioContext.prototype.resume=()=>Promise.reject(new DOMException("Simulated context denial","NotAllowedError"));void 0''')

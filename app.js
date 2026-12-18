@@ -16,6 +16,11 @@ function modeLabel(){
   return frequency.value+' Hz · '+(strong.checked?'Sustained':'Original')
 }
 let resumeTimer, tapCount=0
+const liveTaps=$('#liveTaps')
+function showLiveSettings(){
+  liveTaps.textContent=modeLabel()+' · '+(Number(volume.value)?volume.value+'% volume':'Muted')+
+    ' · Live taps scheduled: '+tapCount
+}
 window.addEventListener('tapfile-start',()=>stop('File test selected'))
 function gapMs(interval){
   return Math.max(40,(interval-105)*Number(spacing.value)/100)
@@ -26,6 +31,7 @@ function labels(){
   $('#gapValue').value=spacing.value+'%'
   const gap=side=>Math.round(gapMs(cue(growth.value/100,side).interval))
   $('#gaps').textContent='Test gaps at this growth level · Side '+gap(0)+' ms · Front '+gap(1)+' ms'
+  if(!liveTaps.hidden)showLiveSettings()
   $('#vol').value=volume.value+'%'
   for(const button of tones)button.setAttribute('aria-pressed',parseInt(button.textContent,10)===Number(frequency.value))
   if(!comparing)toneState.textContent=modeLabel()
@@ -37,8 +43,7 @@ for(const control of [frequency,duration,spacing,volume]){
 }
 $('#low').onclick=()=>{frequency.value=120;labels();resetCheck()}
 strong.onchange=()=>{
-  stop()
-  if(strong.checked)volume.value=Math.min(10,Number(volume.value))
+  if(!cameraActive)stop()
   labels()
   resetCheck()
 }
@@ -46,11 +51,11 @@ for(const button of tones)button.onclick=()=>{
   frequency.value=parseInt(button.textContent,10)
   resetCheck()
   labels()
-  start(1,true)
+  if(!cameraActive)start(1,true)
 }
 $('#compareStop').onclick=()=>stop()
 $('#reset').onclick=()=>{
-  strong.checked=false
+  strong.checked=strong.defaultChecked
   stop()
   for(const control of [frequency,duration,spacing,volume,growth])control.value=control.defaultValue
   resetCheck()
@@ -71,6 +76,7 @@ function stop(message='Stopped'){
   $('#stats').textContent=legend
   meters(-1,0)
   approachMeter.textContent="Approach 0%"
+  liveTaps.hidden=true
   cameraActive=false
   $('#actual').textContent='Camera off'
   video.style.transform=''
@@ -102,10 +108,16 @@ function signal(side,level,reason){
     stop('Tap playback failed. Check Audio diagnostics.')
   }
 }
+function tapCue(level,side){
+  // Keep the felt range close to the setup preview. Timing still uses raw growth.
+  const timing=cue(level,side)
+  const strength=cue(.8+.2*level,side)
+  return {...strength,interval:timing.interval}
+}
 function scheduleTap(side,level,reason){
   zones.forEach((z,i)=>z.classList.toggle('active',i===side))
   if(side<0){direction=-1;return}
-  const {interval,gain}=cue(level,side)
+  const {interval,gain}=tapCue(level,side)
   const now=audio.currentTime
   const length=Number(duration.value)
   const wait=comparing?500:direction===side?length+gapMs(interval):165
@@ -114,6 +126,7 @@ function scheduleTap(side,level,reason){
     heard.add(side)
     confirmAudio.disabled=!(heard.has(0) && heard.has(2))
   }
+  if(!Number(volume.value))return
   last=now
   direction=side
   const tone=audio.createOscillator(), envelope=audio.createGain(), pan=audio.createStereoPanner()
@@ -133,11 +146,12 @@ function scheduleTap(side,level,reason){
   tapReset=setTimeout(()=>meters(-1,0),length)
   if(cameraActive){
     const gainPercent=peakPercent(side,level)
-    record((Number(volume.value)?'Tap ':'Muted ')+tests[side].textContent+' · '+reason+
+    record('Tap '+tests[side].textContent+' · '+modeLabel()+' · '+reason+
       ' · '+gainPercent+'% gain · '+Math.round(length+gapMs(interval))+' ms period')
   }
   tone.start(now);tone.stop(now+(length+5)/1000)
   tapCount++
+  if(cameraActive)showLiveSettings()
   if(tapCount===1 || tapCount%10===0){
     trace('Tap scheduled',{tapCount,side:tests[side].textContent,frequency:frequency.value,
       volume:volume.value,sustained:strong.checked,monoPeak:peak.toFixed(3),level:level.toFixed(2),state:audio.state,time:now.toFixed(3)})
@@ -180,6 +194,7 @@ async function start(side,compare=false){
     if(compare){
       const playNext=()=>{
         if(id!==session)return
+        if(!Number(volume.value))return stop("Muted")
         if(tapCount===3)return stop('Comparison complete')
         signal(1,1)
         if(id!==session)return
@@ -223,8 +238,12 @@ async function start(side,compare=false){
     let reason='',lastReason=''
     record('Camera started')
     let target=-1, intensity=0
-    tapTimer=setInterval(()=>signal(target,intensity,reason),20)
+    liveTaps.hidden=false
+    showLiveSettings()
     let previous, stamp, updated=performance.now(), time=-1
+    tapTimer=setInterval(()=>{
+      if(id===session)signal(performance.now()-updated>350?-1:target,intensity,reason)
+    },20)
     timer=setInterval(()=>{
       try{
         const now=performance.now()
@@ -253,6 +272,8 @@ async function start(side,compare=false){
           target=decision.zone
           intensity=decision.level
           reason=decision.reason
+          signal(target,intensity,reason)
+          if(id!==session)return
           const state=target>=0?'Growth on screen · '+tests[target].textContent:
             reason==='Too little detail'?'Few features to track':'Watching for growth'
           if(status.textContent!==state)status.textContent=state
@@ -364,7 +385,7 @@ const legend=$('#stats').textContent
 const [leftMeter,approachMeter,rightMeter]=$('#meters').children
 let tapReset
 function peakPercent(side,level){
-  return Math.round(cue(level,side).perEar*volume.value*(strong.checked?2:1))
+  return Math.round(tapCue(level,side).perEar*volume.value*(strong.checked?2:1))
 }
 function meters(side,level){
   // Digital peak per channel before system volume and Bluetooth.

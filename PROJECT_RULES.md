@@ -33,3 +33,5 @@ Hold the phone with its rear camera facing forward and tilted approximately 45°
 Use separate development branches for camera tracking and tapping. Before deploying, test their combined behaviour with artificial feeds and real imagery. Exercise all directions, adverse lighting, shake, stops and restarts. Record misses, false alerts, latency and device limitations. Back up the previous release and verify the served files. Design and test with blind and low-vision participants.
 
 Start with supervised seated tests at low volume. Keep existing mobility aids in use. This prototype has no validated collision prediction or safe-route capability and must not be relied on for navigation.
+
+After each update, run a quick check of the changed feature on the live site. Run broader live tests when requested.
