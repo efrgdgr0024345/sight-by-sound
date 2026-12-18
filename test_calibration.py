@@ -49,6 +49,12 @@ with sync_playwright() as pw:
  p.get_by_role('button',name='160 Hz',exact=True).click()
  p.wait_for_function('document.querySelector("#status").textContent==="Comparison complete"',timeout=4000)
  assert p.evaluate('notes.map(n=>n[1])')==[160,160,160]
+ for hz in [330,360,400,450,500,600]:
+  p.evaluate('window.notes=[]')
+  p.get_by_role('button',name=f'{hz} Hz',exact=True).click()
+  p.wait_for_function('document.querySelector("#status").textContent==="Comparison complete"',timeout=4000)
+  assert p.evaluate('notes.map(n=>n[1])')==[hz]*3
+  assert p.input_value('#volume')=='10' and p.is_checked('#strong')
  p.click('#reset')
  assert not p.is_checked('#strong') and p.input_value('#frequency')=='330'
  assert not errors,errors

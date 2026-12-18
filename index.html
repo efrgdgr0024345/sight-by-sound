@@ -102,13 +102,17 @@ summary{cursor:pointer;padding:10px 0;font-weight:700}
 <p>Switching on lowers the app volume to at most 10%. Increase in small steps.</p>
 <label for="volume">Tap volume <output id="vol"></output></label>
 <input id="volume" type="range" min="0" max="100" value="20" autocomplete="off">
-<p>Pick a frequency to play three taps on both sides at the strongest approach setting. The camera and listening tests use your selection. The WAV above stays unchanged.</p>
+<p>Start with 330 Hz. Compare one frequency at a time without changing either volume. Choose the clearest feel. Stop if the sound gets loud or uncomfortable.</p>
 <div id="tones">
-<button>80 Hz</button><button>120 Hz</button><button>160 Hz</button>
-<button>200 Hz</button><button>250 Hz</button><button>330 Hz</button>
+<button>330 Hz</button><button>360 Hz</button><button>400 Hz</button>
+<button>450 Hz</button><button>500 Hz</button><button>600 Hz</button>
+<button>300 Hz</button><button>250 Hz</button><button>200 Hz</button>
+<button>160 Hz</button><button>120 Hz</button><button>80 Hz</button>
 </div>
 <p id="toneState" role="status">Ready</p>
 <button id="compareStop">Stop tapping</button>
+<p>Each button plays three taps on both sides at the strongest simulated approach. The camera and listening tests use your last selection. The WAV above stays at 330 Hz.</p>
+<a href="#headphones">Check left and right separately</a>
 </div>
 <section aria-label="Motion monitor">
 <strong>Handheld · 45° down</strong>
@@ -145,10 +149,10 @@ summary{cursor:pointer;padding:10px 0;font-weight:700}
 <div id="calibration">
 <h2 id="headphones">Neck tapping lab</h2>
 <details><summary>Engineering calibration</summary>
-<p>Stay seated. Start at low volume. Compare the original 330 Hz tone with a lower tone to find what you can feel on each side. Stop if uncomfortable.</p>
+<p>Stay seated. Start at low volume. Compare the original 330 Hz tone with other frequencies to find what you can feel on each side. Stop if uncomfortable.</p>
 <div class="row"><button id="low">Try 120 Hz</button><button id="reset">Reset settings</button></div>
 <label for="frequency">Frequency <output id="hz"></output></label>
-<input type="range" id="frequency" min="60" max="330" step="5" value="330">
+<input type="range" id="frequency" min="60" max="600" step="5" value="330">
 <label for="duration">Tap length <output id="lengthValue"></output></label>
 <input type="range" id="duration" min="40" max="125" step="5" value="105">
 <label for="spacing">Gap scale <output id="gapValue"></output></label>
