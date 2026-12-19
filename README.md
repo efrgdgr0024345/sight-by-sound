@@ -54,3 +54,11 @@ The headphone panel shows the browser's default output name when available. **Ch
 4. Reopen loader.php to compare files and choose Update. The loader itself must be updated manually. Before replacements, existing app files are backed up to a ZIP in the private sight-by-sound-* directory alongside the PIN hash. To roll back, restore those files manually from a trusted backup. Keep this directory private and preserve it when migrating hosts.
 
 The PHP installer runs on your web host. GitHub Pages can serve the static app directly but cannot execute PHP.
+
+## Public project record
+
+[Read the JSON directly](https://raw.githubusercontent.com/efrgdgr0024345/sight-by-sound/main/project.json) or share that address with a chatbot that can retrieve public URLs. The record includes goals, project rules, lessons, test findings, technical notes and source links.
+
+To publish the HTML version, upload [public.php](public.php) once alongside index.html on a PHP 8.3 host with cURL and outbound HTTPS to raw.githubusercontent.com. Open public.php for server-rendered HTML or public.php?format=json for JSON. No login, JavaScript or camera access is required. The existing installer does not manage this page. GitHub and browser caches may delay updates.
+
+After changes to the rules, lessons or prototype documentation, run `python3 build_project.py`, review the public diff and commit project.json with the source changes. Run `python3 build_project.py --check` to check freshness. The generator includes the README sections before the installer instructions, the project rules and lessons before the replay instructions. Keep these sections public and free of private details.
