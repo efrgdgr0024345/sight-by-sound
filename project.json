@@ -1,0 +1,125 @@
+{
+  "schema_version": 1,
+  "name": "Sight by Sound",
+  "status": "Experimental prototype for supervised seated tests. Warnings can arrive late or be missed. Never rely on it for navigation.",
+  "goals": "Help people with low vision or blindness move with greater independence. Communicate developing collision risks with the least sensory interruption possible. Users choose how to respond.",
+  "overview": "A phone camera tracks image growth. Stereo audio taps through Shokz OpenMove S661 headphones indicate left, ahead or right. The app cannot measure physical vibration or distance in metres.",
+  "testing_rule": "First testing rule — use a real video feed whenever possible. For camera or tapping changes, replay recorded footage through the camera input or use a physical camera. Check approaching people, quiet scenes and people walking away. Compare tap timing and direction with the video. Record missed approaches, false taps and the test setup in Lessons learned. If video is unavailable, say why and identify what remains untested. Keep the live check focused on the change.",
+  "rules_version": "1.2",
+  "rules": [
+    {
+      "heading": "First test position",
+      "items": [
+        "Hold the phone with its rear camera facing forward and tilted approximately 45° below horizontal. Test with the user stationary and a helper moving a soft object in view. Include floor-only motion, texture, shadow and uneven lighting in test feeds. The actual viewing area depends on phone height, lens and tilt. Never claim coverage outside the frame."
+      ]
+    },
+    {
+      "heading": "When to tap",
+      "items": [
+        "Evaluate relative approach. A walker heading towards a fixed pole and a person moving towards a seated user both warrant attention.",
+        "Keep unchanged surroundings quiet. End feedback when approach ceases. Resume when it starts again.",
+        "Give every obstruction equal consideration regardless of height, identity or type. Use proximity, closing rate and likely path overlap when supported by evidence. Consider competing risks before choosing a direction.",
+        "Suppress camera shake, lighting changes, receding obstacles and safe passes. Test both false alerts and hazards missed by suppression.",
+        "Avoid continuous descriptions, object names, spoken steering instructions and repeating alerts for the same unchanged scene."
+      ]
+    },
+    {
+      "heading": "One tapping language",
+      "items": [
+        "Left and right identify the hazard side. Both sides together indicate ahead. Never switch to the opposite ear to signal urgency.",
+        "Use wider gaps to the sides and shorter gaps ahead at equal urgency. Strength should reflect proximity when reliably measured. Shorten intervals as urgency rises.",
+        "Keep one mapping during development. Isolate engineering calibration from normal use. Preserve environmental hearing and test interference from music.",
+        "Treat a failed sensor, muted output or lost connection as a separate state. Announce detected faults accessibly and stop stale cues. Silence never establishes a clear path. Browsers cannot reliably detect every audio routing failure."
+      ]
+    },
+    {
+      "heading": "Diagnostic screen and evidence",
+      "items": [
+        "Show the camera and overlay by default during testing. Mark matched points, candidate boundaries, expansion, movement and the zone selected for tapping. Label a centre guide as a reference until a user's actual path can be estimated.",
+        "Make each tapping decision explainable. Retain a local review history with time, direction, measured evidence, decision reason, intensity and interval. Distinguish requests for sound from physical delivery. Show suppression reasons and make recent evidence reviewable after stopping.",
+        "Where reliable, include a track ID, proximity, closing rate, time to collision and confidence. Keep unknowns explicit. Image growth alone does not establish a collision or a distance. Never derive metres from relative depth or label an uncalibrated score as probability.",
+        "Process frames locally. Do not upload or retain footage by default. Keep diagnostics separate from everyday operation in future releases."
+      ]
+    },
+    {
+      "heading": "Release checks",
+      "items": [
+        "Use separate development branches for camera tracking and tapping. Before deploying, test their combined behaviour with artificial feeds and real imagery. Exercise all directions, adverse lighting, shake, stops and restarts. Record misses, false alerts, latency and device limitations. Back up the previous release and verify the served files. Design and test with blind and low-vision participants.",
+        "Start with supervised seated tests at low volume. Keep existing mobility aids in use. This prototype has no validated collision prediction or safe-route capability and must not be relied on for navigation.",
+        "After each update, run a quick check of the changed feature on the live site. Run broader live tests when requested."
+      ]
+    }
+  ],
+  "lessons_learned": [
+    {
+      "heading": "A person can approach for several seconds before the first tap",
+      "items": [
+        "The live site running a53e4fc gave a late warning in both replays of a single person walking toward the camera. Treat this as an unresolved miss for early warning. A successful tap near the end of an approach gives little time to react.",
+        "Hallway, 0–12 s · A person enters around 2 s, approaches near the centre and passes out of view around 9–10 s. · One centre tap at 8.88 s on the first run. On replay, two centre taps at 7.62 and 8.97 s.",
+        "Same hallway, 12–27 s · Empty corridor, then two people approaching together from around 18 s. · No taps in the empty interval. Seven taps from 21.93 to 24.77 s, switching between centre, right and left.",
+        "Overhead view, 12–22 s · Two people enter from the bottom and walk away. · No taps. At least one box appeared in 15 of 49 detector updates. Only one update showed multiple boxes.",
+        "Times are approximate positions in the source videos. The first hallway run produced 179 detector updates, 66 with boxes and 29 with multiple boxes. The 12-second repeat produced 74 updates, 30 with boxes. The test counts boxes without identifying their contents. A quiet result can also mean a missed detection."
+      ]
+    },
+    {
+      "heading": "What to check next",
+      "items": [
+        "Log the first visible box, its dimensions and each lost match. Determine whether the delay comes from detection gaps, matching or the growth threshold before changing sensitivity.",
+        "Replay the same single-person approach several times. Compare the first useful warning with the time the person passes. Check that earlier warnings do not add taps during retreat.",
+        "Review the rapid direction changes with two people. At 23.58 s the app tapped right and at 23.88 s it tapped left. The clip alone cannot establish which person posed the greater risk.",
+        "Test a handheld phone tilted 45° down with a seated user and a helper. These fixed-camera clips do not establish performance during walking or physical delivery through Shokz headphones."
+      ]
+    }
+  ],
+  "implementation": [
+    {
+      "heading": "Browser prototype",
+      "items": [
+        "Run python3 -m http.server 3000 --bind 127.0.0.1 from the checkout and open http://localhost:3000 on that computer. For a phone, serve index.html, app.js and motion.js over HTTPS with JavaScript MIME types for .js. Motion, tapping and edge tracking need no downloads beyond the three site files. Run node --test test.mjs for synthetic checks.",
+        "Stay seated. Hold the back camera about 45° below horizontal and aim at the floor ahead. The app assumes this orientation and does not measure tilt. Pair stereo headphones, disable mono mixing, start at low volume and test each direction. Move the simulated growth slider during a test. Stop ends playback and releases the camera. For camera testing, hold the phone steady facing a helper moving a familiar object such as a backpack toward the rear camera. Leave the page visible.",
+        "The default diagnostic display includes a fixed guide and a live decision reason. Open Overlay key and decision log to inspect the last 100 changes and requested taps, even after Stop. These local entries are cleared on reload. IDs follow nearby outlines and can change or swap. Red marks the selected tapping zone, not a confirmed collision."
+      ]
+    },
+    {
+      "heading": "Object boxes (default)",
+      "items": [
+        "The browser downloads MediaPipe Tasks Vision from jsDelivr and EfficientDet Lite0 (int8) from Google on first use. Inference runs on the device. The tracker matches overlapping boxes of the same class across frames without showing or speaking names. Gold boxes turn orange when both dimensions increase and linear scale grows by at least 7% across multiple frames at 14% per second or faster. The box centre selects the channel. Gaps over 500 ms break the match. Orientation changes, zoom, occlusion and shifting detections can mimic approach. The model covers common objects and can miss walls, poles and other hazards.",
+        "For a browser check, download the test photograph and run python test_objects.py URL dog.jpg. This exercises the actual model on still, enlarging and receding images and checks the overlay colours and stereo routing."
+      ]
+    },
+    {
+      "heading": "Motion and outlines (selectable)",
+      "items": [
+        "The filter looks for repeated expansion. It suppresses some broad lighting changes, retreat and shared movement. A moving floor can create an expanding pattern across the image. If motion appears to radiate from above the frame, the detector switches to smooth regions growing against the floor. This approximation can miss textured hazards or misinterpret a different lens, tilt or uneven ground. There is no calibrated distance, path prediction or time to collision.",
+        "The browser matches textured patches between frames and measures local changes in spacing. The detector also matches high-contrast outlines that grow along both axes. It chooses one zone at a time, favouring comparable growth ahead, and plays stereo taps at the selected frequency (default 330 Hz). Growth rate is a proxy for approach. It cannot measure distance, recognise obstacles or establish that a path is clear. Camera motion, zoom and lighting changes can trigger false cues. Smooth, transparent, small, fast or stationary hazards can go undetected. Bluetooth can delay cues or route them elsewhere. Never use this experiment for navigation."
+      ]
+    },
+    {
+      "heading": "Tapping and diagnostics",
+      "items": [
+        "Live tap setup offers 300 Hz and 330 Hz (default). With the camera off, each choice plays three centre taps at maximum simulated growth. With the camera on, it changes the next detected tap without interrupting video or inserting preview sounds. The live counter records scheduled taps. It cannot verify Bluetooth delivery. Run python test_live_tapping.py URL in Chromium with Playwright to check synthetic video input and sample stereo output.",
+        "Stronger sustained taps starts on with app volume at 100%. Changing modes preserves your volume. Tap strength spans the upper fifth of the gain curve, while timing uses the full growth range. Sustained mode doubles the digital peak at equal volume and holds it between an 8 ms attack and a 15 ms release. At maximum volume the strongest per-channel peaks are 0.56 for side taps and 0.62 for centre taps. This does not predict physical vibration or a safe sound level. Sit down, pause other audio, lower phone volume and increase gradually. Stop at the first clear sensation or any discomfort. Avoid tightening the neckband.",
+        "In Neck tapping lab, expand Engineering calibration to compare 120 Hz with the default 330 Hz. Adjust frequency from 60 to 600 Hz, length from 40 to 125 ms, gap scale from 75 to 200 percent, and volume. Settings apply to both camera and test tapping until reset or reload. The built-in Play test taps button generates a six-second stereo PCM WAV in the page and plays it through the phone’s normal media output. It runs independently of camera permissions, app tap volume, the Web Audio output picker and the motion module. It stops any running camera or listening test. Start at low phone volume.",
+        "Compare the file with the generated Left and Right tests. If only the file works, check Audio diagnostics for Web Audio startup and output errors. If neither works, verify the system media route and site sound settings. The console prefix is [Sight by Sound]. The copyable on-page log retains 80 recent events in memory. It excludes device labels and identifiers. A playback event confirms browser activity only. It cannot verify what reaches the headphones.",
+        "Neck contact can produce weak or ambiguous sensations. Test seated at low volume and confirm both directions. The app controls audio and cannot measure tactile strength. Run python test_calibration.py with Playwright and Chromium installed for a local browser regression test.",
+        "At default settings a tap lasts about 105 ms. Side tapping ranges from 850 to 220 ms between starts. Forward tapping ranges from 580 to 160 ms with higher gain per ear at equal growth. A rapidly growing side target can outrank a moderate front target. The left and right meters show software gain relative to digital full scale, before device volume. The approach percentage is a growth score, not collision probability. Head-height hazards outside the camera view produce no warning. Lateral movement without visible expansion can be missed.",
+        "The optional depth view runs Depth Anything V2 Small locally in a worker using ONNX Runtime Web 1.22.0 and WebAssembly. It downloads approximately 26 MiB of quantized weights from Hugging Face plus runtime files from jsDelivr. The browser sends normal requests for these resources. Frames stay on the device. The model operates at reduced resolution (224 × 168) and the colours are scaled within each frame. Depth is visual only and can lag. Tapping stays independent of the model. Green marks show matched features and gold boxes indicate candidate outlines, which may span several objects or fragments of one object."
+      ]
+    },
+    {
+      "heading": "Camera and headphone controls",
+      "items": [
+        "Choose Back camera for the forward view, Front camera for a mirrored seated test or Default camera / webcam for computers. After granting access, the list can include individual cameras. Switching during a test releases the previous stream. Check the displayed camera name and orientation before interpreting the cues.",
+        "The headphone panel shows the browser's default output name when available. Choose audio output appears in browsers supporting both output selection and Web Audio routing. Otherwise use your device's Bluetooth and media output controls. The app never requests microphone access. Play Left and Right at low volume, then confirm only if both were correct. The confirmation records your listening test at that time. Browsers can miss Bluetooth disconnections, so repeat the test after any routing change."
+      ]
+    }
+  ],
+  "links": {
+    "Live prototype": "https://easyai.com.au/sightBYsound/index.html",
+    "GitHub repository": "https://github.com/efrgdgr0024345/sight-by-sound",
+    "Project rules": "https://github.com/efrgdgr0024345/sight-by-sound/blob/main/PROJECT_RULES.md",
+    "Lessons and replay instructions": "https://github.com/efrgdgr0024345/sight-by-sound/blob/main/LESSONS_LEARNED.md",
+    "Video test script": "https://github.com/efrgdgr0024345/sight-by-sound/blob/main/test_video.py",
+    "Project JSON": "https://raw.githubusercontent.com/efrgdgr0024345/sight-by-sound/main/project.json"
+  }
+}
