@@ -10,8 +10,8 @@ Use a phone for video and a laptop for analysis and stereo tapping. Keep both pa
 
 1. Connect the laptop to the phone hotspot. Pair the stereo headphones with the laptop. Lower the laptop volume.
 2. Open `index.html?laboratory` on the laptop and choose Create code.
-3. Open `index.html?camera` on the phone. Use Standard quality first. Enter the ten-digit code within five minutes and choose Pair camera.
-4. Check the six verification digits on both devices. If they match, choose Share video on the phone. If they differ, disconnect.
+3. Open `index.html?camera` on the phone. Use Standard quality first. Enter the three-digit test code within five minutes and choose Pair camera.
+4. A short test code is easy to guess. Check the six verification digits on both devices. If they match, choose Share video on the phone. If they differ, disconnect.
 5. On the laptop wait for a picture, then choose Start analysis and tapping. The existing detection methods, overlay, volume and frequency controls work on the laptop. Stop or × ends analysis. Disconnect ends sharing. Hiding either page also closes the link.
 
 Pairing loads a pinned PeerJS library from jsDelivr and exchanges connection metadata through PeerJS Cloud. The camera track remains disabled for transmission until confirmation. The app uses a direct encrypted WebRTC video connection with no audio input, recording or TURN relay. If direct connection fails, try a shared Wi-Fi network without client isolation. Do not share pairing codes.

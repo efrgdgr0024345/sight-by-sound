@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-build="15">
+<html lang="en" data-build="16">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sight by Sound · Tapping lab</title>
@@ -123,17 +123,17 @@ body.expanded{overflow:hidden}
 </style>
 <main>
 <header><a class="projectTab" href="./public.php">Project</a><span>◖))) Sight by Sound</span><small>SHOKZ S661</small></header>
-<div id="release"><span id="version" role="status">Build 15 · Loading…</span><a id="reload" href="./index.html?v=15">Reload latest</a></div>
+<div id="release"><span id="version" role="status">Build 16 · Loading…</span><a id="reload" href="./index.html?v=16">Reload latest</a></div>
 <nav id="links" aria-label="Setup">
-<a href="./index.html?v=15">Single device</a>
-<a href="./index.html?laboratory&amp;v=15">Laptop lab</a>
-<a href="./index.html?camera&amp;v=15">Phone camera</a>
+<a href="./index.html?v=16">Single device</a>
+<a href="./index.html?laboratory&amp;v=16">Laptop lab</a>
+<a href="./index.html?camera&amp;v=16">Phone camera</a>
 </nav>
 <div id="pair" hidden>
 <div id="hostSetup" hidden>
 <h1>Laptop lab</h1>
 <p>Connect the laptop to your phone’s hotspot. Pair the Shokz with the laptop and start at low media volume. Keep both pages visible.</p>
-<p>Create a code here. On the phone, open Sight by Sound → <b>Phone camera</b> and enter it within five minutes.</p>
+<p>Create a three-digit test code here. On the phone, open Sight by Sound → <b>Phone camera</b> and enter it within five minutes.</p>
 <output id="pairCode" aria-label="Pairing code" hidden></output>
 </div>
 <div id="phoneSetup" hidden>
@@ -141,14 +141,14 @@ body.expanded{overflow:hidden}
 <p>Choose Laptop lab on your computer first. Use only your own laptop’s code. Keep this page open while sharing.</p>
 <label for="quality">Camera quality</label>
 <select id="quality"><option value="480">Standard · 480p, 15 fps</option><option value="360">Low · 360p, 12 fps</option><option value="720">High · 720p, 20 fps</option></select>
-<label for="joinCode">Laptop pairing code</label>
-<input type="text" id="joinCode" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="00000 00000">
+<label for="joinCode">Three-digit laptop code</label>
+<input type="text" id="joinCode" inputmode="numeric" autocomplete="off" maxlength="3" placeholder="000">
 </div>
 <p class="note">Pairing uses PeerJS Cloud for connection details, including network addresses. Video goes directly between browsers using encrypted WebRTC. No microphone, recording or video relay.</p>
 <div class="row"><button class="primary" id="pairButton">Create code</button><button id="unlink" hidden>Disconnect</button></div>
 <p role="status" id="linkState">Ready to pair.</p>
 <div id="verify" hidden>
-<p>Check that these digits match on both screens. If they differ, disconnect.</p>
+<p>No more typing. Check that these six digits match on both screens. If they differ, disconnect.</p>
 <output id="matchCode" aria-label="Verification digits"></output>
 <button id="sendVideo" class="primary" hidden>Digits match · Share video</button>
 </div>
@@ -431,7 +431,7 @@ if(new URLSearchParams(location.search).has('project')){
   window.addEventListener('pagehide',stopFile)
   window.addEventListener('error',e=>{
     if(e.target===get('appModule')){
-      get('version').textContent='Build 15 · Code failed to load'
+      get('version').textContent='Build 16 · Code failed to load'
       trace('App module failed',{},new Error('Check network and JavaScript module loading'))
       get('status').textContent='Camera controls failed to load. Reload the page or try the file test.'
     }
@@ -441,5 +441,5 @@ if(new URLSearchParams(location.search).has('project')){
   get('downloadFile').href=URL.createObjectURL(tapFile())
 })()
 </script>
-<script id="appModule" type="module" src="./app.js?v=15"></script>
+<script id="appModule" type="module" src="./app.js?v=16"></script>
 </html>

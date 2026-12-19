@@ -1,4 +1,4 @@
-import {boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=15'
+import {boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=16'
 const $=s=>document.querySelector(s)
 const video=$('#field video'), status=$('#status'), volume=$('#volume'), growth=$('#growth')
 const zones=[...document.querySelectorAll('.zone')]
@@ -674,7 +674,7 @@ function startDepth(){
     $('#depthState').textContent='Depth unavailable. Motion and edges still active.'
   }
   try{
-    worker=new Worker(new URL('./motion.js?v=15',import.meta.url),{type:'module'})
+    worker=new Worker(new URL('./motion.js?v=16',import.meta.url),{type:'module'})
     $('#depthState').textContent='Loading depth model and runtime…'
     watchdog=setTimeout(fail,90000)
     worker.onerror=fail
@@ -762,7 +762,7 @@ $('#clear').onclick=()=>$('#events').replaceChildren()
 
 // Compare the loaded modules with this page, then check the live HTML.
 // Leave any camera session running until the user chooses to reload.
-const appBuild=15
+const appBuild=16
 async function checkBuild(){
   const version=$('#version')
   if(String(appBuild)!==document.documentElement.dataset.build || appBuild!==motionBuild){
@@ -951,10 +951,10 @@ function setupLink(){
   }
   pair.onclick=async()=>{
     if(current)return
-    const pin=lab?Array.from(crypto.getRandomValues(new Uint16Array(2)),n=>String(n).padStart(5,'0')).join(''):
+    const pin=lab?String(crypto.getRandomValues(new Uint32Array(1))[0]%1000).padStart(3,'0'):
       join.value.replace(/\s/g,'')
-    if(!/^\d{10}$/.test(pin)){
-      state.textContent='Enter all ten digits shown on the laptop.'
+    if(!/^\d{3}$/.test(pin)){
+      state.textContent='Enter all three digits shown on the laptop.'
       join.focus()
       return
     }
@@ -983,12 +983,13 @@ function setupLink(){
         link.outgoing=track.clone()
         link.outgoing.enabled=false
       }
-      const room='sbs-lab-'+pin
+      const room='sbs-lab-test-'+pin
       const peer=link.peer=new window.Peer(lab?room:'sbs-cam-'+crypto.randomUUID(),{
         host:'0.peerjs.com',port:443,secure:true,config:{iceServers:[]},debug:0
       })
       peer.on('error',error=>{
         if(current!==link || link.connected)return
+        if(lab && error.type==='unavailable-id')return disconnect('Code already in use. Choose Create code to try another.')
         disconnect(error.type==='peer-unavailable'?'Laptop code unavailable. Check the digits or create a new code.':
           'Pairing failed. Check the network and create a fresh code.')
       })
@@ -1003,7 +1004,7 @@ function setupLink(){
       peer.on('open',()=>{
         if(current!==link)return
         if(lab){
-          code.textContent=pin.slice(0,5)+' '+pin.slice(5)
+          code.textContent=pin
           code.hidden=false
           state.textContent='Waiting for the phone…'
           deadline(link,300000,'Code expired. Create a new code.')
