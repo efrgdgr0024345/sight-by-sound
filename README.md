@@ -18,6 +18,12 @@ The browser downloads MediaPipe Tasks Vision from jsDelivr and EfficientDet Lite
 
 For a browser check, download the [test photograph](https://raw.githubusercontent.com/pytorch/hub/master/images/dog.jpg) and run `python test_objects.py URL dog.jpg`. This exercises the actual model on still, enlarging and receding images and checks the overlay colours and stereo routing.
 
+## Camera recovery
+
+Build 13 requests 640 × 480 video at 15 fps and limits detector input to 480 pixels on the longer side. If object detection fails or repeatedly takes over 500 ms, the camera stays open in Motion and outlines mode. This mode uses a different detection method and can give different warnings.
+
+Camera diagnostics keep up to 24 events on the device, including timestamps, browser information, capture resolution, startup stages and errors. No automatic upload, images or audio. Use Copy report to share the text or Clear report to delete it. An unfinished camera session selects Motion and outlines on the next load when storage is available.
+
 ## Motion and outlines (selectable)
 
 The filter looks for repeated expansion. It suppresses some broad lighting changes, retreat and shared movement. A moving floor can create an expanding pattern across the image. If motion appears to radiate from above the frame, the detector switches to smooth regions growing against the floor. This approximation can miss textured hazards or misinterpret a different lens, tilt or uneven ground. There is no calibrated distance, path prediction or time to collision.

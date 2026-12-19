@@ -21,6 +21,10 @@ Times are approximate positions in the source videos. The first hallway run prod
 - Review the rapid direction changes with two people. At 23.58 s the app tapped right and at 23.88 s it tapped left. The clip alone cannot establish which person posed the greater risk.
 - Test a handheld phone tilted 45° down with a seated user and a helper. These fixed-camera clips do not establish performance during walking or physical delivery through Shokz headphones.
 
+## A model failure can look like a camera crash
+
+Blocking the detector library in Chromium closed the Build 12 stream. This reproduced one failure path. The original phone failure remains unconfirmed. Build 13 keeps the feed open in motion mode when the detector fails. Test this with `python test_camera_recovery.py URL`. In a local 12-second hallway replay with the model available, Build 13 processed 64 updates and scheduled its first centre tap at 6.89 seconds. Warning timing still needs work.
+
 ## Reproduce the test
 
 The [replay script](test_video.py) uses Chromium and Python Playwright. It holds the opening frame during model loading, then plays the selected segment at normal speed through a canvas camera stream. The deployed detector and tapping code run unchanged. The script observes the overlay statistics and Web Audio starts. It does not measure Bluetooth latency. Use public footage on a trusted page only.

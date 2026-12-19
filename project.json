@@ -69,6 +69,12 @@
         "Review the rapid direction changes with two people. At 23.58 s the app tapped right and at 23.88 s it tapped left. The clip alone cannot establish which person posed the greater risk.",
         "Test a handheld phone tilted 45° down with a seated user and a helper. These fixed-camera clips do not establish performance during walking or physical delivery through Shokz headphones."
       ]
+    },
+    {
+      "heading": "A model failure can look like a camera crash",
+      "items": [
+        "Blocking the detector library in Chromium closed the Build 12 stream. This reproduced one failure path. The original phone failure remains unconfirmed. Build 13 keeps the feed open in motion mode when the detector fails. Test this with python test_camera_recovery.py URL. In a local 12-second hallway replay with the model available, Build 13 processed 64 updates and scheduled its first centre tap at 6.89 seconds. Warning timing still needs work."
+      ]
     }
   ],
   "implementation": [
@@ -85,6 +91,13 @@
       "items": [
         "The browser downloads MediaPipe Tasks Vision from jsDelivr and EfficientDet Lite0 (int8) from Google on first use. Inference runs on the device. The tracker matches overlapping boxes of the same class across frames without showing or speaking names. Gold boxes turn orange when both dimensions increase and linear scale grows by at least 7% across multiple frames at 14% per second or faster. The box centre selects the channel. Gaps over 500 ms break the match. Orientation changes, zoom, occlusion and shifting detections can mimic approach. The model covers common objects and can miss walls, poles and other hazards.",
         "For a browser check, download the test photograph and run python test_objects.py URL dog.jpg. This exercises the actual model on still, enlarging and receding images and checks the overlay colours and stereo routing."
+      ]
+    },
+    {
+      "heading": "Camera recovery",
+      "items": [
+        "Build 13 requests 640 × 480 video at 15 fps and limits detector input to 480 pixels on the longer side. If object detection fails or repeatedly takes over 500 ms, the camera stays open in Motion and outlines mode. This mode uses a different detection method and can give different warnings.",
+        "Camera diagnostics keep up to 24 events on the device, including timestamps, browser information, capture resolution, startup stages and errors. No automatic upload, images or audio. Use Copy report to share the text or Clear report to delete it. An unfinished camera session selects Motion and outlines on the next load when storage is available."
       ]
     },
     {

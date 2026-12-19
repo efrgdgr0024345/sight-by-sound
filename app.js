@@ -1,4 +1,4 @@
-import {motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=12'
+import {motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=13'
 const $=s=>document.querySelector(s)
 const video=$('video'), status=$('#status'), volume=$('#volume'), growth=$('#growth')
 const zones=[...document.querySelectorAll('.zone')]
@@ -15,7 +15,7 @@ let comparing=false
 function modeLabel(){
   return frequency.value+' Hz · '+(strong.checked?'Sustained':'Original')
 }
-let resumeTimer, tapCount=0
+let resumeTimer, tapCount=0, muteTimer
 const liveTaps=$('#liveTaps')
 function showLiveSettings(){
   liveTaps.textContent=modeLabel()+' · '+(Number(volume.value)?volume.value+'% volume':'Muted')+
@@ -68,7 +68,11 @@ function stop(message='Stopped'){
   comparing=false
   toneState.textContent=modeLabel()
   clearTimeout(tapReset)
-  if(cameraActive)record('Camera session ended')
+  clearTimeout(muteTimer)
+  if(cameraActive){
+    record('Camera session ended')
+    cameraEvent('Stopped · '+message,false)
+  }
   $('#decision').textContent='Camera idle'
   stopDepth()
   $('#field').classList.remove('live')
@@ -158,6 +162,53 @@ function scheduleTap(side,level,reason){
   }
 }
 const mode=$('#mode')
+const reportKey='sbs.camera.report'
+const cameraLog=$('#cameraLog'),notice=$('#cameraNotice')
+let report={active:false,events:[]}
+function renderReport(){
+  cameraLog.value=report.events.join('\n')
+  cameraLog.scrollTop=cameraLog.scrollHeight
+}
+function cameraEvent(message,active=true){
+  report.active=active
+  report.events.push(new Date().toISOString()+' '+message)
+  report.events=report.events.slice(-24)
+  renderReport()
+  try{localStorage.setItem(reportKey,JSON.stringify(report))}
+  catch{$('#reportInfo').textContent='Storage unavailable. Camera diagnostics last until this page closes.'}
+}
+function cameraNotice(message){
+  notice.textContent=message
+  notice.hidden=!message
+}
+try{
+  const saved=JSON.parse(localStorage.getItem(reportKey))
+  if(Array.isArray(saved?.events)){
+    report=saved
+    renderReport()
+    if(report.active){
+      mode.value='motion'
+      cameraNotice('Previous camera session ended unexpectedly. Motion and outlines selected for recovery.')
+      cameraEvent('Detected unfinished session on page load',false)
+    }
+  }
+}catch{}
+$('#clearCamera').onclick=()=>{
+  report={active:false,events:[]}
+  try{localStorage.removeItem(reportKey)}catch{}
+  renderReport()
+  $('#reportState').textContent='Report cleared.'
+}
+$('#copyCamera').onclick=async()=>{
+  try{
+    await navigator.clipboard.writeText(cameraLog.value)
+    $('#reportState').textContent='Copied.'
+  }catch{
+    cameraLog.focus()
+    cameraLog.select()
+    $('#reportState').textContent='Select Copy on your phone.'
+  }
+}
 function updateMode(){
   const objects=mode.value==='objects'
   $('#modelInfo').hidden=!objects
@@ -165,6 +216,7 @@ function updateMode(){
   if(objects)$('#ai').checked=false
 }
 mode.onchange=()=>{
+  cameraNotice("")
   updateMode()
   if(cameraActive)start(-1)
 }
@@ -183,9 +235,16 @@ function loadModel(){
   })().catch(error=>{modelPromise=null;throw error})
   return modelPromise
 }
+const input=document.createElement('canvas')
+const inputCtx=input.getContext('2d',{alpha:false})
 function objectBoxes(model,mirror){
-  const sx=W/video.videoWidth,sy=H/video.videoHeight
-  return model.detect(video).detections.map(({boundingBox:b,categories})=>{
+  // Bound inference textures even when a phone supplies a high-resolution feed.
+  const scale=Math.min(1,480/Math.max(video.videoWidth,video.videoHeight))
+  const width=Math.round(video.videoWidth*scale),height=Math.round(video.videoHeight*scale)
+  if(input.width!==width || input.height!==height){input.width=width;input.height=height}
+  inputCtx.drawImage(video,0,0,width,height)
+  const sx=W/width,sy=H/height
+  return model.detect(input).detections.map(({boundingBox:b,categories})=>{
     const x=(b.originX+b.width/2)*sx
     return {kind:categories[0].categoryName,x:mirror?W-x:x,
       y:(b.originY+b.height/2)*sy,w:b.width*sx,h:b.height*sy}
@@ -198,6 +257,7 @@ async function start(side,compare=false){
   if(compare)toneState.textContent='Starting '+modeLabel()
   const id=session
   cameraActive=side<0
+  if(cameraActive)cameraEvent('Build '+appBuild+' · Starting '+mode.value+' · '+navigator.userAgent.slice(0,180))
   let stage='audio'
   try{
     trace('Web Audio requested',{mode:cameraActive?'camera':tests[side].textContent,
@@ -250,8 +310,12 @@ async function start(side,compare=false){
     trace('Camera requested',{audioCapture:false})
     if(!devices?.getUserMedia)return stop('Camera unavailable. Open this page over HTTPS in Safari or Chrome.')
     const choice=source.value
-    const constraints=choice==='default'?true:choice.startsWith('id:')?
+    const constraints=choice==='default'?{}:choice.startsWith('id:')?
       {deviceId:{exact:choice.slice(3)}}:{facingMode:{exact:choice}}
+    constraints.width={ideal:640}
+    constraints.height={ideal:480}
+    constraints.frameRate={ideal:15}
+    cameraEvent('Requesting video')
     status.textContent='Waiting for camera permission…'
     const stream=await devices.getUserMedia({video:constraints,audio:false})
     if(id!==session){stream.getTracks().forEach(t=>t.stop());return}
@@ -264,46 +328,100 @@ async function start(side,compare=false){
       (mirror?' · Mirrored':' · Unmirrored')
     refreshDevices()
     track.onended=()=>{if(id===session)stop('Camera disconnected. Test stopped.')}
-    track.onmute=()=>{if(id===session)stop('Camera interrupted. Test stopped.')}
+    let interrupted=false
+    track.onmute=()=>{
+      if(id!==session)return
+      interrupted=true
+      cameraEvent('Video temporarily muted')
+      clearTimeout(muteTimer)
+      muteTimer=setTimeout(()=>{
+        if(id===session && interrupted)stop('Camera interrupted. Test stopped.')
+      },1500)
+    }
+    track.onunmute=()=>{
+      if(id!==session)return
+      clearTimeout(muteTimer)
+      cameraEvent('Video resumed')
+      interrupted=false
+    }
     await video.play()
     if(id!==session)return
     $('#field').classList.add('live')
-    const objects=mode.value==='objects'
-    let model,slowFrames=0
+    cameraEvent('Video playing '+video.videoWidth+'x'+video.videoHeight)
+    let objects=mode.value==='objects'
+    let model,slowFrames=0,target=-1,intensity=0
+    function fallback(message,error){
+      objects=false
+      target=-1
+      intensity=0
+      signal(-1,0)
+      overlay.clearRect(0,0,W,H)
+      approachMeter.textContent='Approach 0%'
+      mode.value='motion'
+      updateMode()
+      cameraNotice(message+' Switched to Motion and outlines.')
+      cameraEvent(notice.textContent+(error?' · '+error.name:''))
+      trace('Motion fallback',{message},error)
+      status.textContent='Starting motion tracking…'
+      $('#decision').textContent='Quiet · Waiting for fresh frames'
+      if(model){
+        modelPromise=null
+        try{model.close()}catch{}
+        model=null
+      }
+    }
     if(objects){
       stage='model'
+      cameraEvent('Loading object detector')
       status.textContent='Loading object detector…'
-      resumeTimer=setTimeout(()=>{
-        if(id===session)stop('Model timed out. Retry or select Motion and outlines.')
-      },60000)
-      model=await loadModel()
-      if(id!==session)return
+      try{
+        const timeout=new Promise((_,reject)=>{
+          resumeTimer=setTimeout(()=>reject(new Error('Model timeout')),20000)
+        })
+        model=await Promise.race([loadModel(),timeout])
+        if(id!==session)return
+        cameraEvent('Detector ready · Waiting for first inference')
+      }catch(error){
+        if(id!==session)return
+        fallback('Object detector could not start.',error)
+      }
       clearTimeout(resumeTimer)
     }else startDepth()
-    const detect=createDetector(),trackBoxes=createBoxTracker()
+    let detect=createDetector(),trackBoxes=createBoxTracker()
     let reason='',lastReason=''
     record('Camera started')
-    let target=-1, intensity=0
+    let firstFrame=true,resetTracking=false
     liveTaps.hidden=false
     showLiveSettings()
     let previous, stamp, updated=performance.now(), time=-1
     tapTimer=setInterval(()=>{
-      if(id===session)signal(performance.now()-updated>350?-1:target,intensity,reason)
+      if(id!==session)return
+      if(interrupted){target=-1;resetTracking=true}
+      signal(performance.now()-updated>350?-1:target,intensity,reason)
     },20)
     timer=setInterval(()=>{
       try{
         const now=performance.now()
-        if(now-updated>1200)return stop('Camera stalled. Test stopped.')
+        if(id!==session)return
+        if(interrupted)return
+        if(resetTracking || now-updated>500){
+          target=-1
+          previous=null
+          detect=createDetector()
+          trackBoxes=createBoxTracker()
+          resetTracking=false
+        }
         if(video.currentTime===time || video.readyState<2){
-          if(now-updated>350)target=-1
+          if(now-updated>3500)return stop('Camera stalled. Test stopped.')
           return
         }
         updated=now;time=video.currentTime
         let points=[],boxes,decision
         if(objects){
-          boxes=objectBoxes(model,mirror)
+          try{boxes=objectBoxes(model,mirror)}
+          catch(error){return fallback('Object detection failed.',error)}
           if(performance.now()-now>500){
-            if(++slowFrames>=3)return stop('Object detection too slow. Try Motion and outlines.')
+            if(++slowFrames>=3)return fallback('Object detection too slow.')
             target=-1
             $('#decision').textContent='Quiet · Late frame discarded'
             approachMeter.textContent='Approach 0%'
@@ -336,6 +454,10 @@ async function start(side,compare=false){
           previous=frame;stamp=now
         }
         if(decision){
+          if(firstFrame){
+            cameraEvent('Tracking · '+mode.value+' · '+Math.round(performance.now()-now)+' ms')
+            firstFrame=false
+          }
           target=decision.zone
           intensity=decision.level
           reason=decision.reason
@@ -350,12 +472,12 @@ async function start(side,compare=false){
           lastReason=reason
           draw(points,boxes,intensity,target,objects)
         }
-      }catch(error){trace('Camera analysis failed',{},error);stop('Camera analysis failed. Test stopped.')}
+      }catch(error){cameraEvent('Analysis error · '+error.name);trace('Camera analysis failed',{},error);stop('Camera analysis failed. Test stopped.')}
     },150)
   }catch(error){
     if(id!==session)return
     trace('Startup failed',{stage,state:audio?.state},error)
-    if(stage==='model')return stop('Object detector unavailable. Retry or select Motion and outlines.')
+    if(cameraActive)cameraEvent(stage+' · '+error.name)
     if(stage==='audio')return stop(error.name==='NotAllowedError'?
       'Audio blocked. Check site sound settings and try Play test taps.':'Audio unavailable. Check Audio diagnostics.')
     if(stage==='output'){
@@ -479,7 +601,7 @@ function startDepth(){
     $('#depthState').textContent='Depth unavailable. Motion and edges still active.'
   }
   try{
-    worker=new Worker(new URL('./motion.js?v=12',import.meta.url),{type:'module'})
+    worker=new Worker(new URL('./motion.js?v=13',import.meta.url),{type:'module'})
     $('#depthState').textContent='Loading depth model and runtime…'
     watchdog=setTimeout(fail,90000)
     worker.onerror=fail
@@ -565,7 +687,7 @@ $('#clear').onclick=()=>$('#events').replaceChildren()
 
 // Compare the loaded modules with this page, then check the live HTML.
 // Leave any camera session running until the user chooses to reload.
-const appBuild=12
+const appBuild=13
 async function checkBuild(){
   const version=$('#version')
   if(String(appBuild)!==document.documentElement.dataset.build || appBuild!==motionBuild){
