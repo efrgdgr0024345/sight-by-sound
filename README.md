@@ -4,6 +4,22 @@ See [Project rules 1.2](PROJECT_RULES.md) for the agreed design and release crit
 
 [Lessons learned and recorded video tests](LESSONS_LEARNED.md)
 
+## Two-device experiment
+
+Use a phone for video and a laptop for analysis and stereo tapping. Keep both pages visible during a supervised seated test. Direct connections depend on hotspot routing and browser support.
+
+1. Connect the laptop to the phone hotspot. Pair the stereo headphones with the laptop. Lower the laptop volume.
+2. Open `index.html?laboratory` on the laptop and choose Create code.
+3. Open `index.html?camera` on the phone. Use Standard quality first. Enter the ten-digit code within five minutes and choose Pair camera.
+4. Check the six verification digits on both devices. If they match, choose Share video on the phone. If they differ, disconnect.
+5. On the laptop wait for a picture, then choose Start analysis and tapping. The existing detection methods, overlay, volume and frequency controls work on the laptop. Stop or × ends analysis. Disconnect ends sharing. Hiding either page also closes the link.
+
+Pairing loads a pinned PeerJS library from jsDelivr and exchanges connection metadata through PeerJS Cloud. The camera track remains disabled for transmission until confirmation. The app uses a direct encrypted WebRTC video connection with no audio input, recording or TURN relay. If direct connection fails, try a shared Wi-Fi network without client isolation. Do not share pairing codes.
+
+The dashboard reports available stream statistics, detection speed and an estimated preview delay when the browser supplies capture timestamps. Round-trip time measures a network exchange. Bluetooth and end-to-end tap delay remain unmeasured. The detector still resizes frames and attempts analysis every 150 milliseconds.
+
+For a two-browser test, run `python test_pair.py URL hallway.webm` with Playwright Firefox and a public clip. Add `--objects` to request object boxes. Inspect the printed detector name to identify fallback to motion mode.
+
 ## Browser prototype
 
 Run `python3 -m http.server 3000 --bind 127.0.0.1` from the checkout and open http://localhost:3000 on that computer. For a phone, serve index.html, app.js and motion.js over HTTPS with JavaScript MIME types for .js. Motion, tapping and edge tracking need no downloads beyond the three site files. Run `node --test test.mjs` for synthetic checks.

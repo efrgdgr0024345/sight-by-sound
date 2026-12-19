@@ -1,6 +1,6 @@
-import {boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=14'
+import {boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=15'
 const $=s=>document.querySelector(s)
-const video=$('video'), status=$('#status'), volume=$('#volume'), growth=$('#growth')
+const video=$('#field video'), status=$('#status'), volume=$('#volume'), growth=$('#growth')
 const zones=[...document.querySelectorAll('.zone')]
 const tests=[...document.querySelectorAll('#tests button')]
 const canvas=document.createElement('canvas')
@@ -11,6 +11,9 @@ const frequency=$('#frequency'),duration=$('#duration'),spacing=$('#spacing')
 const strong=$('#strong'),toneState=$('#toneState')
 const tones=[...document.querySelectorAll('#tones button')]
 const trace=window.tapTrace
+const params=new URLSearchParams(location.search)
+const lab=params.has('laboratory'),sender=!lab && params.has('camera')
+let remoteStream=null
 let comparing=false
 function modeLabel(){
   return frequency.value+' Hz · '+(strong.checked?'Sustained':'Original')
@@ -125,6 +128,11 @@ function stop(message='Stopped'){
   meters(-1,0)
   approachMeter.textContent="Approach 0%"
   liveTaps.hidden=true
+  $('#processing').hidden=true
+  if(lab){
+    $('#labStart').disabled=false
+    $('#preview').hidden=!remoteStream
+  }
   cameraActive=false
   $('#actual').textContent='Camera off'
   video.style.transform=''
@@ -352,23 +360,28 @@ async function start(side,compare=false){
     }
     stage='camera'
     trace('Camera requested',{audioCapture:false})
-    if(!devices?.getUserMedia)return stop('Camera unavailable. Open this page over HTTPS in Safari or Chrome.')
-    const choice=source.value
+    if(!lab && !devices?.getUserMedia)return stop('Camera unavailable. Open this page over HTTPS in Safari or Chrome.')
+    if(lab && !remoteStream?.active)return stop('Pair the phone first.')
+    const choice=lab?'environment':source.value
     const constraints=choice==='default'?{}:choice.startsWith('id:')?
       {deviceId:{exact:choice.slice(3)}}:{facingMode:{exact:choice}}
     constraints.width={ideal:640}
     constraints.height={ideal:480}
     constraints.frameRate={ideal:15}
     cameraEvent('Requesting video')
-    status.textContent='Waiting for camera permission…'
-    const stream=await devices.getUserMedia({video:constraints,audio:false})
+    status.textContent=lab?'Starting the phone feed…':'Waiting for camera permission…'
+    const stream=lab?remoteStream.clone():await devices.getUserMedia({video:constraints,audio:false})
+    if(lab){
+      $('#labStart').disabled=true
+      $('#preview').hidden=true
+    }
     if(id!==session){stream.getTracks().forEach(t=>t.stop());return}
     video.srcObject=stream
     const track=stream.getVideoTracks()[0]
-    const facing=track.getSettings().facingMode || choice
+    const facing=lab?'environment':track.getSettings().facingMode || choice
     const mirror=facing==='user'
     video.style.transform=mirror?'scaleX(-1)':''
-    $('#actual').textContent=(track.label || source.selectedOptions[0].textContent)+
+    $('#actual').textContent=lab?'Phone camera · Direct video':(track.label || source.selectedOptions[0].textContent)+
       (mirror?' · Mirrored':' · Unmirrored')
     refreshDevices()
     track.onended=()=>{if(id===session)stop('Camera disconnected. Test stopped.')}
@@ -436,6 +449,11 @@ async function start(side,compare=false){
     let reason='',lastReason=''
     record('Camera started')
     let firstFrame=true,resetTracking=false
+    let batchStart=performance.now(),frames=0,work=0
+    if(lab){
+      $('#processing').hidden=false
+      $('#processing').textContent='Measuring analysis speed…'
+    }
     liveTaps.hidden=false
     showLiveSettings()
     let previous, stamp, updated=performance.now(), time=-1
@@ -497,6 +515,16 @@ async function start(side,compare=false){
             decision=detect(previous,frame,points,boxes,seconds)
           }
           previous=frame;stamp=now
+        }
+        if(lab){
+          frames++
+          work+=performance.now()-now
+          if(now-batchStart>=1000){
+            $('#processing').textContent=(objects?'Object boxes':'Motion')+' · '+(1000*frames/(now-batchStart)).toFixed(1)+
+              ' fps analysed · '+Math.round(work/frames)+' ms/frame'
+            frames=work=0
+            batchStart=now
+          }
         }
         if(decision){
           if(firstFrame){
@@ -646,7 +674,7 @@ function startDepth(){
     $('#depthState').textContent='Depth unavailable. Motion and edges still active.'
   }
   try{
-    worker=new Worker(new URL('./motion.js?v=14',import.meta.url),{type:'module'})
+    worker=new Worker(new URL('./motion.js?v=15',import.meta.url),{type:'module'})
     $('#depthState').textContent='Loading depth model and runtime…'
     watchdog=setTimeout(fail,90000)
     worker.onerror=fail
@@ -734,7 +762,7 @@ $('#clear').onclick=()=>$('#events').replaceChildren()
 
 // Compare the loaded modules with this page, then check the live HTML.
 // Leave any camera session running until the user chooses to reload.
-const appBuild=14
+const appBuild=15
 async function checkBuild(){
   const version=$('#version')
   if(String(appBuild)!==document.documentElement.dataset.build || appBuild!==motionBuild){
@@ -757,4 +785,236 @@ async function checkBuild(){
 if(!document.querySelector('main').hidden){
   window.addEventListener('pageshow',checkBuild)
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkBuild()})
+}
+
+// The two-device experiment shares the original installer and analysis pipeline.
+if((sender || lab) && !params.has('project'))setupLink()
+function setupLink(){
+  const pair=$('#pairButton'),leave=$('#unlink'),join=$('#joinCode'),quality=$('#quality')
+  const state=$('#linkState'),code=$('#pairCode'),verify=$('#verify'),share=$('#sendVideo')
+  const preview=document.createElement('video'),stats=$('#transport'),analyse=$('#labStart')
+  preview.muted=true
+  preview.playsInline=true
+  preview.id='preview'
+  preview.hidden=true
+  $('#previewSlot').append(preview)
+  $('#pair').hidden=false
+  $('#hostSetup').hidden=!lab
+  $('#phoneSetup').hidden=!sender
+  $('#localInfo').hidden=true
+  $('#workbench').hidden=sender
+  $('#links').children[lab?1:2].setAttribute('aria-current','page')
+  document.title=(lab?'Laptop lab':'Phone camera')+' · Sight by Sound'
+  if(lab){
+    $('#aim').textContent='Aim the phone’s rear camera at the test area. Stop pauses analysis. Disconnect ends sharing.'
+    $('#privacy').textContent='The phone sends video directly to this browser for processing. Keep both pages visible.'
+    source.hidden=$('label[for=source]').hidden=true
+    $('#camera').textContent='Analyse phone'
+    $('#camera').disabled=true
+  }
+  const action=lab?'Create code':'Pair camera'
+  pair.textContent=action
+  let current=null,library
+  function loadPeer(){
+    if(!library)library=new Promise((resolve,reject)=>{
+      const script=document.createElement('script')
+      script.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js'
+      script.integrity='sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu'
+      script.crossOrigin='anonymous'
+      script.onload=resolve
+      script.onerror=()=>{library=null;reject(new Error('Cannot load pairing software. Check internet access.'))}
+      document.head.append(script)
+    })
+    return library
+  }
+  function disconnect(message){
+    const link=current
+    if(!link)return
+    current=null
+    clearInterval(link.meter)
+    if(link.callback!=null)preview.cancelVideoFrameCallback?.(link.callback)
+    clearTimeout(link.deadline)
+    remoteStream=null
+    if(lab && cameraActive)stop('Phone disconnected. Analysis stopped.')
+    link.outgoing?.stop()
+    link.local?.getTracks().forEach(t=>t.stop())
+    link.call?.close()
+    link.peer?.destroy()
+    preview.srcObject=null
+    preview.hidden=verify.hidden=share.hidden=code.hidden=leave.hidden=stats.hidden=analyse.hidden=true
+    if(lab)$('#camera').disabled=true
+    quality.disabled=join.disabled=pair.hidden=false
+    code.textContent=$('#matchCode').textContent=join.value=''
+    state.textContent=message
+  }
+  leave.onclick=()=>disconnect('Disconnected. Create a new code to reconnect.')
+  window.addEventListener('pagehide',()=>disconnect('Disconnected.'))
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden)disconnect('Page hidden. Pair again to resume.')
+  })
+  analyse.onclick=()=>{
+    state.textContent='Direct connection · Disconnect here to end video sharing.'
+    verify.hidden=true
+    start(-1)
+    $('#viewer').scrollIntoView({block:'center'})
+  }
+  function deadline(link,ms,message){
+    clearTimeout(link.deadline)
+    link.deadline=setTimeout(()=>{if(current===link)disconnect(message)},ms)
+  }
+  // Compare the two negotiated DTLS identities before enabling camera pixels.
+  async function showDigits(link,pc){
+    const fingerprints=[pc.localDescription,pc.remoteDescription].map(d=>
+      d.sdp.match(/^a=fingerprint:sha-256 ([0-9a-f:]+)/im)[1].toUpperCase()).sort()
+    const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(fingerprints.join('|')))
+    if(current!==link)return
+    const digits=new DataView(hash).getUint32(0)%1000000
+    $('#matchCode').textContent=String(digits).padStart(6,'0')
+    verify.hidden=false
+    share.hidden=!sender
+    state.textContent=lab?'Connected. Confirm the digits on your phone, then start analysis when video appears.':
+      'Preview only. Check the digits before sharing.'
+    if(lab){
+      analyse.hidden=$('#camera').disabled=!remoteStream
+      clearTimeout(link.deadline)
+    }else deadline(link,300000,'Confirmation expired. Pair again.')
+    link.meter=setInterval(async()=>{
+      try{
+        const report=await pc.getStats()
+        if(current!==link)return
+        let fps,ms,dropped
+        for(const r of report.values()){
+          if(r.type==='candidate-pair' && r.state==='succeeded' && r.nominated && r.currentRoundTripTime!=null)
+            ms=Math.round(r.currentRoundTripTime*1000)
+          if(r.type===(lab?'inbound-rtp':'outbound-rtp') && r.kind==='video'){
+            fps=r.framesPerSecond
+            dropped=r.framesDropped
+          }
+        }
+        stats.hidden=false
+        stats.textContent=[preview.videoWidth?preview.videoWidth+' × '+preview.videoHeight:'',
+          fps!=null?fps+' fps '+(lab?'received':'sent'):'',
+          ms!=null?ms+' ms network round trip':'',
+          dropped!=null?dropped+' dropped':'',
+          link.age!=null && performance.now()-link.sampled<1500?link.age+' ms estimated preview delay':''].filter(Boolean).join(' · ')
+      }catch{} // Transport metrics are optional in some browsers.
+    },1000)
+  }
+  share.onclick=()=>{
+    if(!current?.outgoing || current.call.peerConnection?.connectionState!=='connected')return
+    clearTimeout(current.deadline)
+    current.outgoing.enabled=true
+    verify.hidden=share.hidden=true
+    state.textContent='Sharing rear camera · Keep this page visible.'
+  }
+  function monitor(link,call){
+    link.call=call
+    const pc=call.peerConnection
+    const end=()=>{if(current===link)disconnect('Connection ended. Pair again.')}
+    call.on('close',end)
+    call.on('error',end)
+    call.on('stream',stream=>{
+      if(current!==link || !lab || remoteStream)return
+      if(stream.getAudioTracks().length || stream.getVideoTracks().length!==1)return end()
+      remoteStream=stream
+      preview.srcObject=stream
+      preview.hidden=false
+      preview.play().catch(end)
+      if(preview.requestVideoFrameCallback){
+        const sample=(_,frame)=>{
+          if(current!==link)return
+          if(Number.isFinite(frame.captureTime)){
+            const age=Math.round(frame.expectedDisplayTime-frame.captureTime)
+            link.age=age>=0?age:null
+            link.sampled=performance.now()
+          }
+          link.callback=preview.requestVideoFrameCallback(sample)
+        }
+        link.callback=preview.requestVideoFrameCallback(sample)
+      }
+      stream.getVideoTracks()[0].addEventListener('ended',end)
+      if(!verify.hidden)analyse.hidden=$('#camera').disabled=false
+    })
+    function change(){
+      if(current!==link)return
+      if(['failed','closed','disconnected'].includes(pc.connectionState))return end()
+      if(pc.connectionState==='connected' && !link.connected){
+        link.connected=true
+        showDigits(link,pc).catch(end)
+      }
+    }
+    pc.addEventListener('connectionstatechange',change)
+    change()
+    code.hidden=true
+    state.textContent='Connecting directly…'
+    deadline(link,30000,'No direct video path. Check the hotspot or try the same Wi-Fi network on both devices.')
+  }
+  pair.onclick=async()=>{
+    if(current)return
+    const pin=lab?Array.from(crypto.getRandomValues(new Uint16Array(2)),n=>String(n).padStart(5,'0')).join(''):
+      join.value.replace(/\s/g,'')
+    if(!/^\d{10}$/.test(pin)){
+      state.textContent='Enter all ten digits shown on the laptop.'
+      join.focus()
+      return
+    }
+    const link=current={}
+    pair.hidden=quality.disabled=join.disabled=true
+    leave.hidden=false
+    state.textContent='Contacting pairing service…'
+    deadline(link,25000,'Pairing timed out. Check internet access and try again.')
+    try{
+      await loadPeer()
+      if(current!==link)return
+      if(sender){
+        state.textContent='Allow access to your rear camera.'
+        const height=Number(quality.value)
+        const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{
+          facingMode:{exact:'environment'},height:{ideal:height},width:{ideal:height===480?640:height*16/9},
+          frameRate:{ideal:height===480?15:height===360?12:20}}})
+        if(current!==link){stream.getTracks().forEach(t=>t.stop());return}
+        link.local=stream
+        const track=stream.getVideoTracks()[0]
+        track.onended=()=>{if(current===link)disconnect('Camera stopped. Pair again.')}
+        preview.srcObject=stream
+        preview.hidden=false
+        await preview.play()
+        if(current!==link)return
+        link.outgoing=track.clone()
+        link.outgoing.enabled=false
+      }
+      const room='sbs-lab-'+pin
+      const peer=link.peer=new window.Peer(lab?room:'sbs-cam-'+crypto.randomUUID(),{
+        host:'0.peerjs.com',port:443,secure:true,config:{iceServers:[]},debug:0
+      })
+      peer.on('error',error=>{
+        if(current!==link || link.connected)return
+        disconnect(error.type==='peer-unavailable'?'Laptop code unavailable. Check the digits or create a new code.':
+          'Pairing failed. Check the network and create a fresh code.')
+      })
+      peer.on('connection',channel=>channel.close())
+      peer.on('call',call=>{
+        if(current!==link || !lab || link.call){call.close();return}
+        try{
+          call.answer()
+          monitor(link,call)
+        }catch{disconnect('Video connection failed. Pair again.')}
+      })
+      peer.on('open',()=>{
+        if(current!==link)return
+        if(lab){
+          code.textContent=pin.slice(0,5)+' '+pin.slice(5)
+          code.hidden=false
+          state.textContent='Waiting for the phone…'
+          deadline(link,300000,'Code expired. Create a new code.')
+        }else{
+          try{monitor(link,peer.call(room,new MediaStream([link.outgoing])))}
+          catch{disconnect('Video connection failed. Pair again.')}
+        }
+      })
+    }catch(error){
+      if(current===link)disconnect(error.name==='NotAllowedError'?'Camera access denied. Allow it in site settings.':
+        'Could not start pairing. Check rear camera access and the internet connection.')
+    }
+  }
 }

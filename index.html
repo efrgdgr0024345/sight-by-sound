@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-build="14">
+<html lang="en" data-build="15">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sight by Sound · Tapping lab</title>
@@ -102,12 +102,65 @@ body.expanded{overflow:hidden}
 @media(orientation:landscape) and (max-height:520px){
   .expanded #key{display:none}
 }
+[hidden]{display:none!important}
+#links{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 18px}
+#links a{font-weight:650;font-size:15px;padding:10px 14px;border-radius:10px;background:#d8e9e3;color:#104c44}
+#links a[aria-current]{background:#102f32;color:white;text-decoration:none}
+#pair{background:white;border:1px solid #afc4c0;padding:18px;border-radius:18px;margin:12px 0}
+#pair h1{font-size:30px;margin:4px 0 12px}
+#pair p{font-size:16px}
+#pair .note{font-size:14px;color:#375852;margin:12px 0}
+#pairCode,#matchCode,#joinCode{display:block;font:700 26px/1.5 monospace;letter-spacing:2px;padding:8px;text-align:center;background:#e6f9ef;color:#102f32;border-radius:10px;margin:8px 0}
+#joinCode{height:auto;border:1px solid #468477;max-width:100%}
+#pair .primary{background:#102f32;color:white}
+#pair .row{flex-wrap:wrap;margin-top:12px}
+#linkState{font-weight:700;margin-top:14px}
+#preview{position:static;display:block;max-height:44vh;width:100%;object-fit:contain;background:#07181a;opacity:1;border-radius:14px;height:auto}
+#transport,#processing{font:600 14px/1.6 system-ui;font-variant-numeric:tabular-nums}
+#transport{margin-top:8px}
+#processing{color:#98f5c9}
+#labStart{width:100%;background:#98f5c9}
 </style>
 <main>
 <header><a class="projectTab" href="./public.php">Project</a><span>◖))) Sight by Sound</span><small>SHOKZ S661</small></header>
-<div id="release"><span id="version" role="status">Build 14 · Loading…</span><a id="reload" href="./index.html?v=14">Reload latest</a></div>
+<div id="release"><span id="version" role="status">Build 15 · Loading…</span><a id="reload" href="./index.html?v=15">Reload latest</a></div>
+<nav id="links" aria-label="Setup">
+<a href="./index.html?v=15">Single device</a>
+<a href="./index.html?laboratory&amp;v=15">Laptop lab</a>
+<a href="./index.html?camera&amp;v=15">Phone camera</a>
+</nav>
+<div id="pair" hidden>
+<div id="hostSetup" hidden>
+<h1>Laptop lab</h1>
+<p>Connect the laptop to your phone’s hotspot. Pair the Shokz with the laptop and start at low media volume. Keep both pages visible.</p>
+<p>Create a code here. On the phone, open Sight by Sound → <b>Phone camera</b> and enter it within five minutes.</p>
+<output id="pairCode" aria-label="Pairing code" hidden></output>
+</div>
+<div id="phoneSetup" hidden>
+<h1>Phone camera</h1>
+<p>Choose Laptop lab on your computer first. Use only your own laptop’s code. Keep this page open while sharing.</p>
+<label for="quality">Camera quality</label>
+<select id="quality"><option value="480">Standard · 480p, 15 fps</option><option value="360">Low · 360p, 12 fps</option><option value="720">High · 720p, 20 fps</option></select>
+<label for="joinCode">Laptop pairing code</label>
+<input type="text" id="joinCode" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="00000 00000">
+</div>
+<p class="note">Pairing uses PeerJS Cloud for connection details, including network addresses. Video goes directly between browsers using encrypted WebRTC. No microphone, recording or video relay.</p>
+<div class="row"><button class="primary" id="pairButton">Create code</button><button id="unlink" hidden>Disconnect</button></div>
+<p role="status" id="linkState">Ready to pair.</p>
+<div id="verify" hidden>
+<p>Check that these digits match on both screens. If they differ, disconnect.</p>
+<output id="matchCode" aria-label="Verification digits"></output>
+<button id="sendVideo" class="primary" hidden>Digits match · Share video</button>
+</div>
+<div id="previewSlot"></div>
+<div id="transport" hidden></div>
+<button id="labStart" hidden>Start analysis and tapping</button>
+</div>
+<div id="localInfo">
 <h1>Directional tapping</h1>
 <p>Side taps are spaced further apart. Front taps reach both ears with shorter gaps. Faster growth makes tapping stronger and quicker.</p>
+</div>
+<div id="workbench">
 <aside><strong>Stationary testing only.</strong> This prototype can miss smooth, small or stationary hazards. Silence never means the path is clear. Start with low headphone volume.</aside>
 <div id="route">
 <strong>Headphone output</strong>
@@ -142,7 +195,7 @@ body.expanded{overflow:hidden}
 </div>
 <section aria-label="Motion monitor">
 <strong>Handheld · 45° down</strong>
-<p>Use the back camera. Aim halfway between straight ahead and the floor. Keep the phone steady. The angle is a setup guide only. Higher hazards may be out of view.</p>
+<p id="aim">Use the back camera. Aim halfway between straight ahead and the floor. Keep the phone steady. The angle is a setup guide only. Higher hazards may be out of view.</p>
 <label for="mode">Detection method</label>
 <select id="mode" autocomplete="off">
 <option value="objects">Object boxes · experimental</option>
@@ -156,6 +209,7 @@ body.expanded{overflow:hidden}
 <option value="default">Default camera / webcam</option>
 </select>
 <div id="viewer">
+<div id="processing" hidden></div>
 <button id="closeCamera" aria-label="Close camera">×</button>
 <p id="cameraNotice" role="status" hidden></p>
 <div id="status" role="status">Loading controls…</div>
@@ -213,7 +267,8 @@ body.expanded{overflow:hidden}
 <input id="growth" type="range" min="1" max="100" value="45">
 <p id="gaps"></p>
 </div>
-<p>Camera frames stay on this device.  The front camera is mirrored for seated tests. Keep this page visible.</p>
+<p id="privacy">Camera frames stay on this device. The front camera is mirrored for seated tests. Keep this page visible.</p>
+</div>
 </main>
 <main id="project" hidden>
 <a class="projectTab" href="./index.html">← Tapping lab</a>
@@ -224,7 +279,7 @@ body.expanded{overflow:hidden}
 <script>
 const reloadLink=document.querySelector('#reload')
 reloadLink.onclick=()=>{
-  const url=new URL('./index.html',location.href)
+  const url=new URL(location.href)
   url.searchParams.set('refresh',Date.now())
   url.hash=location.hash
   reloadLink.href=url.href
@@ -376,7 +431,7 @@ if(new URLSearchParams(location.search).has('project')){
   window.addEventListener('pagehide',stopFile)
   window.addEventListener('error',e=>{
     if(e.target===get('appModule')){
-      get('version').textContent='Build 14 · Code failed to load'
+      get('version').textContent='Build 15 · Code failed to load'
       trace('App module failed',{},new Error('Check network and JavaScript module loading'))
       get('status').textContent='Camera controls failed to load. Reload the page or try the file test.'
     }
@@ -386,5 +441,5 @@ if(new URLSearchParams(location.search).has('project')){
   get('downloadFile').href=URL.createObjectURL(tapFile())
 })()
 </script>
-<script id="appModule" type="module" src="./app.js?v=14"></script>
+<script id="appModule" type="module" src="./app.js?v=15"></script>
 </html>

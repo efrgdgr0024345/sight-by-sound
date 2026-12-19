@@ -28,7 +28,7 @@ Hold the phone with its rear camera facing forward and tilted approximately 45°
 - Show the camera and overlay by default during testing. Mark matched points, candidate boundaries, expansion, movement and the zone selected for tapping. Label a centre guide as a reference until a user's actual path can be estimated.
 - Make each tapping decision explainable. Retain a local review history with time, direction, measured evidence, decision reason, intensity and interval. Distinguish requests for sound from physical delivery. Show suppression reasons and make recent evidence reviewable after stopping.
 - Where reliable, include a track ID, proximity, closing rate, time to collision and confidence. Keep unknowns explicit. Image growth alone does not establish a collision or a distance. Never derive metres from relative depth or label an uncalibrated score as probability.
-- Process frames locally. Do not upload or retain footage by default. Keep diagnostics separate from everyday operation in future releases.
+- Process frames locally. In paired mode, transmit camera images only to the explicitly confirmed analysis browser over a direct encrypted connection. Do not upload or retain footage by default. Keep diagnostics separate from everyday operation in future releases.
 
 ## Release checks
 
