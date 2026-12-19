@@ -8,7 +8,15 @@
 body{margin:0;background:#f2f5f2;color:#102f32;font:17px/1.5 system-ui,sans-serif}
 main{max-width:720px;margin:auto;padding:24px 18px}
 header,.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
-header{font-weight:750;letter-spacing:-.5px}
+header{font-weight:750;letter-spacing:-.5px;flex-wrap:wrap}
+.projectTab{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;border-radius:12px;background:#102f32;color:#98f5c9;font-size:15px;font-weight:700;text-decoration:none;letter-spacing:0}
+.projectTab:hover{text-decoration:underline}
+#project{overflow-wrap:anywhere}
+#project h2{padding-top:18px;border-top:1px solid #afc4c0}
+#project a:not(.projectTab){color:#006458}
+#project li{margin-bottom:12px}
+#project ul{padding-left:22px}
+@media(max-width:460px){header small{display:none}}
 small{font: bold 12px monospace;letter-spacing:1px}
 h1{font-size:clamp(32px,6vw,48px);letter-spacing:-2px;margin:24px 0 0}
 p{margin:6px 0 18px}
@@ -74,7 +82,7 @@ summary{cursor:pointer;padding:10px 0;font-weight:700}
 #toneState{font-weight:650}
 </style>
 <main>
-<header><span>◖))) Sight by Sound</span><small>SHOKZ S661</small></header>
+<header><a class="projectTab" href="./public.php">Project</a><span>◖))) Sight by Sound</span><small>SHOKZ S661</small></header>
 <h1>Directional tapping</h1>
 <p>Side taps are spaced further apart. Front taps reach both ears with shorter gaps. Faster growth makes tapping stronger and quicker.</p>
 <aside><strong>Stationary testing only.</strong> This prototype can miss smooth, small or stationary hazards. Silence never means the path is clear. Start with low headphone volume.</aside>
@@ -171,6 +179,62 @@ summary{cursor:pointer;padding:10px 0;font-weight:700}
 </div>
 <p>Camera frames stay on this device.  The front camera is mirrored for seated tests. Keep this page visible.</p>
 </main>
+<main id="project" hidden>
+<a class="projectTab" href="./index.html">← Tapping lab</a>
+<h1>Sight by Sound</h1>
+<p><a id="projectData" href="https://raw.githubusercontent.com/efrgdgr0024345/sight-by-sound/main/project.json">Read as JSON</a></p>
+<div id="overview" role="status">Loading project overview…</div>
+</main>
+<script>
+const projectTab=document.querySelector('header .projectTab')
+if(new URLSearchParams(location.search).has('project')){
+  document.querySelector('main').hidden=true
+  document.querySelector('#project').hidden=false
+  document.title='Sight by Sound · Project overview'
+  const overview=document.querySelector('#overview')
+  const add=(parent,tag,text)=>{
+    const node=document.createElement(tag)
+    node.textContent=text
+    parent.append(node)
+    return node
+  }
+  fetch(document.querySelector('#projectData').href)
+    .then(response=>{
+      if(!response.ok)throw Error('Project data unavailable')
+      return response.json()
+    })
+    .then(data=>{
+      const content=document.createDocumentFragment()
+      add(content,'p',data.overview)
+      add(content,'aside',data.status)
+      add(content,'h2','Goals')
+      add(content,'p',data.goals)
+      for(const [key,title] of [['rules','Project rules'],['lessons_learned','Lessons learned'],['implementation','How it works']]){
+        add(content,'h2',title)
+        if(key==='rules')add(content,'p',data.testing_rule)
+        for(const group of data[key]){
+          add(content,'h3',group.heading)
+          const list=add(content,'ul','')
+          for(const item of group.items)add(list,'li',item)
+        }
+      }
+      add(content,'h2','Sources')
+      for(const [label,url] of Object.entries(data.links)){
+        if(url.startsWith('https://'))add(add(content,'p',''),'a',label).href=url
+      }
+      overview.replaceChildren(content)
+    })
+    .catch(()=>{overview.textContent='Project unavailable. Try the JSON link above.'})
+}else{
+  // Some hosts use the original three-file installer. Keep the overview
+  // reachable there until the standalone PHP page has been installed.
+  const phpURL=projectTab.href
+  projectTab.href='./index.html?project'
+  fetch(phpURL,{method:'HEAD',cache:'no-store'}).then(response=>{
+    if(response.ok && response.headers.get('content-type')?.includes('text/html'))projectTab.href=phpURL
+  }).catch(()=>{})
+}
+</script>
 <script>
 // This test runs even if the camera module fails to load. Generate a small
 // stereo PCM WAV locally and play it through the normal media player.
