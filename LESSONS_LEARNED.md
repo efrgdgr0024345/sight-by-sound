@@ -1,0 +1,40 @@
+# Lessons learned
+
+**Rule 1 — Use a real video feed whenever possible.** Test camera and tapping changes with recorded footage through the camera input or a physical camera. Review the footage alongside tap times and directions. Include quiet scenes and people moving away. If video is unavailable, document the gap. Use synthetic shapes and enlarging photographs for additional controlled checks.
+
+## A person can approach for several seconds before the first tap
+
+The [live site](https://easyai.com.au/sightBYsound/index.html) running [a53e4fc](https://github.com/efrgdgr0024345/sight-by-sound/commit/a53e4fc) gave a late warning in both replays of a single person walking toward the camera. **Treat this as an unresolved miss for early warning.** A successful tap near the end of an approach gives little time to react.
+
+| Recorded scene | What the video shows | What the app scheduled |
+| --- | --- | --- |
+| Hallway, 0–12 s | A person enters around 2 s, approaches near the centre and passes out of view around 9–10 s. | One centre tap at 8.88 s on the first run. On replay, two centre taps at 7.62 and 8.97 s. |
+| Same hallway, 12–27 s | Empty corridor, then two people approaching together from around 18 s. | No taps in the empty interval. Seven taps from 21.93 to 24.77 s, switching between centre, right and left. |
+| Overhead view, 12–22 s | Two people enter from the bottom and walk away. | No taps. At least one box appeared in 15 of 49 detector updates. Only one update showed multiple boxes. |
+
+Times are approximate positions in the source videos. The first hallway run produced 179 detector updates, 66 with boxes and 29 with multiple boxes. The 12-second repeat produced 74 updates, 30 with boxes. The test counts boxes without identifying their contents. A quiet result can also mean a missed detection.
+
+### What to check next
+
+- Log the first visible box, its dimensions and each lost match. Determine whether the delay comes from detection gaps, matching or the growth threshold before changing sensitivity.
+- Replay the same single-person approach several times. Compare the first useful warning with the time the person passes. Check that earlier warnings do not add taps during retreat.
+- Review the rapid direction changes with two people. At 23.58 s the app tapped right and at 23.88 s it tapped left. The clip alone cannot establish which person posed the greater risk.
+- Test a handheld phone tilted 45° down with a seated user and a helper. These fixed-camera clips do not establish performance during walking or physical delivery through Shokz headphones.
+
+## Reproduce the test
+
+The [replay script](test_video.py) uses Chromium and Python Playwright. It holds the opening frame during model loading, then plays the selected segment at normal speed through a canvas camera stream. The deployed detector and tapping code run unchanged. The script observes the overlay statistics and Web Audio starts. It does not measure Bluetooth latency. Use public footage on a trusted page only.
+
+The clips come from [Intel's sample videos](https://github.com/intel-iot-devkit/sample-videos). Both are 768 × 432 at 12 fps. The recorded runs used Chromium 156.0.8078.79. Timing and counts may vary.
+
+```sh
+base=https://raw.githubusercontent.com/intel-iot-devkit/sample-videos/master
+curl -fL "$base/face-demographics-walking.mp4" -o /tmp/walk.mp4
+curl -fL "$base/people-detection.mp4" -o /tmp/people.mp4
+url=https://easyai.com.au/sightBYsound/index.html
+python test_video.py "$url" /tmp/walk.mp4 --seconds 27
+python test_video.py "$url" /tmp/walk.mp4 --seconds 12
+python test_video.py "$url" /tmp/people.mp4 --start 12 --seconds 10
+```
+
+Each tap entry contains the clip time in seconds, stereo pan (−1 left, 0 both, 1 right) and frequency in Hz. A successful script exit means the replay completed. Judge warning quality by reviewing the timestamps against the recording.

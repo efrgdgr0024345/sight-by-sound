@@ -1,4 +1,6 @@
-# Sight by Sound project rules · 1.1
+# Sight by Sound project rules · 1.2
+
+**First testing rule — use a real video feed whenever possible.** For camera or tapping changes, replay recorded footage through the camera input or use a physical camera. Check approaching people, quiet scenes and people walking away. Compare tap timing and direction with the video. Record missed approaches, false taps and the test setup in [Lessons learned](LESSONS_LEARNED.md). If video is unavailable, say why and identify what remains untested. Keep the live check focused on the change.
 
 Help people with low vision or blindness move with greater independence. Communicate developing collision risks with the least sensory interruption possible. Users choose how to respond.
 

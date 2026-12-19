@@ -1,6 +1,8 @@
 # sight-by-sound
 
-See [Project rules 1.1](PROJECT_RULES.md) for the agreed design and release criteria.
+See [Project rules 1.2](PROJECT_RULES.md) for the agreed design and release criteria.
+
+[Lessons learned and recorded video tests](LESSONS_LEARNED.md)
 
 ## Browser prototype
 
