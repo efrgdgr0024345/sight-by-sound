@@ -106,6 +106,7 @@ with sync_playwright() as pw:
                           chromium=browser.version, **result)))
     assert result.get("done") and result["frames"] > 0, page.inner_text("#status")
     assert not errors, errors
-    page.click("#stop")
+    page.click("#closeCamera" if args.fullscreen else "#stop")
+    assert page.evaluate("!document.querySelector('video').srcObject")
     assert not page.locator("#viewer.expanded").count()
     browser.close()
