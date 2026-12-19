@@ -4,6 +4,8 @@ Requires Playwright Firefox, internet for signalling and a working audio output.
 Use a non-private WebM test clip of at least 10 seconds.
 """
 import argparse
+import json
+import zipfile
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -78,16 +80,53 @@ with sync_playwright() as pw:
     laptop.select_option('#mode', 'objects' if args.objects else 'motion')
     laptop.click('#labStart')
     laptop.wait_for_function("document.querySelector('#processing').textContent.includes('ms/frame')", timeout=35000)
+    laptop.click('#recordClip')
+    assert laptop.is_visible('#captureFlag')
     phone.evaluate('clip.play()')
     phone.wait_for_function('clip.currentTime>9', timeout=20000)
     print(laptop.inner_text('#transport'), laptop.inner_text('#processing'), laptop.inner_text('#stats'))
     print('Tap frequencies', laptop.evaluate('notes'))
     assert laptop.evaluate("document.querySelector('#field video').srcObject.active")
     assert phone.evaluate("!document.querySelector('#field video').srcObject")
+    laptop.click('#finishClip')
+    laptop.wait_for_selector('#saveClip:enabled')
+    with laptop.expect_download() as event:
+        laptop.click('#saveClip')
+    saved = Path(event.value.path()).read_bytes()
+    assert len(saved)>1000
+    print('Saved clip bytes',len(saved))
+    def export():
+        with laptop.expect_download() as event:
+            laptop.click('#exportRun')
+        with zipfile.ZipFile(event.value.path()) as archive:
+            assert archive.testzip() is None
+            return {n:json.loads(archive.read(n)) if n.endswith('.json') else archive.read(n) for n in archive.namelist()}
+    live = export()
+    assert set(live)=={'tracking.json','tapping.json','performance.json','errors.json','session.json'}
+    assert any(s['network'] for s in live['performance.json'])
+    assert any(s['videoMs'] is not None for s in live['tracking.json'])
+    print('Live logs verified',len(live['tracking.json']))
     phone.click('#unlink')
     assert phone.evaluate('!feed.active')
     laptop.wait_for_function("!document.querySelector('#field video').srcObject", timeout=12000)
     assert laptop.is_visible('#pairButton')
+    laptop.click('#playClip')
+    laptop.wait_for_selector('#pauseReplay:visible')
+    laptop.wait_for_timeout(800)
+    laptop.click('#pauseReplay')
+    assert laptop.evaluate("document.querySelector('#field video').paused")
+    laptop.click('#pauseReplay')
+    laptop.wait_for_function("document.querySelector('#status').textContent==='Replay complete'",timeout=24000)
+    assert laptop.is_enabled('#playClip') and laptop.is_enabled('#mode')
+    laptop.check('#withVideo')
+    replay = export()
+    assert replay['session.json']['source']=='replay'
+    assert replay['original/session.json']['source']=='phone'
+    assert replay['tracking.json'] and replay['performance.json']
+    assert replay['video.webm']==saved
+    print('Replay and export verified',len(replay['tracking.json']),len(replay['tapping.json']))
+    laptop.click('#discardClip')
+    assert laptop.is_disabled('#playClip')
     assert not errors, errors
     print('Pairing, recorded video transport, analysis and disconnect passed')
     browser.close()

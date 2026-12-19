@@ -1,4 +1,4 @@
-import {boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=16'
+import {boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=17'
 const $=s=>document.querySelector(s)
 const video=$('#field video'), status=$('#status'), volume=$('#volume'), growth=$('#growth')
 const zones=[...document.querySelectorAll('.zone')]
@@ -10,10 +10,13 @@ let audio, timer, tapTimer, session=0, last=0, direction=-1
 const frequency=$('#frequency'),duration=$('#duration'),spacing=$('#spacing')
 const strong=$('#strong'),toneState=$('#toneState')
 const tones=[...document.querySelectorAll('#tones button')]
-const trace=window.tapTrace
+function trace(event,details,error){
+  window.tapTrace(event,details,error)
+  if(error)studio?.error(event,error.name)
+}
 const params=new URLSearchParams(location.search)
 const lab=params.has('laboratory'),sender=!lab && params.has('camera')
-let remoteStream=null
+let remoteStream=null,studio=null,replaying=false
 let comparing=false
 function modeLabel(){
   return frequency.value+' Hz · '+(strong.checked?'Sustained':'Original')
@@ -22,7 +25,7 @@ let resumeTimer, tapCount=0, muteTimer
 const liveTaps=$('#liveTaps')
 function showLiveSettings(){
   liveTaps.textContent=modeLabel()+' · '+(Number(volume.value)?volume.value+'% volume':'Muted')+
-    ' · Live taps scheduled: '+tapCount
+    ' · Taps scheduled: '+tapCount
 }
 window.addEventListener('tapfile-start',()=>stop('File test selected'))
 function gapMs(interval){
@@ -115,6 +118,7 @@ function stop(message='Stopped'){
   clearTimeout(tapReset)
   clearTimeout(muteTimer)
   if(cameraActive){
+    studio?.end(message)
     record('Camera session ended')
     cameraEvent('Stopped · '+message,false)
   }
@@ -130,7 +134,6 @@ function stop(message='Stopped'){
   liveTaps.hidden=true
   $('#processing').hidden=true
   if(lab){
-    $('#labStart').disabled=false
     $('#preview').hidden=!remoteStream
   }
   cameraActive=false
@@ -139,6 +142,14 @@ function stop(message='Stopped'){
   session++
   clearInterval(timer)
   clearInterval(tapTimer)
+  if(replaying){
+    video.onended=video.onerror=video.ontimeupdate=null
+    video.pause()
+    video.removeAttribute('src')
+    video.load()
+    replaying=false
+  }
+  studio?.sync()
   video.srcObject?.getTracks().forEach(track=>track.stop())
   video.srcObject=null
   clearTimeout(resumeTimer)
@@ -207,7 +218,10 @@ function scheduleTap(side,level,reason){
   }
   tone.start(now);tone.stop(now+(length+5)/1000)
   tapCount++
-  if(cameraActive)showLiveSettings()
+  if(cameraActive){
+    studio?.tap(side,level,reason,peak,length,interval)
+    showLiveSettings()
+  }
   if(tapCount===1 || tapCount%10===0){
     trace('Tap scheduled',{tapCount,side:tests[side].textContent,frequency:frequency.value,
       volume:volume.value,sustained:strong.checked,monoPeak:peak.toFixed(3),level:level.toFixed(2),state:audio.state,time:now.toFixed(3)})
@@ -270,7 +284,7 @@ function updateMode(){
 mode.onchange=()=>{
   cameraNotice("")
   updateMode()
-  if(cameraActive)start(-1)
+  if(cameraActive)start(-1,false,replaying)
 }
 updateMode()
 
@@ -303,12 +317,14 @@ function objectBoxes(model,mirror){
   })
 }
 
-async function start(side,compare=false){
+async function start(side,compare=false,replay=false){
   stop('Starting audio…')
   comparing=compare
   if(compare)toneState.textContent='Starting '+modeLabel()
   const id=session
   cameraActive=side<0
+  replaying=replay
+  if(cameraActive)studio?.begin(replay)
   if(cameraActive)cameraEvent('Build '+appBuild+' · Starting '+mode.value+' · '+navigator.userAgent.slice(0,180))
   let stage='audio'
   try{
@@ -361,51 +377,64 @@ async function start(side,compare=false){
     stage='camera'
     trace('Camera requested',{audioCapture:false})
     if(!lab && !devices?.getUserMedia)return stop('Camera unavailable. Open this page over HTTPS in Safari or Chrome.')
-    if(lab && !remoteStream?.active)return stop('Pair the phone first.')
-    const choice=lab?'environment':source.value
-    const constraints=choice==='default'?{}:choice.startsWith('id:')?
-      {deviceId:{exact:choice.slice(3)}}:{facingMode:{exact:choice}}
-    constraints.width={ideal:640}
-    constraints.height={ideal:480}
-    constraints.frameRate={ideal:15}
-    cameraEvent('Requesting video')
-    status.textContent=lab?'Starting the phone feed…':'Waiting for camera permission…'
-    const stream=lab?remoteStream.clone():await devices.getUserMedia({video:constraints,audio:false})
-    if(lab){
-      $('#labStart').disabled=true
-      $('#preview').hidden=true
+    if(lab && !replay && !remoteStream?.active)return stop('Pair the phone first.')
+    let mirror=false, interrupted=false
+    if(replay){
+      stage='replay'
+      video.onended=()=>{if(id===session)stop('Replay complete')}
+      video.onerror=()=>{
+        if(id!==session)return
+        studio.error('Video decode failed',video.error?.code)
+        stop('Cannot decode clip. Choose another video.')
+      }
+      video.src=studio.url()
+      status.textContent='Preparing replay…'
+      $('#actual').textContent='Recorded video · Replay'
+    }else{
+      const choice=lab?'environment':source.value
+      const constraints=choice==='default'?{}:choice.startsWith('id:')?
+        {deviceId:{exact:choice.slice(3)}}:{facingMode:{exact:choice}}
+      constraints.width={ideal:640}
+      constraints.height={ideal:480}
+      constraints.frameRate={ideal:15}
+      cameraEvent('Requesting video')
+      status.textContent=lab?'Starting the phone feed…':'Waiting for camera permission…'
+      const stream=lab?remoteStream.clone():await devices.getUserMedia({video:constraints,audio:false})
+      if(lab){
+        $('#labStart').disabled=true
+        $('#preview').hidden=true
+      }
+      if(id!==session){stream.getTracks().forEach(t=>t.stop());return}
+      video.srcObject=stream
+      const track=stream.getVideoTracks()[0]
+      const facing=lab?'environment':track.getSettings().facingMode || choice
+      mirror=facing==='user'
+      video.style.transform=mirror?'scaleX(-1)':''
+      $('#actual').textContent=lab?'Phone camera · Direct video':(track.label || source.selectedOptions[0].textContent)+
+        (mirror?' · Mirrored':' · Unmirrored')
+      refreshDevices()
+      track.onended=()=>{if(id===session)stop('Camera disconnected. Test stopped.')}
+      track.onmute=()=>{
+        if(id!==session)return
+        interrupted=true
+        cameraEvent('Video temporarily muted')
+        clearTimeout(muteTimer)
+        muteTimer=setTimeout(()=>{
+          if(id===session && interrupted)stop('Camera interrupted. Test stopped.')
+        },1500)
+      }
+      track.onunmute=()=>{
+        if(id!==session)return
+        clearTimeout(muteTimer)
+        cameraEvent('Video resumed')
+        interrupted=false
+      }
+      await video.play()
     }
-    if(id!==session){stream.getTracks().forEach(t=>t.stop());return}
-    video.srcObject=stream
-    const track=stream.getVideoTracks()[0]
-    const facing=lab?'environment':track.getSettings().facingMode || choice
-    const mirror=facing==='user'
-    video.style.transform=mirror?'scaleX(-1)':''
-    $('#actual').textContent=lab?'Phone camera · Direct video':(track.label || source.selectedOptions[0].textContent)+
-      (mirror?' · Mirrored':' · Unmirrored')
-    refreshDevices()
-    track.onended=()=>{if(id===session)stop('Camera disconnected. Test stopped.')}
-    let interrupted=false
-    track.onmute=()=>{
-      if(id!==session)return
-      interrupted=true
-      cameraEvent('Video temporarily muted')
-      clearTimeout(muteTimer)
-      muteTimer=setTimeout(()=>{
-        if(id===session && interrupted)stop('Camera interrupted. Test stopped.')
-      },1500)
-    }
-    track.onunmute=()=>{
-      if(id!==session)return
-      clearTimeout(muteTimer)
-      cameraEvent('Video resumed')
-      interrupted=false
-    }
-    await video.play()
     if(id!==session)return
     field.classList.add('live')
     expand.disabled=false
-    cameraEvent('Video playing '+video.videoWidth+'x'+video.videoHeight)
+    if(!replay)cameraEvent('Video playing '+video.videoWidth+'x'+video.videoHeight)
     let objects=mode.value==='objects'
     let model,slowFrames=0,target=-1,intensity=0
     function fallback(message,error){
@@ -438,13 +467,29 @@ async function start(side,compare=false){
         })
         model=await Promise.race([loadModel(),timeout])
         if(id!==session)return
-        cameraEvent('Detector ready · Waiting for first inference')
+        if(replay){
+          // Pay the first inference cost before the clip starts advancing.
+          status.textContent='Preparing object detector…'
+          input.width=480
+          input.height=270
+          model.detect(input)
+          cameraEvent('Detector ready for replay')
+        }else cameraEvent('Detector ready · Waiting for first inference')
       }catch(error){
         if(id!==session)return
         fallback('Object detector could not start.',error)
       }
       clearTimeout(resumeTimer)
-    }else startDepth()
+    }
+    // Do not consume the start of the clip while loading the object detector.
+    if(replay){
+      stage='replay'
+      await video.play()
+      if(id!==session)return
+      cameraEvent('Replay playing '+video.videoWidth+'x'+video.videoHeight)
+    }
+    if(!objects)startDepth()
+    studio?.ready()
     let detect=createDetector(),trackBoxes=createBoxTracker()
     let reason='',lastReason=''
     record('Camera started')
@@ -459,14 +504,14 @@ async function start(side,compare=false){
     let previous, stamp, updated=performance.now(), time=-1
     tapTimer=setInterval(()=>{
       if(id!==session)return
-      if(interrupted){target=-1;resetTracking=true}
+      if(interrupted || (replay && video.paused)){target=-1;resetTracking=true}
       signal(performance.now()-updated>350?-1:target,intensity,reason)
     },20)
     timer=setInterval(()=>{
       try{
         const now=performance.now()
         if(id!==session)return
-        if(interrupted)return
+        if(interrupted || (replay && video.paused))return
         if(resetTracking || now-updated>500){
           target=-1
           previous=null
@@ -479,11 +524,13 @@ async function start(side,compare=false){
           return
         }
         updated=now;time=video.currentTime
+        const timestamp=studio?.timestamp()
         let points=[],boxes,decision
         if(objects){
           try{boxes=objectBoxes(model,mirror)}
           catch(error){return fallback('Object detection failed.',error)}
           if(performance.now()-now>500){
+            studio?.error('Late detector result',Math.round(performance.now()-now)+' ms')
             if(++slowFrames>=3)return fallback('Object detection too slow.')
             target=-1
             $('#decision').textContent='Quiet · Late frame discarded'
@@ -517,9 +564,12 @@ async function start(side,compare=false){
           previous=frame;stamp=now
         }
         if(lab){
+          const elapsed=performance.now()-now
+          studio.frame(objects,points,boxes,decision,elapsed,timestamp)
           frames++
-          work+=performance.now()-now
+          work+=elapsed
           if(now-batchStart>=1000){
+            studio.speed(1000*frames/(now-batchStart),work/frames)
             $('#processing').textContent=(objects?'Object boxes':'Motion')+' · '+(1000*frames/(now-batchStart)).toFixed(1)+
               ' fps analysed · '+Math.round(work/frames)+' ms/frame'
             frames=work=0
@@ -551,6 +601,7 @@ async function start(side,compare=false){
     if(id!==session)return
     trace('Startup failed',{stage,state:audio?.state},error)
     if(cameraActive)cameraEvent(stage+' · '+error.name)
+    if(stage==='replay')return stop('Unable to play clip. Choose a supported video.')
     if(stage==='audio')return stop(error.name==='NotAllowedError'?
       'Audio blocked. Check site sound settings and try Play test taps.':'Audio unavailable. Check Audio diagnostics.')
     if(stage==='output'){
@@ -668,13 +719,13 @@ function stopDepth(){
 }
 function startDepth(){
   stopDepth()
-  if(!$('#ai').checked || !video.srcObject)return
+  if(!$('#ai').checked || (!video.srcObject && !replaying))return
   function fail(){
     stopDepth()
     $('#depthState').textContent='Depth unavailable. Motion and edges still active.'
   }
   try{
-    worker=new Worker(new URL('./motion.js?v=16',import.meta.url),{type:'module'})
+    worker=new Worker(new URL('./motion.js?v=17',import.meta.url),{type:'module'})
     $('#depthState').textContent='Loading depth model and runtime…'
     watchdog=setTimeout(fail,90000)
     worker.onerror=fail
@@ -762,7 +813,7 @@ $('#clear').onclick=()=>$('#events').replaceChildren()
 
 // Compare the loaded modules with this page, then check the live HTML.
 // Leave any camera session running until the user chooses to reload.
-const appBuild=16
+const appBuild=17
 async function checkBuild(){
   const version=$('#version')
   if(String(appBuild)!==document.documentElement.dataset.build || appBuild!==motionBuild){
@@ -788,7 +839,10 @@ if(!document.querySelector('main').hidden){
 }
 
 // The two-device experiment shares the original installer and analysis pipeline.
-if((sender || lab) && !params.has('project'))setupLink()
+if((sender || lab) && !params.has('project')){
+  setupLink()
+  if(lab)studio=createStudio()
+}
 function setupLink(){
   const pair=$('#pairButton'),leave=$('#unlink'),join=$('#joinCode'),quality=$('#quality')
   const state=$('#linkState'),code=$('#pairCode'),verify=$('#verify'),share=$('#sendVideo')
@@ -835,7 +889,11 @@ function setupLink(){
     if(link.callback!=null)preview.cancelVideoFrameCallback?.(link.callback)
     clearTimeout(link.deadline)
     remoteStream=null
-    if(lab && cameraActive)stop('Phone disconnected. Analysis stopped.')
+    if(lab && cameraActive && !replaying){
+      studio.error('Link closed',message)
+      stop('Phone disconnected. Analysis stopped.')
+    }
+    studio?.network(null)
     link.outgoing?.stop()
     link.local?.getTracks().forEach(t=>t.stop())
     link.call?.close()
@@ -856,7 +914,7 @@ function setupLink(){
     state.textContent='Direct connection · Disconnect here to end video sharing.'
     verify.hidden=true
     start(-1)
-    $('#viewer').scrollIntoView({block:'center'})
+    $('#desk').scrollIntoView({block:'start'})
   }
   function deadline(link,ms,message){
     clearTimeout(link.deadline)
@@ -875,7 +933,8 @@ function setupLink(){
     state.textContent=lab?'Connected. Confirm the digits on your phone, then start analysis when video appears.':
       'Preview only. Check the digits before sharing.'
     if(lab){
-      analyse.hidden=$('#camera').disabled=!remoteStream
+      analyse.hidden=!remoteStream
+      studio.sync()
       clearTimeout(link.deadline)
     }else deadline(link,300000,'Confirmation expired. Pair again.')
     link.meter=setInterval(async()=>{
@@ -891,6 +950,8 @@ function setupLink(){
             dropped=r.framesDropped
           }
         }
+        studio?.network({fps,rttMs:ms,framesDropped:dropped,width:preview.videoWidth,height:preview.videoHeight,
+          previewDelayMs:performance.now()-link.sampled<1500?link.age:null})
         stats.hidden=false
         stats.textContent=[preview.videoWidth?preview.videoWidth+' × '+preview.videoHeight:'',
           fps!=null?fps+' fps '+(lab?'received':'sent'):'',
@@ -933,7 +994,7 @@ function setupLink(){
         link.callback=preview.requestVideoFrameCallback(sample)
       }
       stream.getVideoTracks()[0].addEventListener('ended',end)
-      if(!verify.hidden)analyse.hidden=$('#camera').disabled=false
+      if(!verify.hidden){analyse.hidden=false;studio.sync()}
     })
     function change(){
       if(current!==link)return
@@ -1018,4 +1079,313 @@ function setupLink(){
         'Could not start pairing. Check rear camera access and the internet connection.')
     }
   }
+}
+
+// Build 17. One local clip and the latest analysis run. No upload endpoint.
+function createStudio(){
+  const desk=$('#desk'),recordButton=$('#recordClip'),finish=$('#finishClip')
+  const info=$('#clipInfo'),inputFile=$('#clipInput'),play=$('#playClip')
+  const save=$('#saveClip'),discard=$('#discardClip'),include=$('#withVideo')
+  const exportButton=$('#exportRun'),exportStatus=$('#exportState'),flag=$('#captureFlag')
+  const replayBar=$('#replayBar'),pause=$('#pauseReplay'),summary=$('#diagSummary')
+  inputFile.type='file'
+  const canRecord=typeof MediaRecorder!=='undefined'
+  let clip=null,recorder=null,clock,run=null,active=false,ready=false,net=null,startTime=0
+  let sequence=0,latestErrors=[],exporting=false
+  document.querySelector('main').classList.add('labPage')
+  desk.hidden=false
+  desk.append(document.querySelector('#workbench section'))
+  $('#reportInfo').textContent='Camera logs stay on this device. Recording is optional and video-only.'
+  const capabilities={
+    webGPUAPI:!!navigator.gpu,hardwareConcurrency:navigator.hardwareConcurrency,
+    deviceMemoryGB:navigator.deviceMemory,mediaRecorder:canRecord
+  }
+  const directions=['Left','Centre','Right']
+  const round=n=>Math.round(n*100)/100
+  const elapsed=()=>Math.round(performance.now()-startTime)
+  const at=()=>({elapsedMs:elapsed(),videoMs:replaying?Math.round(video.currentTime*1000):
+    recorder?.state==='recording'?elapsed()-run.recordingStartMs:null})
+  const put=(id,n,unit='')=>{$(id).textContent=Number.isFinite(n)?n+unit:'—'}
+  const stamp=n=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0')
+  function updateHardware(){
+    const heap=performance.memory?.usedJSHeapSize
+    $('#deviceStats').textContent='WebGPU API '+(capabilities.webGPUAPI?'available':'unavailable')+
+      ' · Detector acceleration unverified'+(heap?' · JS heap '+Math.round(heap/1048576)+' MB':' · Heap size unavailable')
+  }
+  function sync(){
+    const busy=!!recorder || exporting
+    recordButton.disabled=busy || !ready || replaying || !remoteStream?.active || !canRecord || !!clip
+    finish.disabled=recorder?.state!=='recording'
+    play.disabled=save.disabled=discard.disabled=!clip || busy || replaying
+    inputFile.disabled=busy || replaying || !!clip
+    include.disabled=!clip || clip.id!==run?.clipId || busy
+    if(!clip || clip.id!==run?.clipId)include.checked=false
+    exportButton.disabled=busy || !run
+    $('#labStart').disabled=active || busy
+    $('#camera').disabled=busy || !remoteStream?.active || replaying
+    mode.disabled=busy || replaying
+    $('#runType').textContent=active?(replaying?'Replay':'Live'):run?'Last run':'Idle'
+  }
+  function error(event,detail){
+    const item={utc:new Date().toISOString(),event,detail}
+    if(active){
+      run.errors.push({...at(),...item})
+      if(run.errors.length>200)run.errors.shift()
+    }else{
+      latestErrors.push(item)
+      if(latestErrors.length>20)latestErrors.shift()
+    }
+  }
+  function attach(blob,recorded=null){
+    const ext=blob.type.includes('mp4')?'mp4':blob.type.includes('webm')?'webm':'video'
+    clip={id:++sequence,blob,ext,url:URL.createObjectURL(blob),recorded}
+    if(recorded)recorded.clipId=clip.id
+    info.textContent=(recorded?'Recorded':'Loaded')+' · '+(blob.size/1048576).toFixed(2)+' MB · Clear to replace'
+    sync()
+  }
+  function download(blob,name){
+    const anchor=document.createElement('a')
+    anchor.href=URL.createObjectURL(blob)
+    anchor.download=name
+    anchor.click()
+    setTimeout(()=>URL.revokeObjectURL(anchor.href),60000)
+  }
+  function finishRecording(){
+    if(recorder?.state!=='recording')return
+    clearInterval(clock)
+    run.recordingEndMs=elapsed()
+    recorder.stop()
+    flag.hidden=true
+    info.textContent='Finalising recording…'
+    sync()
+  }
+  recordButton.onclick=()=>{
+    if(recordButton.disabled)return
+    const chunks=[],recorded=run
+    let size=0
+    try{
+      const type=['video/webm;codecs=vp8','video/webm','video/mp4'].find(t=>MediaRecorder.isTypeSupported(t))
+      const stream=new MediaStream(remoteStream.getVideoTracks())
+      const rec=new MediaRecorder(stream,{videoBitsPerSecond:2000000,...(type?{mimeType:type}:{})})
+      rec.ondataavailable=({data})=>{
+        if(data.size){chunks.push(data);size+=data.size}
+        if(size>=96*1024*1024)finishRecording()
+      }
+      rec.onerror=e=>{
+        error('Recording failed',e.error?.name)
+        finishRecording()
+      }
+      rec.onstop=()=>{
+        clearInterval(clock)
+        flag.hidden=true
+        recorder=null
+        recorded.recordingEndMs??=elapsed()
+        if(size)attach(new Blob(chunks,{type:chunks[0].type || rec.mimeType}),recorded)
+        else info.textContent='No video received. Check the phone feed and retry.'
+        sync()
+      }
+      rec.start(1000)
+      recorder=rec
+      run.recordingStartMs=elapsed()
+      flag.hidden=false
+      const tick=()=>{
+        const seconds=(elapsed()-recorded.recordingStartMs)/1000
+        flag.textContent='● Recording '+stamp(seconds)
+        info.textContent=flag.textContent+' / 3:00 · '+(size/1048576).toFixed(1)+' MB'
+        if(seconds>=180)finishRecording()
+      }
+      clock=setInterval(tick,250)
+      tick()
+      sync()
+    }catch(e){
+      error('Recording unavailable',e.name)
+      info.textContent='Cannot start recording. Try a current version of Edge or Chrome.'
+    }
+  }
+  finish.onclick=finishRecording
+  save.onclick=()=>download(clip.blob,'sight-by-sound.'+clip.ext)
+  discard.onclick=()=>{
+    URL.revokeObjectURL(clip.url)
+    clip=null
+    inputFile.value=''
+    info.textContent='Clip cleared.'
+    sync()
+  }
+  inputFile.onchange=()=>{
+    const file=inputFile.files[0]
+    if(!file)return
+    if(!file.type.startsWith('video/')){
+      info.textContent='Choose a video file.'
+      inputFile.value=''
+      return
+    }
+    attach(file)
+  }
+  play.onclick=()=>{
+    if(!clip || recorder)return
+    cameraNotice('')
+    start(-1,false,true)
+    desk.scrollIntoView({block:'start'})
+  }
+  pause.onclick=async()=>{
+    if(!replaying)return
+    if(!video.paused){
+      video.pause()
+      pause.textContent='Resume'
+      status.textContent='Replay paused'
+    }else{
+      const id=session
+      try{await video.play();pause.textContent='Pause'}
+      catch{if(id===session)stop('Cannot resume replay.')}
+    }
+  }
+  exportButton.onclick=async()=>{
+    const withClip=include.checked && !include.disabled
+    const current=run,selected=withClip?clip:null
+    exporting=true
+    sync()
+    exportStatus.textContent='Preparing ZIP…'
+    try{
+      const files=[]
+      function addLogs(data,prefix=''){
+        const {performance,tracking,tapping,errors,...sessionInfo}=data
+        for(const [key,part] of Object.entries({session:sessionInfo,performance,tracking,tapping,errors})){
+          files.push([prefix+key+'.json',new Blob([JSON.stringify(part,null,2)])])
+        }
+      }
+      addLogs(current)
+      if(selected){
+        if(selected.blob.size>128*1024*1024)throw Error('Clip exceeds 128 MB. Export logs separately.')
+        files.push(['video.'+selected.ext,selected.blob])
+        if(selected.recorded && selected.recorded!==current)addLogs(selected.recorded,'original/')
+      }
+      const zip=await diagnosticZip(files)
+      download(zip,'sight-by-sound-'+current.started.replace(/[:.]/g,'-')+'.zip')
+      exportStatus.textContent=withClip?'ZIP prepared with video.':'ZIP prepared with logs only.'
+    }catch(e){exportStatus.textContent=e.message;error('Export failed',e.name)}
+    finally{exporting=false;sync()}
+  }
+  function displayNetwork(){
+    const sample=replaying?null:net
+    put('#inFPS',sample?.fps)
+    put('#rtt',sample?.rttMs,' ms')
+    put('#lost',sample?.framesDropped)
+  }
+  updateHardware()
+  if(!canRecord)info.textContent='Recording unavailable here. Open a local video to replay.'
+  sync()
+  return {
+    sync,
+    timestamp:at,
+    url:()=>clip.url,
+    begin(replay){
+      startTime=performance.now()
+      run={build:appBuild,started:new Date().toISOString(),source:replay?'replay':'phone',
+        clipId:replay?clip.id:null,requestedMode:mode.value,capabilities,
+        initialSettings:{frequencyHz:Number(frequency.value),volume:Number(volume.value),sustained:strong.checked,
+          durationMs:Number(duration.value),spacingPercent:Number(spacing.value)},
+        coordinates:{width:W,height:H,origin:'top left',position:'box centre'},
+        timing:'Milliseconds from analysis request. videoMs is approximate clip time, null outside recording or replay.',
+        performance:[],tracking:[],tapping:[],errors:latestErrors,truncated:false}
+      latestErrors=[]
+      active=true
+      summary.textContent=replay?'Preparing replay…':'Starting phone analysis…'
+      exportStatus.textContent=''
+      put('#outFPS',null);put('#cost',null);put('#notesCount',0)
+      displayNetwork()
+      sync()
+    },
+    ready(){
+      ready=true
+      if(replaying){
+        replayBar.hidden=false
+        pause.textContent='Pause'
+        const update=()=>{$('#playTime').textContent='Replay · '+stamp(video.currentTime)+
+          (Number.isFinite(video.duration)?' / '+stamp(video.duration):'')}
+        video.ontimeupdate=update
+        update()
+      }else if(!clip && canRecord)info.textContent='Phone feed ready. Recording is off.'
+      sync()
+    },
+    end(message){
+      finishRecording()
+      run.ended=new Date().toISOString()
+      run.stopReason=message
+      run.durationMs=elapsed()
+      active=ready=false
+      replayBar.hidden=true
+      summary.textContent=message+' · '+run.tracking.length+' logged frames · '+run.tapping.length+' taps'
+      if(!clip && !recorder && canRecord)info.textContent='Start phone analysis to record.'
+      sync()
+    },
+    network(sample){net=sample;displayNetwork()},
+    error,
+    speed(fps,cost){
+      put('#outFPS',round(fps));put('#cost',Math.round(cost),' ms')
+      updateHardware()
+      run.performance.push({...at(),detector:mode.value,analysisFPS:round(fps),processingMs:round(cost),
+        network:replaying?null:net,jsHeapBytes:performance.memory?.usedJSHeapSize??null})
+      if(run.performance.length>600){run.performance.shift();run.truncated=true}
+    },
+    frame(objects,points,boxes,decision,ms,timestamp){
+      const side=directions[decision?.zone]||'Quiet'
+      const tracked=boxes.map(b=>({id:b.id,x:round(b.x),y:round(b.y),w:round(b.w),h:round(b.h),
+        growthPerSecond:b.rate??null,state:boxState(b,decision?.zone??-1)}))
+      run.tracking.push({...timestamp,mode:mode.value,processingMs:round(ms),points:points.length,
+        boxes:tracked,side,level:decision?.level||0,reason:decision?.reason||'Initial frame'})
+      if(run.tracking.length>2400){run.tracking.shift();run.truncated=true}
+      summary.textContent=(objects?'Objects':'Motion')+' · '+boxes.length+(objects?' boxes':' outlines')+
+        ' · '+side+' · '+run.errors.length+' errors'
+    },
+    tap(side,level,reason,peak,length,interval){
+      run.tapping.push({...at(),side:directions[side],level,reason,frequencyHz:Number(frequency.value),
+        gain:peak,durationMs:length,periodMs:Math.round(length+gapMs(interval)),volume:Number(volume.value)})
+      if(run.tapping.length>2400){run.tapping.shift();run.truncated=true}
+      put('#notesCount',tapCount)
+    }
+  }
+}
+
+// Uncompressed ZIP entries avoid recompressing video or loading it all into JS memory.
+async function diagnosticZip(files){
+  const table=Uint32Array.from({length:256},(_,n)=>{
+    for(let i=0;i<8;i++)n=(n>>>1)^((n&1)?0xedb88320:0)
+    return n
+  })
+  const parts=[],directory=[]
+  let offset=0,size=0
+  for(const [name,blob] of files){
+    let crc=0xffffffff
+    const reader=blob.stream().getReader()
+    for(;;){
+      const {done,value}=await reader.read()
+      if(done)break
+      for(let i=0;i<value.length;i++)crc=(crc>>>8)^table[(crc^value[i])&255]
+    }
+    const path=new TextEncoder().encode(name)
+    const local=new DataView(new ArrayBuffer(30))
+    local.setUint32(0,0x04034b50,true)
+    local.setUint16(4,20,true)
+    local.setUint16(12,33,true)
+    local.setUint32(14,~crc,true)
+    local.setUint32(18,blob.size,true)
+    local.setUint32(22,blob.size,true)
+    local.setUint16(26,path.length,true)
+    const central=new DataView(new ArrayBuffer(46))
+    central.setUint32(0,0x02014b50,true)
+    central.setUint16(4,20,true)
+    new Uint8Array(central.buffer,6,26).set(new Uint8Array(local.buffer,4))
+    central.setUint32(42,offset,true)
+    parts.push(local,path,blob)
+    directory.push(central,path)
+    offset+=30+path.length+blob.size
+    size+=46+path.length
+  }
+  const end=new DataView(new ArrayBuffer(22))
+  end.setUint32(0,0x06054b50,true)
+  end.setUint16(8,files.length,true)
+  end.setUint16(10,files.length,true)
+  end.setUint32(12,size,true)
+  end.setUint32(16,offset,true)
+  return new Blob([...parts,...directory,end],{type:'application/zip'})
 }

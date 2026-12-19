@@ -14,11 +14,19 @@ Use a phone for video and a laptop for analysis and stereo tapping. Keep both pa
 4. A short test code is easy to guess. Check the six verification digits on both devices. If they match, choose Share video on the phone. If they differ, disconnect.
 5. On the laptop wait for a picture, then choose Start analysis and tapping. The existing detection methods, overlay, volume and frequency controls work on the laptop. Stop or × ends analysis. Disconnect ends sharing. Hiding either page also closes the link.
 
-Pairing loads a pinned PeerJS library from jsDelivr and exchanges connection metadata through PeerJS Cloud. The camera track remains disabled for transmission until confirmation. The app uses a direct encrypted WebRTC video connection with no audio input, recording or TURN relay. If direct connection fails, try a shared Wi-Fi network without client isolation. Do not share pairing codes.
+Pairing loads a pinned PeerJS library from jsDelivr and exchanges connection metadata through PeerJS Cloud. The camera track remains disabled for transmission until confirmation. The app uses a direct encrypted WebRTC video connection with no audio input or TURN relay. The receiving laptop can optionally record the video locally. If direct connection fails, try a shared Wi-Fi network without client isolation. Do not share pairing codes.
 
 The dashboard reports available stream statistics, detection speed and an estimated preview delay when the browser supplies capture timestamps. Round-trip time measures a network exchange. Bluetooth and end-to-end tap delay remain unmeasured. The detector still resizes frames and attempts analysis every 150 milliseconds.
 
 For a two-browser test, run `python test_pair.py URL hallway.webm` with Playwright Firefox and a public clip. Add `--objects` to request object boxes. Inspect the printed detector name to identify fallback to motion mode.
+
+### Build 17 · Recording and replay
+
+1. In the [laptop lab](https://easyai.com.au/sightBYsound/index.html?laboratory&v=17), start phone analysis. Choose **Start recording** and then **Stop recording**. The raw received video excludes the overlay, microphone and taps. Recording stops at about three minutes, 96 MiB or the end of analysis, whichever comes first.
+2. Choose **Save video** to keep a copy. The lab holds one clip in memory. Download before reloading or leaving the page. **Clear clip** releases it so another can be recorded or loaded.
+3. Choose **Replay & analyse** or open a local video and replay it. This runs detection and schedules taps again using the current controls. You can pause, resume or stop. Disconnect the phone to end sharing if you no longer need it. A phone connection is optional for replay.
+4. **Export diagnostic session** saves the latest analysis as a ZIP. Export before starting another analysis. It contains session settings, performance samples, tracked boxes and decisions, scheduled taps and errors in JSON. Look up `videoMs` to compare an event with the clip. Live recording times are approximate. Samples outside recording have a null clip time. Long runs retain the latest 2,400 frames, 2,400 taps, 600 performance samples and 200 errors.
+5. Select **Include video in ZIP** before export to investigate missed or false taps. When replaying a clip recorded on this page, the ZIP also includes the original live logs in `original/`. The video must match the session and be at most 128 MiB. Imported files are included intact, even if they contain audio or location metadata. Only share footage you have permission to share. The app never uploads the ZIP or recording.
 
 ## Browser prototype
 

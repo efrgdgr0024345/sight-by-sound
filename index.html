@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-build="16">
+<html lang="en" data-build="17">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sight by Sound · Tapping lab</title>
@@ -120,14 +120,51 @@ body.expanded{overflow:hidden}
 #transport{margin-top:8px}
 #processing{color:#98f5c9}
 #labStart{width:100%;background:#98f5c9}
+.labPage{max-width:1180px}
+.labPage #pair{display:grid;grid-template-columns:1fr 1fr;gap:6px 24px;align-items:center}
+.labPage #hostSetup{grid-row:1 / span 4}
+.labPage #pair .row,.labPage #pair p{margin:6px 0}
+.labPage #previewSlot,.labPage #labStart,.labPage #transport{grid-column:1/-1}
+.labPage #desk{display:grid;grid-template-columns:minmax(0,1.28fr) minmax(0,1fr);gap:16px;align-items:start}
+.labPage #desk section{grid-column:1;grid-row:1}
+.labPage #desk #studio{grid-column:2;grid-row:1}
+.labPage #desk section:not(:has(.expanded)) #zones{height:clamp(200px,30vw,360px)}
+.labPage #compare,.labPage #route,.labPage #calibration{max-width:720px;margin:18px auto}
+#studio{background:white;padding:20px;border:1px solid #afc4c0;border-radius:22px;overflow-wrap:anywhere;font-size:15px}
+#studio h2{margin:0;line-height:1.3}
+#studio h3{font-size:17px;margin:14px 0 6px}
+#studio p{margin:8px 0}
+#studio .hint{font-size:14px;color:#385856}
+#studio .row{flex-wrap:wrap;gap:8px}
+#studio button{min-width:110px;padding:10px 8px;font-size:15px}
+#studio .strong{background:#102f32;color:white}
+#studio .stopRec{background:#aa2437;color:white}
+#studio input[type=file]{font-size:15px;height:auto;max-width:100%;padding:8px 0}
+#studio input::file-selector-button{padding:10px;border-radius:10px;border:1px solid #afc4c0;color:#102f32;background:#e6f9ef;font-weight:650}
+#studio .bar{padding:14px 0;border-top:1px solid #d0dedb;margin-top:12px}
+#readings{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:14px 0}
+#readings div{background:#eff6f3;padding:9px;border-radius:10px}
+#readings dt{font-size:13px;color:#395b59}
+#readings dd{font-size:19px;letter-spacing:-.4px;margin:0;font-variant-numeric:tabular-nums;font-weight:700}
+#readings div:nth-child(2){background:#cbf9e2}
+#captureFlag{background:#a51b30;color:white;border-radius:8px;padding:4px 10px;font-weight:700;font-variant-numeric:tabular-nums}
+#clipInfo,#diagSummary{font-weight:650}
+#replayBar{display:flex;align-items:center;gap:12px;font-variant-numeric:tabular-nums}
+#replayBar button{padding:6px;flex:0 0 auto;min-width:85px}
+@media(max-width:860px){
+ .labPage #desk,.labPage #pair{display:block}
+ .labPage #desk section{margin-top:14px}
+ #studio{padding:14px}
+ #readings{grid-template-columns:repeat(2,1fr)}
+}
 </style>
 <main>
 <header><a class="projectTab" href="./public.php">Project</a><span>◖))) Sight by Sound</span><small>SHOKZ S661</small></header>
-<div id="release"><span id="version" role="status">Build 16 · Loading…</span><a id="reload" href="./index.html?v=16">Reload latest</a></div>
+<div id="release"><span id="version" role="status">Build 17 · Loading…</span><a id="reload" href="./index.html?v=17">Reload latest</a></div>
 <nav id="links" aria-label="Setup">
-<a href="./index.html?v=16">Single device</a>
-<a href="./index.html?laboratory&amp;v=16">Laptop lab</a>
-<a href="./index.html?camera&amp;v=16">Phone camera</a>
+<a href="./index.html?v=17">Single device</a>
+<a href="./index.html?laboratory&amp;v=17">Laptop lab</a>
+<a href="./index.html?camera&amp;v=17">Phone camera</a>
 </nav>
 <div id="pair" hidden>
 <div id="hostSetup" hidden>
@@ -144,7 +181,7 @@ body.expanded{overflow:hidden}
 <label for="joinCode">Three-digit laptop code</label>
 <input type="text" id="joinCode" inputmode="numeric" autocomplete="off" maxlength="3" placeholder="000">
 </div>
-<p class="note">Pairing uses PeerJS Cloud for connection details, including network addresses. Video goes directly between browsers using encrypted WebRTC. No microphone, recording or video relay.</p>
+<p class="note">Pairing uses PeerJS Cloud for connection details, including network addresses. Video goes directly between browsers using encrypted WebRTC. No microphone or video relay. The laptop user can record the video locally.</p>
 <div class="row"><button class="primary" id="pairButton">Create code</button><button id="unlink" hidden>Disconnect</button></div>
 <p role="status" id="linkState">Ready to pair.</p>
 <div id="verify" hidden>
@@ -162,6 +199,38 @@ body.expanded{overflow:hidden}
 </div>
 <div id="workbench">
 <aside><strong>Stationary testing only.</strong> This prototype can miss smooth, small or stationary hazards. Silence never means the path is clear. Start with low headphone volume.</aside>
+<div id="desk" hidden>
+<div id="studio">
+<div class="row"><h2>Session diagnostics</h2><span id="runType">Idle</span></div>
+<dl id="readings">
+<div><dt>Received FPS</dt><dd id="inFPS">—</dd></div>
+<div><dt>Analysed FPS</dt><dd id="outFPS">—</dd></div>
+<div><dt>Processing</dt><dd id="cost">—</dd></div>
+<div><dt>Network RTT</dt><dd id="rtt">—</dd></div>
+<div><dt>Frames dropped</dt><dd id="lost">—</dd></div>
+<div><dt>Taps scheduled</dt><dd id="notesCount">0</dd></div>
+</dl>
+<p id="diagSummary">Start analysis or choose a video to replay.</p>
+<p id="deviceStats" class="hint"></p>
+<p class="hint">RTT measures a network round trip. Bluetooth delay is unknown. A dash means no reading.</p>
+<div class="bar">
+<div class="row"><button id="recordClip" class="strong" disabled>Start recording</button><button id="finishClip" class="stopRec" disabled>Stop recording</button></div>
+<p id="clipInfo" role="status">Pair a phone and start analysis to record.</p>
+<p class="hint">Records the received video without sound or overlays. Up to 3 minutes per clip. Download before leaving this page.</p>
+<div class="row"><button id="saveClip" disabled>Save video</button><button id="discardClip" disabled>Clear clip</button></div>
+</div>
+<label for="clipInput">Open a local video</label>
+<input id="clipInput" accept="video/*">
+<div class="row"><button id="playClip" class="strong" disabled>Replay &amp; analyse</button></div>
+<p class="hint">Replay uses the current detection and tapping settings. Lower headphone volume first. No phone required.</p>
+<div class="bar">
+<label class="toggle"><input type="checkbox" id="withVideo" autocomplete="off" disabled> Include video in ZIP</label>
+<button id="exportRun" class="strong" disabled>Export diagnostic session</button>
+<p class="hint">Tracking, taps, errors and performance stay here until you export. Including an imported video shares the entire original file, including any audio and metadata.</p>
+<p id="exportState" role="status"></p>
+</div>
+</div>
+</div>
 <div id="route">
 <strong>Headphone output</strong>
 <p>Start with low phone media volume. The six-second file taps left, right, then both. It uses the phone’s media output and stops the camera.</p>
@@ -209,6 +278,8 @@ body.expanded{overflow:hidden}
 <option value="default">Default camera / webcam</option>
 </select>
 <div id="viewer">
+<span id="captureFlag" hidden>Recording</span>
+<div id="replayBar" hidden><button id="pauseReplay">Pause</button><span id="playTime">Replay · 0:00</span></div>
 <div id="processing" hidden></div>
 <button id="closeCamera" aria-label="Close camera">×</button>
 <p id="cameraNotice" role="status" hidden></p>
@@ -431,7 +502,7 @@ if(new URLSearchParams(location.search).has('project')){
   window.addEventListener('pagehide',stopFile)
   window.addEventListener('error',e=>{
     if(e.target===get('appModule')){
-      get('version').textContent='Build 16 · Code failed to load'
+      get('version').textContent='Build 17 · Code failed to load'
       trace('App module failed',{},new Error('Check network and JavaScript module loading'))
       get('status').textContent='Camera controls failed to load. Reload the page or try the file test.'
     }
@@ -441,5 +512,5 @@ if(new URLSearchParams(location.search).has('project')){
   get('downloadFile').href=URL.createObjectURL(tapFile())
 })()
 </script>
-<script id="appModule" type="module" src="./app.js?v=16"></script>
+<script id="appModule" type="module" src="./app.js?v=17"></script>
 </html>

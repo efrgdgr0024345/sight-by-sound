@@ -33,6 +33,14 @@ A local Build 14 full-screen replay of the first 12 seconds of the hallway clip 
 
 Two Firefox sessions exchanged a recorded hallway video directly and the receiver scheduled 330 Hz taps in motion mode. A local run requesting object boxes fell back to motion. Cloud Chromium connected to signalling but offered no direct network candidates. A short pairing code alone cannot prove that video will pass through a specific hotspot. Verify the picture, detector name and warning timings on the devices.
 
+## Compare the clip with both sets of timings
+
+In a local Build 17 test, paired Firefox browsers sent a hallway clip over WebRTC. The lab recorded the stream and analysed it again after disconnecting. In one run the original and replay logged 71 and 63 frames and scheduled three and four taps respectively. Different sampling and video encoding can affect the result. Check the original logs when investigating a reported warning.
+
+A cold first inference took 1,014 ms in Chromium. Replay now warms up the object detector before starting playback. In a repeat of the 12-second hallway clip, 31 of 75 analysed frames contained boxes. The first of four centre taps was at 6.31 s, several seconds after the person appeared. In the ten-second retreat clip, nine of 64 frames had boxes and there were no taps. These are individual runs. Early warning remains unresolved.
+
+The logs alone can reveal slow analysis or a tap issued in the wrong zone for a tracked box. To judge an untracked obstacle or an unnecessary warning, compare the video with tracking and tapping times. Use the optional video ZIP only when the footage can be shared safely.
+
 ## Reproduce the test
 
 The [replay script](test_video.py) uses Chromium and Python Playwright. It holds the opening frame during model loading, then plays the selected segment at normal speed through a canvas camera stream. The deployed detector and tapping code run unchanged. The script observes the overlay statistics and Web Audio starts. It does not measure Bluetooth latency. Use public footage on a trusted page only.
