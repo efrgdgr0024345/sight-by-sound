@@ -169,3 +169,22 @@ test('HTML and both module URLs use the same release number',()=>{
   assert.ok(app.includes('const appBuild='+motionBuild+'\n'))
   assert.deepEqual([...app.matchAll(/motion\.js\?v=(\d+)/g)].map(m=>Number(m[1])),[motionBuild,motionBuild])
 })
+
+import {boxState} from './motion.js'
+test('still, lateral, retreating and approaching boxes have distinct warning behaviour',()=>{
+  const track=createBoxTracker()
+  let time=0
+  const state=(x,w)=>{
+    const box=object(x,w)
+    const {zone}=track([box],time+=150)
+    return boxState(box,zone)
+  }
+  assert.equal(state(30,30),'new')
+  assert.equal(state(30,30),'still')
+  assert.equal(state(34,30),'moving')
+  assert.equal(state(34,26),'moving')
+  assert.equal(state(34,29),'moving')
+  assert.equal(state(34,32),'approach')
+  assert.equal(state(34,32),'still')
+  assert.equal(boxState({x:25,rate:.5,moving:true},2),'moving')
+})

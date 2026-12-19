@@ -1,4 +1,4 @@
-import {motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=13'
+import {boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=14'
 const $=s=>document.querySelector(s)
 const video=$('video'), status=$('#status'), volume=$('#volume'), growth=$('#growth')
 const zones=[...document.querySelectorAll('.zone')]
@@ -64,6 +64,48 @@ $('#reset').onclick=()=>{
 $('#testStop').onclick=()=>stop()
 labels()
 
+const viewer=$('#viewer'),expand=$('#expand'),field=$('#field'),stageArea=$('#stage')
+function fitCamera(){
+  if(!viewer.classList.contains('expanded') || !video.videoHeight)return
+  const ratio=video.videoWidth/video.videoHeight
+  const width=Math.min(stageArea.clientWidth,stageArea.clientHeight*ratio)
+  field.style.width=width+'px'
+  field.style.height=width/ratio+'px'
+}
+function setExpanded(active){
+  viewer.classList.toggle('expanded',active)
+  document.body.classList.toggle('expanded',active)
+  expand.textContent=active?'Exit full screen':'Full screen'
+  if(active){
+    fitCamera()
+    $('#closeCamera').focus({preventScroll:true})
+  }
+  else{
+    field.style.width=field.style.height=''
+    if(document.fullscreenElement===viewer)document.exitFullscreen().catch(()=>{})
+  }
+}
+$('#closeCamera').onclick=()=>{
+  stop()
+  $('#camera').focus()
+}
+expand.onclick=()=>{
+  const active=!viewer.classList.contains('expanded')
+  setExpanded(active)
+  // Keep the viewport layout on mobile browsers without element fullscreen.
+  if(active && document.fullscreenEnabled)viewer.requestFullscreen().catch(()=>fitCamera())
+}
+document.addEventListener('fullscreenchange',()=>{
+  if(document.fullscreenElement!==viewer)setExpanded(false)
+  else if(!viewer.classList.contains('expanded'))setExpanded(false)
+  else fitCamera()
+})
+document.addEventListener('keydown',event=>{
+  if(event.key==='Escape' && viewer.classList.contains('expanded'))setExpanded(false)
+})
+video.addEventListener('resize',fitCamera)
+new ResizeObserver(fitCamera).observe(stageArea)
+
 function stop(message='Stopped'){
   comparing=false
   toneState.textContent=modeLabel()
@@ -75,7 +117,9 @@ function stop(message='Stopped'){
   }
   $('#decision').textContent='Camera idle'
   stopDepth()
-  $('#field').classList.remove('live')
+  setExpanded(false)
+  expand.disabled=true
+  field.classList.remove('live')
   overlay.clearRect(0,0,W,H)
   $('#stats').textContent=legend
   meters(-1,0)
@@ -346,7 +390,8 @@ async function start(side,compare=false){
     }
     await video.play()
     if(id!==session)return
-    $('#field').classList.add('live')
+    field.classList.add('live')
+    expand.disabled=false
     cameraEvent('Video playing '+video.videoWidth+'x'+video.videoHeight)
     let objects=mode.value==='objects'
     let model,slowFrames=0,target=-1,intensity=0
@@ -601,7 +646,7 @@ function startDepth(){
     $('#depthState').textContent='Depth unavailable. Motion and edges still active.'
   }
   try{
-    worker=new Worker(new URL('./motion.js?v=13',import.meta.url),{type:'module'})
+    worker=new Worker(new URL('./motion.js?v=14',import.meta.url),{type:'module'})
     $('#depthState').textContent='Loading depth model and runtime…'
     watchdog=setTimeout(fail,90000)
     worker.onerror=fail
@@ -633,6 +678,7 @@ function startDepth(){
   }catch{fail()}
 }
 $('#ai').onchange=startDepth
+const boxColours={new:'#ffffff',still:'#47ed94',moving:'#ffda33',approach:'#ff4049'}
 function draw(points,boxes,peak,target,objects){
   overlay.clearRect(0,0,W,H)
   approachMeter.textContent='Approach '+Math.round(peak*100)+'%'
@@ -646,15 +692,16 @@ function draw(points,boxes,peak,target,objects){
   overlay.setLineDash([2,2])
   overlay.strokeRect(W/3,0,W/3,H)
   overlay.setLineDash([])
-  if(target>=0){
+  if(target>=0 && !objects){
     overlay.strokeStyle='#ff5961'
     overlay.lineWidth=1.1
     overlay.strokeRect(target*W/3+1,1,W/3-2,H-2)
   }
   for(const b of boxes){
     const left=b.x-b.w/2,top=b.y-b.h/2
-    overlay.strokeStyle=b.rate>=.14?'#ff8d37':'#ffcf4a'
-    overlay.lineWidth=.7
+    const state=boxState(b,target)
+    overlay.strokeStyle=boxColours[state]
+    overlay.lineWidth=state==='approach'?1.6:.8
     overlay.strokeRect(left,top,b.w,b.h)
     if(objects)continue
     overlay.font='bold 5px monospace'
@@ -687,7 +734,7 @@ $('#clear').onclick=()=>$('#events').replaceChildren()
 
 // Compare the loaded modules with this page, then check the live HTML.
 // Leave any camera session running until the user chooses to reload.
-const appBuild=13
+const appBuild=14
 async function checkBuild(){
   const version=$('#version')
   if(String(appBuild)!==document.documentElement.dataset.build || appBuild!==motionBuild){

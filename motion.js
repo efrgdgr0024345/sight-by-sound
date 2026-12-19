@@ -1,4 +1,4 @@
-export const motionBuild=13
+export const motionBuild=14
 // Track textured patches across a short baseline. Local expansion is
 // the fractional change in spacing between neighbouring tracks.
 export const W = 160, H = 120
@@ -140,6 +140,7 @@ export function edgeGrowth(before,after,seconds){
     }
     if(!match)continue
     used.add(match)
+    b.moving=boxMoved(b,match)
     b.id=match.id
     b.dx=b.x-match.x
     b.dy=b.y-match.y
@@ -310,6 +311,7 @@ export function createBoxTracker(){
       const sample={w:box.w,h:box.h,time:now}
       box.history=[sample]
       if(!old)continue
+      box.moving=boxMoved(box,old)
       // Use linear scale so doubling area does not count as doubling size.
       const scale=(a,b)=>Math.sqrt(a.w*a.h/(b.w*b.h))
       const change=scale(box,old)
@@ -331,4 +333,16 @@ export function createBoxTracker(){
       boxes.length?'No sustained box growth':'No objects detected'
     return {zone,level:levels[zone]||0,reason}
   }
+}
+
+// Movement here is relative to the image. Ignore small detector jitter.
+function boxMoved(box,old){
+  return Math.hypot(box.x-old.x,box.y-old.y)>1.5 ||
+    Math.abs(box.w/old.w-1)>.04 || Math.abs(box.h/old.h-1)>.04
+}
+
+export function boxState(box,target){
+  if(target>=0 && box.rate>=.14 && Math.floor(box.x*3/W)===target)return 'approach'
+  if(box.moving==null)return 'new'
+  return box.moving || box.rate>0 ? 'moving' : 'still'
 }

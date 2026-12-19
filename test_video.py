@@ -11,6 +11,7 @@ parser.add_argument("url")
 parser.add_argument("video", type=Path)
 parser.add_argument("--start", type=float, default=0)
 parser.add_argument("--seconds", type=float, default=12)
+parser.add_argument("--fullscreen", action="store_true")
 args = parser.parse_args()
 if args.start < 0 or args.seconds <= 0:
     parser.error("Choose a nonnegative start and positive duration")
@@ -85,6 +86,18 @@ with sync_playwright() as pw:
     page.click("#camera")
     page.wait_for_function("document.querySelector('#stats').textContent.includes('object box')",
                            timeout=75000)
+    if args.fullscreen:
+        page.click("#expand")
+        page.wait_for_function("document.querySelector('#viewer').classList.contains('expanded')")
+        page.wait_for_timeout(400)
+        assert page.evaluate("""()=>{
+          const bounds=s=>document.querySelector(s).getBoundingClientRect()
+          const video=document.querySelector('video')
+          const a=bounds('video'),b=bounds('#overlay'),v=bounds('#viewer')
+          return a.width>100 && Math.abs(a.width/a.height-video.videoWidth/video.videoHeight)<.01 &&
+            ['width','height','x','y'].every(k=>Math.abs(a[k]-b[k])<1) &&
+            v.height>=innerHeight-1 && v.width>=innerWidth-1 && bounds('#closeCamera').right<=innerWidth && bounds('#closeCamera').width>=44
+        }""")
     page.evaluate("begin()")
     page.wait_for_function("replay.done || !document.querySelector('video').srcObject",
                            timeout=int(args.seconds * 1500 + 5000))
@@ -94,4 +107,5 @@ with sync_playwright() as pw:
     assert result.get("done") and result["frames"] > 0, page.inner_text("#status")
     assert not errors, errors
     page.click("#stop")
+    assert not page.locator("#viewer.expanded").count()
     browser.close()

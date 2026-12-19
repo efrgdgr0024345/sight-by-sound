@@ -75,6 +75,12 @@
       "items": [
         "Blocking the detector library in Chromium closed the Build 12 stream. This reproduced one failure path. The original phone failure remains unconfirmed. Build 13 keeps the feed open in motion mode when the detector fails. Test this with python test_camera_recovery.py URL. In a local 12-second hallway replay with the model available, Build 13 processed 64 updates and scheduled its first centre tap at 6.89 seconds. Warning timing still needs work."
       ]
+    },
+    {
+      "heading": "A visible box does not guarantee a warning",
+      "items": [
+        "A local Build 14 full-screen replay of the first 12 seconds of the hallway clip showed boxes in 27 of 66 updates and produced no taps. A separate controlled test with an enlarging photograph produced all three box colours and the expected stereo directions. A missed warning in real footage remains an unresolved issue."
+      ]
     }
   ],
   "implementation": [
@@ -83,13 +89,14 @@
       "items": [
         "Run python3 -m http.server 3000 --bind 127.0.0.1 from the checkout and open http://localhost:3000 on that computer. For a phone, serve index.html, app.js and motion.js over HTTPS with JavaScript MIME types for .js. Motion, tapping and edge tracking need no downloads beyond the three site files. Run node --test test.mjs for synthetic checks.",
         "Stay seated. Hold the back camera about 45° below horizontal and aim at the floor ahead. The app assumes this orientation and does not measure tilt. Pair stereo headphones, disable mono mixing, start at low volume and test each direction. Move the simulated growth slider during a test. Stop ends playback and releases the camera. For camera testing, hold the phone steady facing a helper moving a familiar object such as a backpack toward the rear camera. Leave the page visible.",
-        "The default diagnostic display includes a fixed guide and a live decision reason. Open Overlay key and decision log to inspect the last 100 changes and requested taps, even after Stop. These local entries are cleared on reload. IDs follow nearby outlines and can change or swap. Red marks the selected tapping zone, not a confirmed collision."
+        "The default diagnostic display includes a fixed guide and a live decision reason. Open Overlay key and decision log to inspect the last 100 changes and requested taps, even after Stop. These local entries are cleared on reload. IDs follow nearby outlines and can change or swap. After starting the camera, choose Full screen to enlarge the preview. The app preserves the whole frame and uses the browser viewport when native full screen is unavailable. Select the top-right × to stop the camera and return to setup.",
+        "White boxes are new. Green means little change in the image, yellow means movement or a size change, and thick red boxes indicate growth in the selected warning zone. Camera movement can affect every colour. Red cannot confirm a collision. Run python test_video.py URL path/to/video.mp4 --fullscreen to check alignment during a recorded replay."
       ]
     },
     {
       "heading": "Object boxes (default)",
       "items": [
-        "The browser downloads MediaPipe Tasks Vision from jsDelivr and EfficientDet Lite0 (int8) from Google on first use. Inference runs on the device. The tracker matches overlapping boxes of the same class across frames without showing or speaking names. Gold boxes turn orange when both dimensions increase and linear scale grows by at least 7% across multiple frames at 14% per second or faster. The box centre selects the channel. Gaps over 500 ms break the match. Orientation changes, zoom, occlusion and shifting detections can mimic approach. The model covers common objects and can miss walls, poles and other hazards.",
+        "The browser downloads MediaPipe Tasks Vision from jsDelivr and EfficientDet Lite0 (int8) from Google on first use. Inference runs on the device. The tracker matches overlapping boxes of the same class across frames without showing or speaking names. The tracker flags growth when both dimensions increase and linear scale grows by at least 7% across multiple frames at 14% per second or faster. The box centre selects the channel. Gaps over 500 ms break the match. Orientation changes, zoom, occlusion and shifting detections can mimic approach. The model covers common objects and can miss walls, poles and other hazards.",
         "For a browser check, download the test photograph and run python test_objects.py URL dog.jpg. This exercises the actual model on still, enlarging and receding images and checks the overlay colours and stereo routing."
       ]
     },
@@ -116,7 +123,7 @@
         "Compare the file with the generated Left and Right tests. If only the file works, check Audio diagnostics for Web Audio startup and output errors. If neither works, verify the system media route and site sound settings. The console prefix is [Sight by Sound]. The copyable on-page log retains 80 recent events in memory. It excludes device labels and identifiers. A playback event confirms browser activity only. It cannot verify what reaches the headphones.",
         "Neck contact can produce weak or ambiguous sensations. Test seated at low volume and confirm both directions. The app controls audio and cannot measure tactile strength. Run python test_calibration.py with Playwright and Chromium installed for a local browser regression test.",
         "At default settings a tap lasts about 105 ms. Side tapping ranges from 850 to 220 ms between starts. Forward tapping ranges from 580 to 160 ms with higher gain per ear at equal growth. A rapidly growing side target can outrank a moderate front target. The left and right meters show software gain relative to digital full scale, before device volume. The approach percentage is a growth score, not collision probability. Head-height hazards outside the camera view produce no warning. Lateral movement without visible expansion can be missed.",
-        "The optional depth view runs Depth Anything V2 Small locally in a worker using ONNX Runtime Web 1.22.0 and WebAssembly. It downloads approximately 26 MiB of quantized weights from Hugging Face plus runtime files from jsDelivr. The browser sends normal requests for these resources. Frames stay on the device. The model operates at reduced resolution (224 × 168) and the colours are scaled within each frame. Depth is visual only and can lag. Tapping stays independent of the model. Green marks show matched features and gold boxes indicate candidate outlines, which may span several objects or fragments of one object."
+        "The optional depth view runs Depth Anything V2 Small locally in a worker using ONNX Runtime Web 1.22.0 and WebAssembly. It downloads approximately 26 MiB of quantized weights from Hugging Face plus runtime files from jsDelivr. The browser sends normal requests for these resources. Frames stay on the device. The model operates at reduced resolution (224 × 168) and the colours are scaled within each frame. Depth is visual only and can lag. Tapping stays independent of the model. Green marks show matched features and boxes indicate candidate outlines, which may span several objects or fragments of one object."
       ]
     },
     {

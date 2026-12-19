@@ -25,6 +25,10 @@ Times are approximate positions in the source videos. The first hallway run prod
 
 Blocking the detector library in Chromium closed the Build 12 stream. This reproduced one failure path. The original phone failure remains unconfirmed. Build 13 keeps the feed open in motion mode when the detector fails. Test this with `python test_camera_recovery.py URL`. In a local 12-second hallway replay with the model available, Build 13 processed 64 updates and scheduled its first centre tap at 6.89 seconds. Warning timing still needs work.
 
+## A visible box does not guarantee a warning
+
+A local Build 14 full-screen replay of the first 12 seconds of the hallway clip showed boxes in 27 of 66 updates and produced no taps. A separate controlled test with an enlarging photograph produced all three box colours and the expected stereo directions. A missed warning in real footage remains an unresolved issue.
+
 ## Reproduce the test
 
 The [replay script](test_video.py) uses Chromium and Python Playwright. It holds the opening frame during model loading, then plays the selected segment at normal speed through a canvas camera stream. The deployed detector and tapping code run unchanged. The script observes the overlay statistics and Web Audio starts. It does not measure Bluetooth latency. Use public footage on a trusted page only.

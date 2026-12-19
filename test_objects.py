@@ -63,7 +63,7 @@ with sync_playwright() as pw:
         count=len(taps)
         page.wait_for_timeout(400)
         assert page.evaluate('pans.length')==count
-    assert page.evaluate("colors.has('#ffcf4a') && colors.has('#ff8d37')")
+    assert page.evaluate("colors.has('#47ed94') && colors.has('#ffda33') && colors.has('#ff4049')")
     page.click('#stop')
     assert not errors,errors
     browser.close()
