@@ -1,4 +1,4 @@
-import {W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=7'
+import {motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=12'
 const $=s=>document.querySelector(s)
 const video=$('video'), status=$('#status'), volume=$('#volume'), growth=$('#growth')
 const zones=[...document.querySelectorAll('.zone')]
@@ -479,7 +479,7 @@ function startDepth(){
     $('#depthState').textContent='Depth unavailable. Motion and edges still active.'
   }
   try{
-    worker=new Worker(new URL('./motion.js?v=7',import.meta.url),{type:'module'})
+    worker=new Worker(new URL('./motion.js?v=12',import.meta.url),{type:'module'})
     $('#depthState').textContent='Loading depth model and runtime…'
     watchdog=setTimeout(fail,90000)
     worker.onerror=fail
@@ -561,3 +561,31 @@ function record(message){
   if(list.children.length>100)list.lastChild.remove()
 }
 $('#clear').onclick=()=>$('#events').replaceChildren()
+
+
+// Compare the loaded modules with this page, then check the live HTML.
+// Leave any camera session running until the user chooses to reload.
+const appBuild=12
+async function checkBuild(){
+  const version=$('#version')
+  if(String(appBuild)!==document.documentElement.dataset.build || appBuild!==motionBuild){
+    version.textContent='Versions differ · Reload required'
+    return
+  }
+  const label='Build '+appBuild+' · '
+  version.textContent=label+'Checking…'
+  try{
+    const response=await fetch('./index.html',{cache:'no-store'})
+    if(!response.ok)throw Error('Version unavailable')
+    const html=await response.text()
+    const latest=html.match(/<html[^>]* data-build="(\d+)"/i)?.[1]
+    if(!latest)throw Error('Missing version')
+    version.textContent=label+(latest===String(appBuild)?'Current':'Build '+latest+' available')
+  }catch{
+    version.textContent=label+'Update check unavailable'
+  }
+}
+if(!document.querySelector('main').hidden){
+  window.addEventListener('pageshow',checkBuild)
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkBuild()})
+}

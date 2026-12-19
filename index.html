@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-build="12">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sight by Sound · Tapping lab</title>
@@ -8,6 +8,8 @@
 body{margin:0;background:#f2f5f2;color:#102f32;font:17px/1.5 system-ui,sans-serif}
 main{max-width:720px;margin:auto;padding:24px 18px}
 header,.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#release{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px;color:#325452}
+#reload{display:inline-flex;align-items:center;min-height:44px;color:#006458;font-weight:700}
 header{font-weight:750;letter-spacing:-.5px;flex-wrap:wrap}
 .projectTab{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;border-radius:12px;background:#102f32;color:#98f5c9;font-size:15px;font-weight:700;text-decoration:none;letter-spacing:0}
 .projectTab:hover{text-decoration:underline}
@@ -83,6 +85,7 @@ summary{cursor:pointer;padding:10px 0;font-weight:700}
 </style>
 <main>
 <header><a class="projectTab" href="./public.php">Project</a><span>◖))) Sight by Sound</span><small>SHOKZ S661</small></header>
+<div id="release"><span id="version" role="status">Build 12 · Loading…</span><a id="reload" href="./index.html?v=12">Reload latest</a></div>
 <h1>Directional tapping</h1>
 <p>Side taps are spaced further apart. Front taps reach both ears with shorter gaps. Faster growth makes tapping stronger and quicker.</p>
 <aside><strong>Stationary testing only.</strong> This prototype can miss smooth, small or stationary hazards. Silence never means the path is clear. Start with low headphone volume.</aside>
@@ -186,6 +189,13 @@ summary{cursor:pointer;padding:10px 0;font-weight:700}
 <div id="overview" role="status">Loading project overview…</div>
 </main>
 <script>
+const reloadLink=document.querySelector('#reload')
+reloadLink.onclick=()=>{
+  const url=new URL('./index.html',location.href)
+  url.searchParams.set('refresh',Date.now())
+  url.hash=location.hash
+  reloadLink.href=url.href
+}
 const projectTab=document.querySelector('header .projectTab')
 if(new URLSearchParams(location.search).has('project')){
   document.querySelector('main').hidden=true
@@ -333,6 +343,7 @@ if(new URLSearchParams(location.search).has('project')){
   window.addEventListener('pagehide',stopFile)
   window.addEventListener('error',e=>{
     if(e.target===get('appModule')){
+      get('version').textContent='Build 12 · Code failed to load'
       trace('App module failed',{},new Error('Check network and JavaScript module loading'))
       get('status').textContent='Camera controls failed to load. Reload the page or try the file test.'
     }
@@ -342,5 +353,5 @@ if(new URLSearchParams(location.search).has('project')){
   get('downloadFile').href=URL.createObjectURL(tapFile())
 })()
 </script>
-<script id="appModule" type="module" src="./app.js?v=11"></script>
+<script id="appModule" type="module" src="./app.js?v=12"></script>
 </html>

@@ -62,3 +62,7 @@ The PHP installer runs on your web host. GitHub Pages can serve the static app d
 To publish the HTML version, upload [public.php](public.php) once alongside index.html on a PHP 8.3 host with cURL and outbound HTTPS to raw.githubusercontent.com. Open public.php for server-rendered HTML or public.php?format=json for JSON. No login, JavaScript or camera access is required. The existing installer does not manage this page. GitHub and browser caches may delay updates.
 
 After changes to the rules, lessons or prototype documentation, run `python3 build_project.py`, review the public diff and commit project.json with the source changes. Run `python3 build_project.py --check` to check freshness. The generator includes the README sections before the installer instructions, the project rules and lessons before the replay instructions. Keep these sections public and free of private details.
+
+## Website build number
+
+For every change to index.html, app.js or motion.js, increment the shared build number in all three files, including the visible loading and error messages and the module and worker URLs. Run `node --test test.mjs` before release. The version indicator compares the loaded code with the live site's HTML on page display and when returning to the tab. It checks the deployed build independently of GitHub documentation commits. Reload latest requests a fresh page and ends any camera session.

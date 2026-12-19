@@ -158,3 +158,14 @@ test('jitter, lateral motion, gaps and changed classes cannot confirm growth',()
   track([],1950)
   assert.equal(track([object(85,55,'b')],2100).zone,-1)
 })
+
+import {readFileSync} from 'node:fs'
+import {motionBuild} from './motion.js'
+test('HTML and both module URLs use the same release number',()=>{
+  const html=readFileSync(new URL('./index.html',import.meta.url),'utf8')
+  const app=readFileSync(new URL('./app.js',import.meta.url),'utf8')
+  assert.ok(html.includes('data-build="'+motionBuild+'"'))
+  assert.ok(html.includes('app.js?v='+motionBuild+'"'))
+  assert.ok(app.includes('const appBuild='+motionBuild+'\n'))
+  assert.deepEqual([...app.matchAll(/motion\.js\?v=(\d+)/g)].map(m=>Number(m[1])),[motionBuild,motionBuild])
+})
