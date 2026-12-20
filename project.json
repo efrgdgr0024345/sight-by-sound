@@ -101,6 +101,12 @@
       "items": [
         "Build 17 stretched a 432 × 768 portrait replay into a 506 × 307 panel at a 1024 × 720 laptop viewport. Build 18 fits it at 243 × 432 and keeps the overlay and direction zones aligned. Empty space around a portrait frame is expected. In a local paired Firefox test the incoming stream was reduced to 270 × 480. Coloured markers at all four corners remained visible in both previews, analysis and replay. This test checks framing in the browser. A physical phone camera can crop before sharing."
       ]
+    },
+    {
+      "heading": "The phone preview needs a separate check for tracking",
+      "items": [
+        "Build 18 sent video in one direction only. Build 19 sends the laptop's results back to the phone. A local Firefox test with recorded hallway footage produced new, still, moving and approach states on the phone. Interrupting tracking requests cleared the coloured panels and canvas while the camera kept running. Resuming the requests restored tracking. The laptop replay did not put recorded warnings over the live phone image. The overlay may lag during a fast approach, so compare the original laptop tracking timestamps with recorded footage for diagnosis."
+      ]
     }
   ],
   "implementation": [
@@ -113,6 +119,8 @@
         "3. Open index.html?camera on the phone. Use Standard quality first. Enter the three-digit test code within five minutes and choose Pair camera.",
         "4. A short test code is easy to guess. Check the six verification digits on both devices. If they match, choose Share video on the phone. If they differ, disconnect.",
         "5. On the laptop wait for a picture, then choose Start analysis and tapping. The existing detection methods, overlay, volume and frequency controls work on the laptop. Stop or × ends analysis. Disconnect ends sharing. Hiding either page also closes the link.",
+        "6. Look for Live laptop tracking on the phone. The phone displays the laptop's boxes and the strongest state in each third of the frame. Each box contributes to the third containing its centre. White means new, green means still, yellow means moving and red marks an approach warning. A red panel can also come from expanding features without a box. A dash means no current result for that zone. Keep using normal mobility aids. This is a seated test only.",
+        "After sharing is confirmed, a second direct WebRTC connection returns box geometry, colour states and the selected warning zone to the phone. Both connections use the same temporary browser identity for the pairing. The phone draws these results over its own preview. Detection and tapping run on the laptop. The phone polls every 150 ms and clears results after 600 ms, counting from the laptop analysis frame and allowing for the return trip. The preview can run ahead of the boxes. The app does not send laptop replays or files to the phone. If tracking is unavailable, check that both pages are current, pair again and start live analysis.",
         "Pairing loads a pinned PeerJS library from jsDelivr and exchanges connection metadata through PeerJS Cloud. The camera track remains disabled for transmission until confirmation. The app uses a direct encrypted WebRTC video connection with no audio input or TURN relay. The receiving laptop can optionally record the video locally. If direct connection fails, try a shared Wi-Fi network without client isolation. Do not share pairing codes.",
         "The dashboard reports available stream statistics, detection speed and an estimated preview delay when the browser supplies capture timestamps. Round-trip time measures a network exchange. Bluetooth and end-to-end tap delay remain unmeasured. The detector still resizes frames and attempts analysis every 150 milliseconds.",
         "For a two-browser test, run python test_pair.py URL hallway.webm with Playwright Firefox and a public clip. Add --frame-check portrait or --frame-check landscape with Pillow installed to verify the four corners from phone preview through laptop replay. Add --objects to request object boxes. Inspect the printed detector name to identify fallback to motion mode."

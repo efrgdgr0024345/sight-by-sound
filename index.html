@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-build="18">
+<html lang="en" data-build="19">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sight by Sound · Tapping lab</title>
@@ -118,6 +118,19 @@ body.expanded{overflow:hidden}
 #pair .row{flex-wrap:wrap;margin-top:12px}
 #linkState{font-weight:700;margin-top:14px}
 #previewSlot{min-width:0}
+#pair.sharing #phoneSetup,#pair.sharing .note{display:none}
+#phoneFrame{position:relative;margin:auto;isolation:isolate;width:min(100%,var(--phone-width,100%))}
+#phoneFrame #preview{max-height:none}
+#phoneOverlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#phoneZones{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:8px auto;width:min(100%,max(230px,var(--phone-width,100%)))}
+#phoneZones div{display:grid;text-align:center;background:#e7eeec;border:2px solid transparent;border-radius:9px;padding:5px 0;font-weight:700}
+#phoneZones span{font-weight:600;font-size:clamp(11px,3.45vw,15px)}
+#phoneZones [data-state=new]{background:white;border-color:#b5c6c4}
+#phoneZones [data-state=still]{background:#97f3c3}
+#phoneZones [data-state=moving]{background:#ffda33}
+#phoneZones [data-state=approach]{background:#ae1628;color:white;border-color:#ff4049}
+#pair #phoneStatus{font-weight:650;font-size:15px}
+#pair #phoneHint{font-size:14px;color:#375852}
 #preview{position:static;display:block;max-height:44vh;width:100%;object-fit:contain;background:#07181a;opacity:1;height:auto}
 #transport,#processing{font:600 14px/1.6 system-ui;font-variant-numeric:tabular-nums}
 #transport{margin-top:8px}
@@ -163,11 +176,11 @@ body.expanded{overflow:hidden}
 </style>
 <main>
 <header><a class="projectTab" href="./public.php">Project</a><span>◖))) Sight by Sound</span><small>SHOKZ S661</small></header>
-<div id="release"><span id="version" role="status">Build 18 · Loading…</span><a id="reload" href="./index.html?v=18">Reload latest</a></div>
+<div id="release"><span id="version" role="status">Build 19 · Loading…</span><a id="reload" href="./index.html?v=19">Reload latest</a></div>
 <nav id="links" aria-label="Setup">
-<a href="./index.html?v=18">Single device</a>
-<a href="./index.html?laboratory&amp;v=18">Laptop lab</a>
-<a href="./index.html?camera&amp;v=18">Phone camera</a>
+<a href="./index.html?v=19">Single device</a>
+<a href="./index.html?laboratory&amp;v=19">Laptop lab</a>
+<a href="./index.html?camera&amp;v=19">Phone camera</a>
 </nav>
 <div id="pair" hidden>
 <div id="hostSetup" hidden>
@@ -192,7 +205,14 @@ body.expanded{overflow:hidden}
 <output id="matchCode" aria-label="Verification digits"></output>
 <button id="sendVideo" class="primary" hidden>Digits match · Share video</button>
 </div>
-<div id="previewSlot"></div>
+<div id="previewSlot">
+<div id="phoneMonitor" hidden>
+<div id="phoneFrame"><canvas id="phoneOverlay" width="640" height="480" aria-hidden="true"></canvas></div>
+<div id="phoneZones"><div>Left<span>—</span></div><div>Centre<span>—</span></div><div>Right<span>—</span></div></div>
+<p id="phoneStatus" role="status"></p>
+<p id="phoneHint">Boxes come from the laptop and may lag behind the picture. Red means approach. A blank zone can still contain hazards.</p>
+</div>
+</div>
 <div id="transport" hidden></div>
 <button id="labStart" hidden>Start analysis and tapping</button>
 </div>
@@ -505,7 +525,7 @@ if(new URLSearchParams(location.search).has('project')){
   window.addEventListener('pagehide',stopFile)
   window.addEventListener('error',e=>{
     if(e.target===get('appModule')){
-      get('version').textContent='Build 18 · Code failed to load'
+      get('version').textContent='Build 19 · Code failed to load'
       trace('App module failed',{},new Error('Check network and JavaScript module loading'))
       get('status').textContent='Camera controls failed to load. Reload the page or try the file test.'
     }
@@ -515,5 +535,5 @@ if(new URLSearchParams(location.search).has('project')){
   get('downloadFile').href=URL.createObjectURL(tapFile())
 })()
 </script>
-<script id="appModule" type="module" src="./app.js?v=18"></script>
+<script id="appModule" type="module" src="./app.js?v=19"></script>
 </html>

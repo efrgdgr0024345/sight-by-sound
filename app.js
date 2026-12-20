@@ -1,4 +1,4 @@
-import {boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=18'
+import {boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=19'
 const $=s=>document.querySelector(s)
 const video=$('#field video'), status=$('#status'), volume=$('#volume'), growth=$('#growth')
 const zones=[...document.querySelectorAll('.zone')]
@@ -16,7 +16,7 @@ function trace(event,details,error){
 }
 const params=new URLSearchParams(location.search)
 const lab=params.has('laboratory'),sender=!lab && params.has('camera')
-let remoteStream=null,studio=null,replaying=false
+let remoteStream=null,studio=null,replaying=false,phoneFrame=null
 let comparing=false
 function modeLabel(){
   return frequency.value+' Hz · '+(strong.checked?'Sustained':'Original')
@@ -116,6 +116,7 @@ video.addEventListener('resize',fitCamera)
 new ResizeObserver(fitCamera).observe(stageArea)
 
 function stop(message='Stopped'){
+  phoneFrame=null
   comparing=false
   toneState.textContent=modeLabel()
   clearTimeout(tapReset)
@@ -516,7 +517,7 @@ async function start(side,compare=false,replay=false){
       try{
         const now=performance.now()
         if(id!==session)return
-        if(interrupted || (replay && video.paused))return
+        if(interrupted || (replay && video.paused)){phoneFrame=null;return}
         if(resetTracking || now-updated>500){
           target=-1
           previous=null
@@ -529,6 +530,7 @@ async function start(side,compare=false,replay=false){
           return
         }
         updated=now;time=video.currentTime
+        phoneFrame=null
         const timestamp=studio?.timestamp()
         let points=[],boxes,decision
         if(objects){
@@ -599,6 +601,10 @@ async function start(side,compare=false,replay=false){
           if(target<0 && reason!==lastReason)record(message)
           lastReason=reason
           draw(points,boxes,intensity,target,objects)
+          if(lab && !replay){
+            phoneFrame={at:now,ratio:video.videoWidth/video.videoHeight,target,
+              boxes:boxes.map(b=>[b.x,b.y,b.w,b.h,boxState(b,target)])}
+          }
         }
       }catch(error){cameraEvent('Analysis error · '+error.name);trace('Camera analysis failed',{},error);stop('Camera analysis failed. Test stopped.')}
     },150)
@@ -730,7 +736,7 @@ function startDepth(){
     $('#depthState').textContent='Depth unavailable. Motion and edges still active.'
   }
   try{
-    worker=new Worker(new URL('./motion.js?v=18',import.meta.url),{type:'module'})
+    worker=new Worker(new URL('./motion.js?v=19',import.meta.url),{type:'module'})
     $('#depthState').textContent='Loading depth model and runtime…'
     watchdog=setTimeout(fail,90000)
     worker.onerror=fail
@@ -818,7 +824,7 @@ $('#clear').onclick=()=>$('#events').replaceChildren()
 
 // Compare the loaded modules with this page, then check the live HTML.
 // Leave any camera session running until the user chooses to reload.
-const appBuild=18
+const appBuild=19
 async function checkBuild(){
   const version=$('#version')
   if(String(appBuild)!==document.documentElement.dataset.build || appBuild!==motionBuild){
@@ -848,6 +854,73 @@ if((sender || lab) && !params.has('project')){
   setupLink()
   if(lab)studio=createStudio()
 }
+// The phone only draws the laptop's results over its local rear camera preview.
+function phoneDisplay(preview){
+  const panel=$('#phoneMonitor'),message=$('#phoneStatus')
+  const ctx=$('#phoneOverlay').getContext('2d')
+  const lanes=[...$('#phoneZones').children]
+  const states=['','new','still','moving','approach']
+  const labels=['—','New','Still','Moving','Approach']
+  let expiry
+  ctx.scale(4,4)
+  function showZones(values){
+    lanes.forEach((lane,i)=>{
+      if(lane.dataset.state===states[values[i]])return
+      lane.dataset.state=states[values[i]]
+      lane.querySelector('span').textContent=labels[values[i]]
+    })
+  }
+  function clear(text){
+    clearTimeout(expiry)
+    ctx.clearRect(0,0,W,H)
+    showZones([0,0,0])
+    if(message.textContent!==text)message.textContent=text
+  }
+  function fit(){
+    if(!preview.videoWidth || !preview.videoHeight)return
+    panel.style.setProperty('--phone-width',(60*preview.videoWidth/preview.videoHeight)+'vh')
+    clear($('#pair').classList.contains('sharing')?'Waiting for laptop tracking…':
+      'Preview only. Confirm sharing to see laptop tracking.')
+  }
+  preview.addEventListener('resize',fit)
+  function draw({boxes,target,ratio},lifetime){
+    if(!preview.videoHeight || !Number.isFinite(ratio) || Math.abs(preview.videoWidth/preview.videoHeight-ratio)>.04 ||
+       !Array.isArray(boxes) || boxes.length>24 || ![-1,0,1,2].includes(target))return
+    clearTimeout(expiry)
+    expiry=setTimeout(()=>clear('Tracking delayed · Waiting for a fresh frame.'),lifetime)
+    ctx.clearRect(0,0,W,H)
+    const levels=[0,0,0]
+    ctx.strokeStyle='#ffffffcc'
+    ctx.setLineDash([2,2])
+    ctx.lineWidth=.65
+    ctx.strokeRect(W/3,0,W/3,H)
+    ctx.setLineDash([])
+    if(target>=0){
+      levels[target]=4
+      ctx.strokeStyle=boxColours.approach
+      ctx.lineWidth=1.4
+      ctx.strokeRect(target*W/3+1,1,W/3-2,H-2)
+    }
+    for(const box of boxes){
+      if(!Array.isArray(box) || box.length!==5 || !box.slice(0,4).every(Number.isFinite))continue
+      const [x,y,w,h,state]=box
+      const level=states.indexOf(state)
+      if(level<1 || w<=0 || h<=0)continue
+      const zone=Math.min(2,Math.max(0,Math.floor(x*3/W)))
+      levels[zone]=Math.max(levels[zone],level)
+      ctx.strokeStyle=boxColours[state]
+      ctx.lineWidth=level===4?1.8:1
+      ctx.strokeRect(x-w/2,y-h/2,w,h)
+    }
+    showZones(levels)
+    if(message.textContent!=='Live laptop tracking')message.textContent='Live laptop tracking'
+  }
+  return {clear,draw,
+    show(){panel.hidden=false;clear('Preview only. Confirm sharing to see laptop tracking.')},
+    hide(){clear('');panel.hidden=true;$('#pair').classList.remove('sharing')}
+  }
+}
+
 function setupLink(){
   const pair=$('#pairButton'),leave=$('#unlink'),join=$('#joinCode'),quality=$('#quality')
   const state=$('#linkState'),code=$('#pairCode'),verify=$('#verify'),share=$('#sendVideo')
@@ -856,7 +929,9 @@ function setupLink(){
   preview.playsInline=true
   preview.id='preview'
   preview.hidden=true
-  $('#previewSlot').append(preview)
+  if(sender)$('#phoneFrame').prepend(preview)
+  else $('#previewSlot').append(preview)
+  const monitorUI=sender?phoneDisplay(preview):null
   $('#pair').hidden=false
   $('#hostSetup').hidden=!lab
   $('#phoneSetup').hidden=!sender
@@ -891,6 +966,10 @@ function setupLink(){
     if(!link)return
     current=null
     clearInterval(link.meter)
+    clearInterval(link.poll)
+    clearTimeout(link.connectTimer)
+    link.tracking?.close()
+    monitorUI?.hide()
     if(link.callback!=null)preview.cancelVideoFrameCallback?.(link.callback)
     clearTimeout(link.deadline)
     remoteStream=null
@@ -972,6 +1051,71 @@ function setupLink(){
     current.outgoing.enabled=true
     verify.hidden=share.hidden=true
     state.textContent='Sharing rear camera · Keep this page visible.'
+    $('#pair').classList.add('sharing')
+    monitorUI.clear('Connecting to laptop tracking…')
+    $('#pair').scrollIntoView({block:'start'})
+    const link=current
+    const unavailable=()=>monitorUI.clear('Tracking link unavailable. Reload both pages and pair again.')
+    link.connectTimer=setTimeout(unavailable,10000)
+    try{
+      attachTracking(link,link.peer.connect(link.call.peer,{label:'tracking-v1',serialization:'json'}))
+    }catch{unavailable()}
+  }
+  function attachTracking(link,channel){
+    link.tracking=channel
+    const active=()=>current===link && link.tracking===channel
+    function closed(){
+      if(!active())return
+      link.tracking=null
+      clearInterval(link.poll)
+      clearTimeout(link.connectTimer)
+      monitorUI?.clear('Tracking link unavailable. Reload both pages and pair again.')
+    }
+    channel.on('close',closed)
+    channel.on('error',closed)
+    channel.on('open',()=>{
+      if(!active())return channel.close()
+      // Only return tracking to the peer verified on the video call.
+      const identity=pc=>pc?.remoteDescription?.sdp.match(/^a=fingerprint:sha-256 ([0-9a-f:]+)/im)?.[1].toUpperCase()
+      const peer=identity(link.call.peerConnection)
+      if(!peer || peer!==identity(channel.peerConnection)){
+        closed()
+        return channel.close()
+      }
+      clearTimeout(link.connectTimer)
+      function send(packet){
+        if(!channel.open || channel.bufferSize || channel.dataChannel?.bufferedAmount)return
+        try{channel.send(packet)}catch{closed()}
+      }
+      if(lab){
+        channel.on('data',request=>{
+          if(!active() || !Number.isFinite(request?.time))return
+          const frame=phoneFrame
+          if(!frame || !cameraActive || replaying || video.srcObject?.getVideoTracks()[0]?.muted){
+            send({time:request.time,waiting:true})
+            return
+          }
+          const {at,...tracking}=frame
+          send({...tracking,time:request.time,age:performance.now()-at})
+        })
+      }else{
+        let last=-1
+        channel.on('data',packet=>{
+          if(!active() || !Number.isFinite(packet?.time) || packet.time<=last)return
+          const elapsed=performance.now()-packet.time
+          if(elapsed<0 || elapsed>600)return
+          last=packet.time
+          if(packet.waiting)return monitorUI.clear('Waiting for live laptop analysis.')
+          // The phone clock measures the round trip. No clock synchronisation needed.
+          const age=packet.age+elapsed
+          if(Number.isFinite(age) && age>=0 && age<600)monitorUI.draw(packet,600-age)
+        })
+        const poll=()=>send({time:performance.now()})
+        link.poll=setInterval(poll,150)
+        monitorUI.clear('Waiting for laptop tracking…')
+        poll()
+      }
+    })
   }
   function monitor(link,call){
     link.call=call
@@ -1044,14 +1188,21 @@ function setupLink(){
         track.onended=()=>{if(current===link)disconnect('Camera stopped. Pair again.')}
         preview.srcObject=stream
         preview.hidden=false
+        monitorUI.show()
         await preview.play()
         if(current!==link)return
         link.outgoing=track.clone()
         link.outgoing.enabled=false
       }
       const room='sbs-lab-test-'+pin
+      // Both WebRTC connections use the same temporary identity for this pairing.
+      const config={iceServers:[]}
+      try{
+        config.certificates=[await RTCPeerConnection.generateCertificate({name:'ECDSA',namedCurve:'P-256'})]
+      }catch{} // Keep video working when a browser cannot share a certificate.
+      if(current!==link)return
       const peer=link.peer=new window.Peer(lab?room:'sbs-cam-'+crypto.randomUUID(),{
-        host:'0.peerjs.com',port:443,secure:true,config:{iceServers:[]},debug:0
+        host:'0.peerjs.com',port:443,secure:true,config,debug:0
       })
       peer.on('error',error=>{
         if(current!==link || link.connected)return
@@ -1059,7 +1210,11 @@ function setupLink(){
         disconnect(error.type==='peer-unavailable'?'Laptop code unavailable. Check the digits or create a new code.':
           'Pairing failed. Check the network and create a fresh code.')
       })
-      peer.on('connection',channel=>channel.close())
+      peer.on('connection',channel=>{
+        if(!lab || current!==link || !link.connected || channel.peer!==link.call.peer ||
+           channel.label!=='tracking-v1' || channel.serialization!=='json' || link.tracking)return channel.close()
+        attachTracking(link,channel)
+      })
       peer.on('call',call=>{
         if(current!==link || !lab || link.call){call.close();return}
         try{

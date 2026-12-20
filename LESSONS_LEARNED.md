@@ -45,6 +45,10 @@ The logs alone can reveal slow analysis or a tap issued in the wrong zone for a 
 
 Build 17 stretched a 432 × 768 portrait replay into a 506 × 307 panel at a 1024 × 720 laptop viewport. Build 18 fits it at 243 × 432 and keeps the overlay and direction zones aligned. Empty space around a portrait frame is expected. In a local paired Firefox test the incoming stream was reduced to 270 × 480. Coloured markers at all four corners remained visible in both previews, analysis and replay. This test checks framing in the browser. A physical phone camera can crop before sharing.
 
+## The phone preview needs a separate check for tracking
+
+Build 18 sent video in one direction only. Build 19 sends the laptop's results back to the phone. A local Firefox test with recorded hallway footage produced new, still, moving and approach states on the phone. Interrupting tracking requests cleared the coloured panels and canvas while the camera kept running. Resuming the requests restored tracking. The laptop replay did not put recorded warnings over the live phone image. The overlay may lag during a fast approach, so compare the original laptop tracking timestamps with recorded footage for diagnosis.
+
 ## Reproduce the test
 
 The [replay script](test_video.py) uses Chromium and Python Playwright. It holds the opening frame during model loading, then plays the selected segment at normal speed through a canvas camera stream. The deployed detector and tapping code run unchanged. The script observes the overlay statistics and Web Audio starts. It does not measure Bluetooth latency. Use public footage on a trusted page only.

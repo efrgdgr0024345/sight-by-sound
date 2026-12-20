@@ -116,6 +116,28 @@ with sync_playwright() as pw:
     laptop.wait_for_selector('#matchCode')
     assert len(phone.inner_text('#matchCode')) == 6
     assert phone.inner_text('#matchCode') == laptop.inner_text('#matchCode')
+    assert phone.is_visible('#phoneMonitor')
+    assert phone.locator('#phoneZones div').count()==3
+    phone.evaluate("""()=>{
+      // Hold back the phone's tracking requests to simulate a stalled return path.
+      const send=RTCDataChannel.prototype.send
+      RTCDataChannel.prototype.send=function(...args){
+        if(this.label==='tracking-v1' && window.holdTracking)return
+        return send.apply(this,args)
+      }
+      window.rects=[]
+      const ctx=document.querySelector('#phoneOverlay').getContext('2d')
+      const stroke=ctx.strokeRect.bind(ctx)
+      ctx.strokeRect=(x,y,w,h)=>{
+        if(ctx.lineWidth===1 || ctx.lineWidth===1.8)
+          rects.push([x+w/2,y+h/2,w,h,ctx.strokeStyle])
+        stroke(x,y,w,h)
+      }
+      window.zoneStates=new Set()
+      new MutationObserver(()=>{
+        document.querySelectorAll('#phoneZones div').forEach(d=>zoneStates.add(d.dataset.state))
+      }).observe(document.querySelector('#phoneZones'),{attributes:true,subtree:true})
+    }""")
     phone.click('#sendVideo')
     laptop.wait_for_function("document.querySelector('#preview').videoWidth>0")
     assert laptop.evaluate("!document.querySelector('#preview').srcObject.getAudioTracks().length")
@@ -127,6 +149,19 @@ with sync_playwright() as pw:
     laptop.wait_for_function("document.querySelector('#processing').textContent.includes('ms/frame')", timeout=35000)
     if args.frame_check:
         check_frame(laptop,'#field video')
+    live_message = "document.querySelector('#phoneStatus').textContent==='Live laptop tracking'"
+    phone.wait_for_function(live_message,timeout=15000)
+    assert phone.evaluate("""()=>{
+      const bounds=s=>document.querySelector(s).getBoundingClientRect()
+      const v=bounds('#preview'), c=bounds('#phoneOverlay')
+      return ['x','y','width','height'].every(k=>Math.abs(v[k]-c[k])<1)
+    }""")
+    phone.evaluate('window.holdTracking=true')
+    phone.wait_for_function("document.querySelector('#phoneStatus').textContent.includes('delayed')",timeout=3000)
+    assert phone.evaluate("""()=>[...document.querySelectorAll('#phoneZones div')].every(d=>!d.dataset.state) &&
+        !document.querySelector('#phoneOverlay').getContext('2d').getImageData(0,0,640,480).data.some(v=>v)""")
+    phone.evaluate('window.holdTracking=false')
+    phone.wait_for_function(live_message,timeout=8000)
     laptop.click('#recordClip')
     assert laptop.is_visible('#captureFlag')
     phone.evaluate('clip.play()')
@@ -153,7 +188,22 @@ with sync_playwright() as pw:
     assert any(s['network'] for s in live['performance.json'])
     assert any(s['videoMs'] is not None for s in live['tracking.json'])
     print('Live logs verified',len(live['tracking.json']))
+    rects = phone.evaluate('rects')
+    colours = {'still':'#47ed94', 'moving':'#ffda33', 'new':'#ffffff', 'approach':'#ff4049'}
+    boxes = [box for sample in live['tracking.json'] for box in sample['boxes']]
+    if boxes:
+        assert any(all(abs(rect[i]-box[k])<.01 for i,k in enumerate(('x','y','w','h')))
+                   and rect[4]==colours[box['state']] for rect in rects for box in boxes)
+    print('Phone tracking',len(rects),'boxes, states',phone.evaluate('[...zoneStates]'))
+    laptop.click('#playClip')
+    laptop.wait_for_selector('#pauseReplay:visible')
+    phone.wait_for_function("document.querySelector('#phoneStatus').textContent.includes('Waiting for live')",timeout=4000)
+    before = phone.evaluate('rects.length')
+    laptop.wait_for_timeout(900)
+    assert phone.evaluate('rects.length')==before
+    laptop.click('#stop')
     phone.click('#unlink')
+    assert phone.is_hidden('#phoneMonitor')
     assert phone.evaluate('!feed.active')
     laptop.wait_for_function("!document.querySelector('#field video').srcObject", timeout=12000)
     assert laptop.is_visible('#pairButton')
