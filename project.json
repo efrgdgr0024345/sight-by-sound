@@ -95,6 +95,12 @@
         "A cold first inference took 1,014 ms in Chromium. Replay now warms up the object detector before starting playback. In a repeat of the 12-second hallway clip, 31 of 75 analysed frames contained boxes. The first of four centre taps was at 6.31 s, several seconds after the person appeared. In the ten-second retreat clip, nine of 64 frames had boxes and there were no taps. These are individual runs. Early warning remains unresolved.",
         "The logs alone can reveal slow analysis or a tap issued in the wrong zone for a tracked box. To judge an untracked obstacle or an unnecessary warning, compare the video with tracking and tapping times. Use the optional video ZIP only when the footage can be shared safely."
       ]
+    },
+    {
+      "heading": "Check framing separately from video resolution",
+      "items": [
+        "Build 17 stretched a 432 × 768 portrait replay into a 506 × 307 panel at a 1024 × 720 laptop viewport. Build 18 fits it at 243 × 432 and keeps the overlay and direction zones aligned. Empty space around a portrait frame is expected. In a local paired Firefox test the incoming stream was reduced to 270 × 480. Coloured markers at all four corners remained visible in both previews, analysis and replay. This test checks framing in the browser. A physical phone camera can crop before sharing."
+      ]
     }
   ],
   "implementation": [
@@ -109,11 +115,11 @@
         "5. On the laptop wait for a picture, then choose Start analysis and tapping. The existing detection methods, overlay, volume and frequency controls work on the laptop. Stop or × ends analysis. Disconnect ends sharing. Hiding either page also closes the link.",
         "Pairing loads a pinned PeerJS library from jsDelivr and exchanges connection metadata through PeerJS Cloud. The camera track remains disabled for transmission until confirmation. The app uses a direct encrypted WebRTC video connection with no audio input or TURN relay. The receiving laptop can optionally record the video locally. If direct connection fails, try a shared Wi-Fi network without client isolation. Do not share pairing codes.",
         "The dashboard reports available stream statistics, detection speed and an estimated preview delay when the browser supplies capture timestamps. Round-trip time measures a network exchange. Bluetooth and end-to-end tap delay remain unmeasured. The detector still resizes frames and attempts analysis every 150 milliseconds.",
-        "For a two-browser test, run python test_pair.py URL hallway.webm with Playwright Firefox and a public clip. Add --objects to request object boxes. Inspect the printed detector name to identify fallback to motion mode."
+        "For a two-browser test, run python test_pair.py URL hallway.webm with Playwright Firefox and a public clip. Add --frame-check portrait or --frame-check landscape with Pillow installed to verify the four corners from phone preview through laptop replay. Add --objects to request object boxes. Inspect the printed detector name to identify fallback to motion mode."
       ]
     },
     {
-      "heading": "Build 17 · Recording and replay",
+      "heading": "Recording and replay",
       "items": [
         "1. In the laptop lab, start phone analysis. Choose Start recording and then Stop recording. The raw received video excludes the overlay, microphone and taps. Recording stops at about three minutes, 96 MiB or the end of analysis, whichever comes first.",
         "2. Choose Save video to keep a copy. The lab holds one clip in memory. Download before reloading or leaving the page. Clear clip releases it so another can be recorded or loaded.",

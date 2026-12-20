@@ -41,6 +41,10 @@ A cold first inference took 1,014 ms in Chromium. Replay now warms up the object
 
 The logs alone can reveal slow analysis or a tap issued in the wrong zone for a tracked box. To judge an untracked obstacle or an unnecessary warning, compare the video with tracking and tapping times. Use the optional video ZIP only when the footage can be shared safely.
 
+## Check framing separately from video resolution
+
+Build 17 stretched a 432 × 768 portrait replay into a 506 × 307 panel at a 1024 × 720 laptop viewport. Build 18 fits it at 243 × 432 and keeps the overlay and direction zones aligned. Empty space around a portrait frame is expected. In a local paired Firefox test the incoming stream was reduced to 270 × 480. Coloured markers at all four corners remained visible in both previews, analysis and replay. This test checks framing in the browser. A physical phone camera can crop before sharing.
+
 ## Reproduce the test
 
 The [replay script](test_video.py) uses Chromium and Python Playwright. It holds the opening frame during model loading, then plays the selected segment at normal speed through a canvas camera stream. The deployed detector and tapping code run unchanged. The script observes the overlay statistics and Web Audio starts. It does not measure Bluetooth latency. Use public footage on a trusted page only.

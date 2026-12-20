@@ -1,4 +1,4 @@
-export const motionBuild=17
+export const motionBuild=18
 // Track textured patches across a short baseline. Local expansion is
 // the fractional change in spacing between neighbouring tracks.
 export const W = 160, H = 120

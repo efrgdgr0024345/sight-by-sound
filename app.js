@@ -1,4 +1,4 @@
-import {boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=17'
+import {boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=18'
 const $=s=>document.querySelector(s)
 const video=$('#field video'), status=$('#status'), volume=$('#volume'), growth=$('#growth')
 const zones=[...document.querySelectorAll('.zone')]
@@ -72,8 +72,11 @@ labels()
 
 const viewer=$('#viewer'),expand=$('#expand'),field=$('#field'),stageArea=$('#stage')
 function fitCamera(){
-  if(!viewer.classList.contains('expanded') || !video.videoHeight)return
+  if(!video.videoWidth || !video.videoHeight)return
   const ratio=video.videoWidth/video.videoHeight
+  // Keep the image, overlay and thirds in the same rectangle through rotation and resizing.
+  field.style.setProperty('--frame-ratio',String(ratio))
+  if(!viewer.classList.contains('expanded'))return
   const width=Math.min(stageArea.clientWidth,stageArea.clientHeight*ratio)
   field.style.width=width+'px'
   field.style.height=width/ratio+'px'
@@ -433,6 +436,7 @@ async function start(side,compare=false,replay=false){
     }
     if(id!==session)return
     field.classList.add('live')
+    fitCamera()
     expand.disabled=false
     if(!replay)cameraEvent('Video playing '+video.videoWidth+'x'+video.videoHeight)
     let objects=mode.value==='objects'
@@ -489,6 +493,7 @@ async function start(side,compare=false,replay=false){
       cameraEvent('Replay playing '+video.videoWidth+'x'+video.videoHeight)
     }
     if(!objects)startDepth()
+    fitCamera()
     studio?.ready()
     let detect=createDetector(),trackBoxes=createBoxTracker()
     let reason='',lastReason=''
@@ -725,7 +730,7 @@ function startDepth(){
     $('#depthState').textContent='Depth unavailable. Motion and edges still active.'
   }
   try{
-    worker=new Worker(new URL('./motion.js?v=17',import.meta.url),{type:'module'})
+    worker=new Worker(new URL('./motion.js?v=18',import.meta.url),{type:'module'})
     $('#depthState').textContent='Loading depth model and runtime…'
     watchdog=setTimeout(fail,90000)
     worker.onerror=fail
@@ -813,7 +818,7 @@ $('#clear').onclick=()=>$('#events').replaceChildren()
 
 // Compare the loaded modules with this page, then check the live HTML.
 // Leave any camera session running until the user chooses to reload.
-const appBuild=17
+const appBuild=18
 async function checkBuild(){
   const version=$('#version')
   if(String(appBuild)!==document.documentElement.dataset.build || appBuild!==motionBuild){
@@ -1306,6 +1311,7 @@ function createStudio(){
         update()
       }else if(!clip && canRecord)info.textContent='Phone feed ready. Recording is off.'
       sync()
+      if(!viewer.classList.contains('expanded'))viewer.scrollIntoView({block:'nearest'})
     },
     end(message){
       finishRecording()

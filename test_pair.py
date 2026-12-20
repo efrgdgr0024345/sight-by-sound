@@ -13,7 +13,40 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('url')
 parser.add_argument('clip', type=Path)
 parser.add_argument('--objects', action='store_true')
+parser.add_argument('--frame-check', choices=['portrait','landscape'],
+                    help='Add coloured corner markers and check rendered pixels with Pillow')
 args = parser.parse_args()
+
+
+def check_frame(page, selector):
+    from io import BytesIO
+    from PIL import Image
+    video = page.locator(selector)
+    page.wait_for_function("""selector=>{
+        const v=document.querySelector(selector)
+        if(v.readyState<2)return false
+        const c=document.createElement('canvas')
+        const g=c.getContext('2d')
+        g.drawImage(v,0,0,100,100)
+        return g.getImageData(2,2,1,1).data[0]>190
+    }""", arg=selector, timeout=9000)
+    ratio = video.evaluate('v=>v.videoWidth/v.videoHeight')
+    assert abs(ratio-(9/16 if args.frame_check=='portrait' else 16/9))<.02
+    if selector!='#preview':
+        box = video.bounding_box()
+        assert abs(box['width']/box['height']-ratio)<.01, box
+        for layer in ['#overlay','#zones']:
+            bounds = page.locator(layer).bounding_box()
+            assert all(abs(v-bounds[k])<1 for k,v in box.items()), (layer,box,bounds)
+    image = Image.open(BytesIO(video.screenshot())).convert('RGB')
+    w, h = image.size
+    # Account for letterboxing in the phone and laptop previews.
+    fw, fh = min(w,h*ratio), min(h,w/ratio)
+    for x,y,expected in [(-1,-1,(1,0,0)),(1,-1,(0,1,0)),(-1,1,(0,0,1)),(1,1,(1,1,0))]:
+        rgb = image.getpixel((int(w/2+x*.48*fw),int(h/2+y*.48*fh)))
+        assert tuple(int(v>125) for v in rgb)==expected, (selector,image.size,rgb,expected)
+    print(selector, image.size, 'all four corners visible')
+
 
 with sync_playwright() as pw:
     browser = pw.firefox.launch()
@@ -42,7 +75,7 @@ with sync_playwright() as pw:
       document.body.append(input)
     }""")
     phone.set_input_files('#fixture', args.clip)
-    phone.evaluate("""async()=>{
+    phone.evaluate("""async frameCheck=>{
       const clip=window.clip=document.createElement('video')
       clip.src=URL.createObjectURL(document.querySelector('#fixture').files[0])
       clip.muted=true
@@ -51,16 +84,25 @@ with sync_playwright() as pw:
         clip.onerror=()=>reject(Error('Video decode failed'))
       })
       const c=document.createElement('canvas')
-      c.width=640
-      c.height=360
+      c.width=frameCheck==='portrait'?360:640
+      c.height=frameCheck==='portrait'?640:360
       const g=c.getContext('2d')
-      setInterval(()=>g.drawImage(clip,0,0,640,360),65)
+      setInterval(()=>{
+        const {width:w,height:h}=c
+        g.drawImage(clip,0,0,w,h)
+        if(frameCheck){
+          for(const [i,colour] of ['red','lime','blue','yellow'].entries()){
+            g.fillStyle=colour
+            g.fillRect(i%2?w*.92:0,i>1?h*.92:0,w*.08,h*.08)
+          }
+        }
+      },65)
       navigator.mediaDevices.getUserMedia=async constraints=>{
         if(constraints.audio || constraints.video.facingMode.exact!=='environment')
           throw Error('Expected rear camera only')
         return window.feed=c.captureStream(15)
       }
-    }""")
+    }""",args.frame_check)
     phone.fill('#joinCode', '12')
     phone.click('#pairButton')
     assert 'three digits' in phone.inner_text('#linkState')
@@ -77,9 +119,14 @@ with sync_playwright() as pw:
     phone.click('#sendVideo')
     laptop.wait_for_function("document.querySelector('#preview').videoWidth>0")
     assert laptop.evaluate("!document.querySelector('#preview').srcObject.getAudioTracks().length")
+    if args.frame_check:
+        check_frame(phone,'#preview')
+        check_frame(laptop,'#preview')
     laptop.select_option('#mode', 'objects' if args.objects else 'motion')
     laptop.click('#labStart')
     laptop.wait_for_function("document.querySelector('#processing').textContent.includes('ms/frame')", timeout=35000)
+    if args.frame_check:
+        check_frame(laptop,'#field video')
     laptop.click('#recordClip')
     assert laptop.is_visible('#captureFlag')
     phone.evaluate('clip.play()')
@@ -112,6 +159,8 @@ with sync_playwright() as pw:
     assert laptop.is_visible('#pairButton')
     laptop.click('#playClip')
     laptop.wait_for_selector('#pauseReplay:visible')
+    if args.frame_check:
+        check_frame(laptop,'#field video')
     laptop.wait_for_timeout(800)
     laptop.click('#pauseReplay')
     assert laptop.evaluate("document.querySelector('#field video').paused")
