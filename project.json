@@ -152,6 +152,19 @@
         "The public scikit-image coffee photograph produced a cropped dining table (0.61) and cup (0.48). Dropping every score below 0.50 hid the cup. The lab now marks this label tentative. It supplied no table scale because of the low score and missing edges. A two-plane synthetic translation test changed existing point coordinates, while repeated stationary views did not earn parallax credit. These are software checks, not evidence of physical accuracy.",
         "A 61-second local reanalysis of the Intel hallway video accepted 161 of 173 sampled mapping frames in one run. A simulated paired stream with a stationary photograph recovered the same view after pause and resume. Neither test measured a walking phone trajectory. The separate warning regression on Chromium 156 scheduled centre taps at 6.27, 7.79 and 8.85 s in the first approach. The empty interval was quiet. Seven taps from 22.05 to 24.88 s switched between centre, right and left for the pair. The 12–22 s retreat clip produced no taps. The late first warning remains unresolved. A mapping match says nothing about a safe route."
       ]
+    },
+    {
+      "heading": "Build 27 video trials and measurement",
+      "items": [
+        "Five public clips ran through the laptop lab in Chromium 156 with object detection and relative depth. The instrumented runs replayed the same Build 26 observations through Build 27. Every sample kept the same tracking state, match count and acceptance count. The first image counts as accepted. Reanalysis is asynchronous, so independent runs sample different images. These figures describe one captured set.",
+        "TUM RGB-D Freiburg 1 colour videos were transcoded to H.264. XYZ accepted 46/67 samples, with 78 features updated by parallax still present at the end. Six TV IDs accumulated. Object counts and persistent identity are unreliable.",
+        "Desk accepted 1/47 and the first 28 seconds of room accepted 2/71. The room estimate last updated around 3.16 s. In an earlier run both tracked only their first frame. The displayed clouds stayed frozen through most of the motion.",
+        "A separate Build 27 desk replay stretched fivefold accepted 94/253. More overlap helped, but 159 sampled images still failed. Collecting a denser stream of tracked poses and synchronised sensor data is a priority.",
+        "Intel fixed-camera controls accepted 56/61 samples in the first 27 s of the hallway and 22/22 in the 12–22 s retreat excerpt. No features earned parallax credit at the end. Peak false displacement was 0.0335 and 0.0038 scene units respectively. Static success does not validate handheld performance.",
+        "The TUM motion-capture data was reserved for evaluation. Matching timestamped RGB frames to the AVI and interpolating times gave approximate reference poses. After fitting one global scale, rotation and translation to accepted positions on the same run, camera position RMS differences were about 5 cm for XYZ and 26 cm for slow desk. These optimistic figures exclude all lost samples and include clock uncertainty. They do not estimate object or distance accuracy. A trial displacement filter raised XYZ acceptance to 64/67 while RMS difference rose to 13 cm on that different accepted set. It was left out.",
+        "Separate camera replay on Chromium 156 scheduled centre taps at 6.39, 7.75 and 8.80 s on approach. The empty interval was quiet. Six requests from 22.08 to 24.70 s included centre, right and left for the approaching pair. No taps occurred in the 12–22 s retreat excerpt. The first warning remains late. No headphones or walking user were tested.",
+        "Simulated WebXR depth and surface measurements returned 1.25 m and 0.75 m. A synthetic two-endpoint file supplied a 1.30 m check. The native iPhone source and Xcode project received structural checks only. Physical distance, phone tracking, spoken feedback and navigation remain unverified."
+      ]
     }
   ],
   "implementation": [
@@ -160,6 +173,7 @@
       "items": [
         "In Laptop lab → Live point map, choose Open photo for a first estimate from a JPEG, PNG or WebP. For a paired phone choose Map analysis feed, wait for the depth worker and start analysis. You can also start mapping during analysis or before Reanalyse video. Use Object boxes mode to include labels. Hold the phone naturally. No corner marks, room dimensions or tripod are required.",
         "The laptop uses the first view as its origin. It tries to estimate the camera position by matching visual features in later views. Dim points are provisional. A different viewing angle with enough sideways movement can revise their 3D positions. A lost match freezes the map. Return to a familiar view. A turn in place cannot determine true distances.",
+        "The processed preview draws matched map points on the image used to calculate them. White marks show matches, green marks show features updated by parallax and amber labels are guesses. This view can lag behind the camera. Lost tracking clears the overlay. The trial results show large gaps during turns and repeated IDs for the same category.",
         "The map uses relative units (u). A likely cup near a table may produce a conditional span estimate using an assumed cup height range. Object identity, table contact and true dimensions remain uncertain. The estimate never changes the tap logic. Keep tests supervised and seated.",
         "Use Pause updates to keep the current live map in memory, Stop mapping to release the tracking data and Download estimate to inspect a snapshot later in Point map. Clear removes the page's copy. Download before starting a new map. Snapshots stay separate from recordings and measured plans. See detector and mapping contracts."
       ]
@@ -170,6 +184,13 @@
         "Open Point map from the main page. On a compatible WebXR phone over HTTPS, choose Start handheld scan. Hold the phone normally and change its angle as you look down, forward or up. No tripod, measured floor or marked corners are needed for this mode. Use a sighted helper for supervised testing. This page runs separately from tapping.",
         "A device with CPU depth can collect points across the view. Sparse mode collects a point at the centre cross when a tracked surface is available. Avoid people and private areas. Finish and save before leaving AR. Rotate the map by dragging or using arrow keys. Select Top or Front, inspect points by name and time, or download the complete snapshot. Open JSON accepts a point map, room export or individual survey. Explore a synthetic example works without a camera.",
         "The initial phone position is the origin for one scan. There is no automatic alignment between walks. Tracking can drift, especially outdoors. Blank areas can mean missing data. Never navigate by this map. See the point map contract for supported inputs, limits and local deletion."
+      ]
+    },
+    {
+      "heading": "Measuring two points",
+      "items": [
+        "On a supported WebXR device, start a handheld scan. Hold the cross steady over the first endpoint and select Mark start. Move to the second endpoint and select Mark end. Read the approximate straight-line distance. Reset measure clears the reading. A tracking interruption cancels the first mark.",
+        "The separate iPhone prototype uses ARKit plane detection. Tap two points or aim the cross, then choose Export points. Use Open JSON on the laptop to inspect the endpoints. This requires a native build and device testing. Ordinary phone video does not supply these metric coordinates."
       ]
     },
     {
@@ -302,6 +323,7 @@
     "World map contract": "https://github.com/efrgdgr0024345/sight-by-sound/blob/main/docs/WORLD_MAP.md",
     "Laptop mapping contracts": "https://github.com/efrgdgr0024345/sight-by-sound/blob/main/docs/RECONSTRUCTION.md",
     "Point map and handheld scans": "https://github.com/efrgdgr0024345/sight-by-sound/blob/main/docs/POINTS.md",
+    "iPhone measurement experiment": "https://github.com/efrgdgr0024345/sight-by-sound/blob/main/ios/README.md",
     "Room integration": "https://github.com/efrgdgr0024345/sight-by-sound/blob/main/docs/ROOMS.md",
     "Project rules": "https://github.com/efrgdgr0024345/sight-by-sound/blob/main/PROJECT_RULES.md",
     "Lessons and replay instructions": "https://github.com/efrgdgr0024345/sight-by-sound/blob/main/LESSONS_LEARNED.md",

@@ -1,4 +1,4 @@
-import {readEstimate,openMaps,readPoints,roomPoints,sources} from './point-map.js?v=26'
+import {readEstimate,openMaps,readPoints,roomPoints,sources} from './point-map.js?v=27'
 
 const $=id=>document.getElementById(id)
 const canvas=$('plot'),ctx=canvas.getContext('2d')
@@ -309,6 +309,11 @@ async function choose(){
         'This scan starts at the phone’s initial position. X runs right, Y runs toward you at the start and height runs up. Tracking can drift.':
         'This file has not changed any saved rooms.')
     }
+    if(map.frame==='local' && map.points.length===2){
+      const [a,b]=map.points
+      const distance=Math.hypot(a.x-b.x,a.y-b.y,a.height-b.height)
+      $('notice').textContent='Approximate straight-line distance '+distance.toFixed(2)+' m. '+$('notice').textContent
+    }
     if(file && example){
       $('notice').textContent='Synthetic demonstration. These points are generated for practice and are separate from your saved maps.'
       $('mode').textContent='Synthetic example'
@@ -400,7 +405,7 @@ if(embedded){
 
 async function setup(){
   if(!await navigator.xr?.isSessionSupported('immersive-ar'))throw Error()
-  const {walk}=await import('./handheld.js?v=26')
+  const {walk}=await import('./handheld.js?v=27')
   $('support').textContent='Scan without warning taps. Use a sighted helper. AR is available. The browser must also offer depth or surface tracking. Depth samples the whole view. Sparse mode measures the centre cross only.'
   const button=$('scan')
   button.disabled=false

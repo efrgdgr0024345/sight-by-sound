@@ -46,6 +46,12 @@ Every displayed point carries source (feature, object or camera), id, name, x, y
 
 A snapshot can be reopened in Point map for inspection. It cannot initialise a measured room or restore a tracking session. Keep the lab tab open and use Pause updates to retain matching data across a live interruption. Stop mapping releases the workers. Clear also removes the snapshot from the page. Starting a new map replaces the previous one. No automatic saving, peer transmission, review ZIP inclusion or use in warning cues.
 
+## Frame overlay
+
+Build 27 adds optional ratio (the image width divided by height) and matchedIds (an array of existing feature IDs matched in this sample) to sbs.estimate/1. The ordinary point viewer ignores them. Call projections(scene) on a trusted mapper result to get normalised top-left x and y, id, optional object label and refined flag. With no pose, loss of tracking or missing projection metadata it returns an empty list. It only includes matched features and current object hypotheses in front of the camera and inside the image. Do not project old files onto new scenes. The same approximate focal length is used in both directions, so visual overlap cannot independently establish position accuracy.
+
+The lab keeps a single in-flight copy of the detector image. It draws the matching sequence on its own processed preview. White means matched, green means triangulation has updated the feature and amber identifies a current object guess. Live marks expire one second after local mapping submission. The displayed processing time excludes capture, transport and detection. Pause, stop, expiry and the end of replay clear the preview. A photo remains for inspection up to Clear or replacement. A lost observation displays the analysed image without marks. No image enters the estimate JSON, room history, peer connection or review archive through this adapter.
+
 ## What the estimates mean
 
 - The first pass uses an approximate pinhole focal length of 0.8 times the longer image side and a bounded relative shape from the depth model. The initial translation and orientation are arbitrary. Zoom, stabilisation, lens distortion and unknown camera calibration can all bias the result.
@@ -57,5 +63,7 @@ A snapshot can be reopened in Point map for inspection. It cannot initialise a m
 ## Verify
 
 Run `node --test test_reconstruction.mjs`. With Chromium and Playwright, run `python3 test_lab_map.py URL photo.png clip.mp4` on a short public clip with a textured static background. Use `python3 test_map.py URL photo.jpg --map-feed` for the simulated phone connection. Serve the checkout and use a trailing slash. The object and depth runtimes need network access. The optional --model argument to test_lab_map.py accepts the exact pinned depth file for local testing.
+
+Run `python3 test_mapping_video.py URL xyz.mp4 desk.mp4 room.mp4` to count accepted and lost observations, refined features, object IDs and peak camera displacement in relative units. Pass local videos on a trusted test deployment. The optional --model argument works as above. Reanalysis samples in real time, so counts vary with hardware and model load. The script does not fit motion-capture ground truth or store pixels. See [video trial findings](../LESSONS_LEARNED.md#build-27-video-trials-and-measurement).
 
 Before physical use, compare independent measurements against estimated camera motion and object spans on a supervised route. Test changes of angle, lighting, repeated objects, occlusion, moving people, interruptions and revisits. Keep normal mobility aids in use. The experiment cannot establish a safe path.

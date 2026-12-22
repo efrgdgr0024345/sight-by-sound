@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {createReconstruction,frameSchema,locate,triangulate,sizeHints} from './reconstruction.js'
+import {createReconstruction,frameSchema,locate,triangulate,sizeHints,projections} from './reconstruction.js'
 import {readEstimate,readPoints} from './point-map.js'
 
 const pose={R:[[1,0,0],[0,1,0],[0,0,1]],t:[0,0,0]}
@@ -104,4 +104,25 @@ test('a tentative cup cannot supply a scale and replay cannot modify a live map'
   assert.equal(result.points.filter(p=>p.source==='object').length,2)
   assert.deepEqual(result.hints,[])
   assert.throws(()=>update({...frame(2),source:'replay'}),/Source changed/)
+})
+
+test('project only associated features and visible objects on the analysed image',()=>{
+  const update=createReconstruction()
+  const cup={label:'cup',x:.25,y:.35,w:.1,h:.1,score:.9}
+  const initial=update(frame(1,0,[cup]))
+  const [mark]=projections(initial)
+  assert.equal(mark.label,'cup')
+  assert.ok(Math.abs(mark.x-.25)+Math.abs(mark.y-.35)<1e-6)
+  const next=update(frame(2,8))
+  assert.equal(projections(next).length,next.matched)
+  assert.ok(projections(next).every(p=>!p.label))
+  assert.deepEqual(projections({...next,state:'lost'}),[])
+  assert.deepEqual(projections({...next,pose:null}),[])
+  assert.deepEqual(projections({...next,matchedIds:undefined}),[])
+  const point={source:'feature',id:8,x:.2,y:-1,height:.1}
+  const sample={...next,points:[point],matchedIds:[8],ratio:.5,pose}
+  const [p]=projections(sample)
+  assert.ok(Math.abs(p.x-.82)+Math.abs(p.y-.42)<1e-6)
+  assert.deepEqual(projections({...sample,pose:{...pose,t:[0,0,-2]}}),[])
+  assert.deepEqual(projections({...sample,pose:{...pose,t:[1,0,0]}}),[])
 })

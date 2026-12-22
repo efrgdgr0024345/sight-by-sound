@@ -38,6 +38,7 @@ with sync_playwright() as pw:
     p.wait_for_function("document.querySelector('#mapProgress').textContent.includes('Photo estimate')",timeout=100000)
     rendered(p.frame_locator('#sceneView'))
     data=download()
+    assert p.is_visible("#mapPreview") and "First view" in p.inner_text("#previewInfo")
     assert data['schema']=='sbs.estimate/1' and data['depth'] and data['state']=='initial'
     assert len(data['points'])>30 and any(q['source']=='object' for q in data['points'])
     assert all('desc' not in q and 'rgba' not in q for q in data['points'])
@@ -48,8 +49,10 @@ with sync_playwright() as pw:
     other.wait_for_function("document.querySelector('#mode').textContent.includes('relative units')")
     rendered(other)
     assert other.is_disabled('#save')
+    assert 'straight-line distance' not in other.inner_text('#notice')
     other.close()
     p.click('#mapClear')
+    assert p.is_hidden("#mapPreview") and p.evaluate("mapPreview.width===0")
     p.set_input_files('#clipInput',args.clip)
     p.click('#mapStart')
     p.wait_for_function("document.querySelector('#mapProgress').textContent.includes('Ready')",timeout=80000)
@@ -58,10 +61,12 @@ with sync_playwright() as pw:
     p.wait_for_function("document.querySelector('#mapProgress').textContent.includes('Analysis ended')",timeout=75000)
     rendered(p.frame_locator('#sceneView'))
     replay=download()
+    assert p.is_hidden("#mapPreview") and len(replay["matchedIds"])==replay["matched"]
     print('Replay',replay['seq'],'sampled,',replay['accepted'],'accepted,',replay['matched'],'matched at end',flush=True)
     assert replay['accepted']>=3 and replay['state'] in ('tracking','lost')
     assert not p.evaluate("localStorage.getItem('sbs.rooms.v1')")
     p.click('#mapClear')
+    assert p.is_hidden("#mapPreview") and p.evaluate("mapPreview.width===0")
     assert p.is_hidden('#sceneView') and p.is_disabled('#mapSave')
     assert not errors,errors
     browser.close()

@@ -47,6 +47,12 @@ The first return per 12 cm cell is kept, up to 60,000 per scan. This reduces dup
 
 The viewer stores finished handheld scans separately in IndexedDB database sbs.point-maps, store scans. A failed write leaves a temporary copy for download. Delete removes the selected local scan. Clearing browser data can erase all history. Download includes the whole selected map, including filtered observations, names and times. Protect exported files. Room measurements stay in the room store. No scan is added to the recording library or used for warnings.
 
+## Two-point measurement
+
+In a WebXR scan, Mark start and Mark end use the centre cross. The ruler takes the centre pixel from CPU depth or a tracked viewer hit 0.25 to 6 m away. It requires three consecutive readings from the same source within 3 cm of one another, with gaps up to 400 ms. A mark expires after 250 ms without a fresh sample. The endpoints are averages of raw local 3D coordinates before grid filtering. Report their straight-line distance, including height. This stability check cannot distinguish a foreground edge from a wall behind it. A tracking interruption cancels the pending start. Pause and reset clear the ruler. The reading is transient and does not change the scan format.
+
+The [native iPhone experiment](../ios/README.md) instead raycasts onto detected plane geometry and supplies a local snapshot with two surface points. The viewer shows the 3D separation for any validated local snapshot with exactly two points. Test with [this synthetic pair](../ios/example.json). Never apply this operation to an ordinary video, a laptop estimate, unknown heights or different scans. Always check against independent measurements. Display precision is not an accuracy guarantee.
+
 ## Testing
 
 Run `node --test test_points.mjs` and `python3 test_points.py http://127.0.0.1:3000/` with the repository served locally. Simulated poses test projection, tracking loss, reset, sparse capture, storage and UI. A normal video lacks XR pose and metric depth, so it cannot validate this producer. On supported hardware, first test seated with a sighted helper. Aim down, forward and up at independently measured stationary targets. Check repeated returns, blank surfaces, tracking loss, false surfaces, orientation changes and drift. Avoid people. This prototype has no loop closure, permanent street positioning, cross-session registration or validated navigation function.

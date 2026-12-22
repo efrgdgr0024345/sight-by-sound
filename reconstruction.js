@@ -223,6 +223,24 @@ export function sizeHints(current){
   return hints
 }
 
+// Only reproject landmarks actually matched in this view. Never draw a
+// previously visible object through a wall or across a tracking interruption.
+export function projections(scene){
+  const {pose,ratio,matchedIds}=scene
+  if(!pose || !ratio || scene.state==='lost' || !matchedIds)return []
+  const ids=new Set(matchedIds),out=[]
+  const fx=.8*Math.max(1,1/ratio),fy=fx*ratio
+  for(const point of scene.points){
+    if(point.source==='feature'? !ids.has(point.id) : point.source!=='object' || !point.visible)continue
+    const uv=image(pose,[point.x,-point.height,-point.y])
+    if(!uv)continue
+    const x=.5+uv[0]*fx,y=.5+uv[1]*fy
+    if(x>=0 && x<=1 && y>=0 && y<=1)
+      out.push({x,y,id:point.id,label:point.source==='object'?point.name:null,refined:point.views>1})
+  }
+  return out
+}
+
 export function createReconstruction(){
   const keyframes=[identity()]
   let pose=identity(),landmarks=[],objects=[],ratio,source,lastSeq=0,accepted=0,nextId=1,cameraKnown=false
@@ -293,7 +311,7 @@ export function createReconstruction(){
         views:l.views,time:l.time,...(l.name?{width:l.width??null,size:l.size??null,score:l.score,clipped:l.clipped,visible:l.seq===seq}:{})
       }))
       if(cameraKnown)points.push({...coords(centre(pose)),source:'camera',name:'Camera estimate',id:0,time,views:1})
-      return {schema:sceneSchema,state,source,seq,accepted,time,matched:matches.length,depth:!!depth,
+      return {schema:sceneSchema,state,source,seq,accepted,time,ratio,matchedIds:matches.map(m=>m.l.id),matched:matches.length,depth:!!depth,
         // Row-major world-to-camera rotation and translation, in native camera axes.
         pose:cameraKnown?{R:pose.R.map(row=>[...row]),t:[...pose.t]}:null,
         direction:cameraKnown?coords(pose.R[2]):null,points,hints}

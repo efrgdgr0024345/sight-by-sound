@@ -31,6 +31,7 @@ For example, a new native phone pose provider involves world, rooms, the provide
 | Live studio → rooms | [Sightings and lifecycle](ROOMS.md) | Disable memory on failure and continue live detection |
 | Studio → lab map → reconstruction | [sbs.observations/1](RECONSTRUCTION.md) with aligned detector boxes, pixels and optional relative depth | Skip busy frames and reject mixed sources |
 | Reconstruction → points | [sbs.estimate/1](RECONSTRUCTION.md) in arbitrary scene units | Freeze geometry on tracking loss. Never label estimates as metric points |
+| Native iPhone → points | [User-exported ARKit endpoints](../ios/README.md) in one local sbs.points/1 snapshot | Reject invalid coordinates. Never combine sessions or assume a transform to video |
 | Handheld → points | [sbs.points/1](POINTS.md) in a single local frame | Skip untracked frames. End on reference reset |
 | Rooms and world → points | Selected room, metric surveys and plan-only records. Read-only adapter | Preserve missing heights and omit unmeasured pixels |
 | XR or external file → world → rooms | [sbs.survey/1](WORLD_MAP.md) | Reject incompatible surveys before mutating storage |

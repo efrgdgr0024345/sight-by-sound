@@ -83,6 +83,21 @@ The public [scikit-image coffee photograph](https://github.com/scikit-image/scik
 
 A 61-second local reanalysis of the Intel hallway video accepted 161 of 173 sampled mapping frames in one run. A simulated paired stream with a stationary photograph recovered the same view after pause and resume. Neither test measured a walking phone trajectory. The separate warning regression on Chromium 156 scheduled centre taps at 6.27, 7.79 and 8.85 s in the first approach. The empty interval was quiet. Seven taps from 22.05 to 24.88 s switched between centre, right and left for the pair. The 12–22 s retreat clip produced no taps. The late first warning remains unresolved. A mapping match says nothing about a safe route.
 
+## Build 27 video trials and measurement
+
+Five public clips ran through the laptop lab in Chromium 156 with object detection and relative depth. The instrumented runs replayed the same Build 26 observations through Build 27. Every sample kept the same tracking state, match count and acceptance count. The first image counts as accepted. Reanalysis is asynchronous, so independent runs sample different images. These figures describe one captured set.
+
+- [TUM RGB-D Freiburg 1](https://cvg.cit.tum.de/data/datasets/rgbd-dataset/download) colour videos were transcoded to H.264. XYZ accepted 46/67 samples, with 78 features updated by parallax still present at the end. Six TV IDs accumulated. Object counts and persistent identity are unreliable.
+- Desk accepted 1/47 and the first 28 seconds of room accepted 2/71. The room estimate last updated around 3.16 s. In an earlier run both tracked only their first frame. The displayed clouds stayed frozen through most of the motion.
+- A separate Build 27 desk replay stretched fivefold accepted 94/253. More overlap helped, but 159 sampled images still failed. Collecting a denser stream of tracked poses and synchronised sensor data is a priority.
+- Intel fixed-camera controls accepted 56/61 samples in the first 27 s of the hallway and 22/22 in the 12–22 s retreat excerpt. No features earned parallax credit at the end. Peak false displacement was 0.0335 and 0.0038 scene units respectively. Static success does not validate handheld performance.
+
+The TUM motion-capture data was reserved for evaluation. Matching timestamped RGB frames to the AVI and interpolating times gave approximate reference poses. After fitting one global scale, rotation and translation to accepted positions on the same run, camera position RMS differences were about 5 cm for XYZ and 26 cm for slow desk. These optimistic figures exclude all lost samples and include clock uncertainty. They do not estimate object or distance accuracy. A trial displacement filter raised XYZ acceptance to 64/67 while RMS difference rose to 13 cm on that different accepted set. It was left out.
+
+Separate camera replay on Chromium 156 scheduled centre taps at 6.39, 7.75 and 8.80 s on approach. The empty interval was quiet. Six requests from 22.08 to 24.70 s included centre, right and left for the approaching pair. No taps occurred in the 12–22 s retreat excerpt. The first warning remains late. No headphones or walking user were tested.
+
+Simulated WebXR depth and surface measurements returned 1.25 m and 0.75 m. A synthetic two-endpoint file supplied a 1.30 m check. The native iPhone source and Xcode project received structural checks only. Physical distance, phone tracking, spoken feedback and navigation remain unverified.
+
 ## Reproduce the test
 
 The [replay script](test_video.py) uses Chromium and Python Playwright. It holds the opening frame during model loading, then plays the selected segment at normal speed through a canvas camera stream. The deployed detector and tapping code run unchanged. The script observes the overlay statistics and Web Audio starts. It does not measure Bluetooth latency. Use public footage on a trusted page only.

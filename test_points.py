@@ -27,8 +27,8 @@ with sync_playwright() as pw:
           requestAnimationFrame(fn){
             requestAnimationFrame(now=>fn(now,{
               getViewerPose:()=>window.trackingLost?null:{emulatedPosition:false,transform,views:[view]},
-              getDepthInformation:()=>({getDepthInMeters:(x,y)=>2+x*.4}),
-              getHitTestResults:()=>[{getPose:()=>({transform:{position:{x:1,y:-1,z:-1}}})}]
+              getDepthInformation:()=>({getDepthInMeters:(x,y)=>2+x*.4+(window.extra||0)}),
+              getHitTestResults:()=>[{getPose:()=>({transform:{position:{x:1+(window.offset||0),y:-1,z:-1}}})}]
             }))
           }
         })
@@ -47,8 +47,15 @@ with sync_playwright() as pw:
     wait('empty','No saved')
     page.click('#scan')
     wait('walkStatus','Depth scan')
+    page.click('#walkMark')
+    wait('walkReading','Start marked')
+    page.evaluate('window.extra=1.25')
+    page.click('#walkMark')
+    wait('walkReading','1.25 m')
+    page.click('#walkMark')
     page.evaluate('window.trackingLost=true')
     wait('walkStatus','Tracking lost')
+    assert page.is_disabled('#walkMark') and page.inner_text('#walkMark')=='Mark start'
     page.click('#walkPause')
     wait('walkStatus','Paused')
     page.click('#walkFinish')
@@ -77,12 +84,21 @@ with sync_playwright() as pw:
     assert 'Height -1 m' in page.inner_text('#detail')
     page.click('#scan')
     wait('walkStatus','Sparse scan')
+    page.click('#walkMark')
+    page.evaluate('window.offset=.75')
+    page.click('#walkMark')
+    wait('walkReading','0.75 m')
+    page.click('#walkReset')
+    wait('walkReading','Hold the cross')
     page.evaluate("space.dispatchEvent(new Event('reset'))")
     wait('message','interrupted')
     assert page.locator('#room option').count()==2
     page.on('dialog',lambda d:d.accept())
     page.click('#delete')
     page.wait_for_function("document.querySelector('#room').length===1")
+    page.set_input_files('#file','ios/example.json')
+    wait('notice','1.30 m')
+    wait('count','2 of 2 points')
     page.set_input_files('#file','examples/survey.json')
     wait('mode','File preview')
     wait('count','3 of 3 points')

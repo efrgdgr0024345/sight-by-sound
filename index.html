@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-build="26">
+<html lang="en" data-build="27">
 <meta charset="utf-8">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -216,6 +216,7 @@ body.expanded{overflow:hidden}
 #scenePanel p,#scenePanel button{font-size:15px}
 #scenePanel button{padding:10px;min-height:44px}
 #scenePanel #mapStart{background:#102f32;color:white}
+#mapPreview{width:min(100%,640px);max-height:50vh;object-fit:contain;background:#0e282b;border-radius:12px}
 #sceneView{border:0;width:100%;height:740px;display:block}
 #mapProgress{color:#075d48;font-weight:bold}
 #sceneSizes{font-size:15px;max-height:220px;overflow:auto}
@@ -268,14 +269,14 @@ body.expanded{overflow:hidden}
 </style>
 <main>
 <header><a class="projectTab" href="./public.php">Project</a><span>◖))) Sight by Sound</span><small>SHOKZ S661</small></header>
-<div id="release"><span id="version" role="status">Build 26 · Loading…</span><a id="reload" href="./index.html?v=26">Reload latest</a></div>
+<div id="release"><span id="version" role="status">Build 27 · Loading…</span><a id="reload" href="./index.html?v=27">Reload latest</a></div>
 <nav id="links" aria-label="Setup">
-<a href="./index.html?v=26">Single device</a>
-<a href="./index.html?laboratory&amp;v=26">Laptop lab</a>
-<a href="./index.html?camera&amp;v=26">Phone camera</a>
-<a id="adminTab" href="./index.html?laboratory&amp;admin&amp;v=26">Admin</a>
+<a href="./index.html?v=27">Single device</a>
+<a href="./index.html?laboratory&amp;v=27">Laptop lab</a>
+<a href="./index.html?camera&amp;v=27">Phone camera</a>
+<a id="adminTab" href="./index.html?laboratory&amp;admin&amp;v=27">Admin</a>
 <a id="surveyLink" href="#roomMap" hidden>Room map</a>
-<a href="./point-map.html?v=26" target="_blank" rel="noopener">Point map ↗</a>
+<a href="./point-map.html?v=27" target="_blank" rel="noopener">Point map ↗</a>
 </nav>
 <section id="library" hidden aria-labelledby="libraryTitle">
 <div class="row"><h2 id="libraryTitle" tabindex="-1">Recording admin</h2><button id="closeLibrary">Close</button></div>
@@ -411,6 +412,8 @@ body.expanded{overflow:hidden}
 </div>
 <p id="mapProgress" role="status">Start mapping before or during analysis. Wait for the model before playing short clips.</p>
 <p id="mapQuality"></p>
+<canvas id="mapPreview" hidden aria-label="Matching map features on the latest processed image"></canvas>
+<p id="previewInfo"></p>
 <p class="hint">Distances use arbitrary scene units (u). The first view is the origin. A detected cup may suggest scale, but identity, size and support are uncertain. No navigation or tapping decisions use these estimates.</p>
 <div id="sceneSizes"></div>
 <iframe id="sceneView" title="Estimated scene in relative units" hidden></iframe>
@@ -445,7 +448,7 @@ body.expanded{overflow:hidden}
 <p id="surveyTotal"></p>
 <p id="surveyStatus" role="status"></p>
 </details>
-<p><a id="viewPoints" target="_blank" rel="noopener" href="./point-map.html?v=26">Open this room’s 3D point map in a new tab ↗</a></p>
+<p><a id="viewPoints" target="_blank" rel="noopener" href="./point-map.html?v=27">Open this room’s 3D point map in a new tab ↗</a></p>
 <div class="planGrid">
 <div>
 <h3 id="planTitle">Floor plan</h3>
@@ -822,7 +825,7 @@ if(new URLSearchParams(location.search).has('review')){
   window.addEventListener('pagehide',stopFile)
   window.addEventListener('error',e=>{
     if(e.target===get('appModule')){
-      get('version').textContent='Build 26 · Code failed to load'
+      get('version').textContent='Build 27 · Code failed to load'
       trace('App module failed',{},new Error('Check network and JavaScript module loading'))
       get('status').textContent='Camera controls failed to load. Reload the page or try the file test.'
     }
@@ -832,5 +835,5 @@ if(new URLSearchParams(location.search).has('review')){
   get('downloadFile').href=URL.createObjectURL(tapFile())
 })()
 </script>
-<script id="appModule" type="module" src="./app.js?v=26"></script>
+<script id="appModule" type="module" src="./app.js?v=27"></script>
 </html>

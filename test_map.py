@@ -14,8 +14,8 @@ with sync_playwright() as pw:
     errors=[]
     p.on('pageerror',lambda e:errors.append(str(e)))
     p.set_default_timeout(12000)
-    p.goto(sys.argv[1]+'?laboratory&v=26')
-    p.get_by_text('Build 26 · Current',exact=True).wait_for()
+    p.goto(sys.argv[1]+'?laboratory&v=27')
+    p.get_by_text('Build 27 · Current',exact=True).wait_for()
     p.click('#mapLink')
     for selector,value in [('roomName','Test room'),('roomWidth','5'),('roomLength','4')]:
         p.fill('#'+selector,value)
@@ -84,8 +84,10 @@ with sync_playwright() as pw:
         if mapping:
             p.wait_for_function("document.querySelector('#mapQuality').textContent.includes('live ·')",timeout=30000)
             p.wait_for_function("document.querySelector('#mapProgress').textContent.includes('Comparing views')")
+            p.wait_for_function("!mapPreview.hidden && previewInfo.textContent.includes('White matches')")
             p.click('#mapPause')
             assert 'Paused' in p.inner_text('#mapProgress')
+            assert p.is_hidden("#mapPreview")
             p.click('#mapPause')
             p.wait_for_function("document.querySelector('#mapProgress').textContent.includes('Comparing views')")
             print('Live map, pause and same-view recovery passed',p.inner_text('#mapQuality'))
@@ -116,6 +118,7 @@ with sync_playwright() as pw:
         p.click('#stop')
         if mapping:
             assert 'Paused' in p.inner_text('#mapProgress')
+            assert p.is_hidden("#mapPreview")
             p.click('#mapStop')
         assert 'No alignment' in p.inner_text('#floorStatus')
         print('Object names, scores, calibrated estimate, separate map storage and alignment reset passed')

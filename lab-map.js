@@ -1,6 +1,6 @@
 // The studio hands off one aligned image and its detection list at a time.
 // Optional workers never block the tap loop or write room or review data.
-import {frameSchema} from './reconstruction.js?v=26'
+import {frameSchema,projections} from './reconstruction.js?v=27'
 const $=id=>document.getElementById(id)
 
 export function observation(source,boxes,ratio,seq,time,context,origin){
@@ -15,7 +15,52 @@ export function createLabMap({photoBoxes,download}){
   const canvas=document.createElement('canvas')
   canvas.width=160;canvas.height=120
   const context=canvas.getContext('2d',{willReadFrequently:true})
-  let active,latest
+  const preview=$('mapPreview'),info=$('previewInfo')
+  const buffer=document.createElement('canvas')
+  let active,latest,expiry
+  function clearPreview(message=''){
+    clearTimeout(expiry)
+    preview.hidden=true
+    preview.width=0
+    info.textContent=message
+  }
+  function showPreview(data){
+    const job=active,delay=Math.round(performance.now()-job.capture)
+    clearPreview()
+    if(job.paused || job.skipPreview || data.seq!==job.seq || (data.source==='live' && delay>=1000)){
+      buffer.width=0
+      if(!job.paused)info.textContent='Waiting for a fresh frame.'
+      return
+    }
+    preview.width=buffer.width
+    preview.height=buffer.height
+    const g=preview.getContext('2d')
+    g.drawImage(buffer,0,0)
+    buffer.width=0
+    g.lineWidth=2
+    g.strokeStyle='#061b25'
+    g.font='bold 15px sans-serif'
+    for(const mark of projections(data)){
+      const x=mark.x*preview.width,y=mark.y*preview.height
+      g.fillStyle=mark.label?'#ffcf65':mark.refined?'#6affc4':'white'
+      g.beginPath()
+      g.arc(x,y,mark.label?6:3,0,2*Math.PI)
+      g.fill()
+      g.stroke()
+      if(mark.label){
+        const text=mark.label+' #'+mark.id+'?'
+        const left=Math.max(2,Math.min(x+8,preview.width-g.measureText(text).width-2))
+        g.strokeText(text,left,Math.max(16,y-6))
+        g.fillText(text,left,Math.max(16,y-6))
+      }
+    }
+    preview.hidden=false
+    info.textContent='Processed frame '+data.seq+' · '+delay+' ms mapping time · '+
+      (data.state==='lost'?'Tracking lost. Overlay off.':
+       data.state==='initial'?'First view. Amber labels are object guesses.':
+       'White matches · Green matches refined by movement · Amber object guesses')
+    if(data.source==='live')expiry=setTimeout(()=>clearPreview('Waiting for a fresh frame.'),1000-delay)
+  }
   panel.hidden=false
   $('sceneLink').onclick=()=>{panel.open=true}
   $('mapImage').type='file'
@@ -27,7 +72,10 @@ export function createLabMap({photoBoxes,download}){
     $('mapClear').disabled=!active && !latest
     $('mapSave').disabled=!latest?.points.length
   }
-  function stop(text){
+  function stop(text,keepPhoto=false){
+    if(!keepPhoto)clearPreview()
+    buffer.width=0
+    context.clearRect(0,0,160,120)
     if(active){
       clearTimeout(active.timer)
       active.depth?.terminate()
@@ -49,10 +97,11 @@ export function createLabMap({photoBoxes,download}){
   }
   viewer.onload=send
   function display(data){
+    showPreview(data)
     latest=data
     if(viewer.hidden){
       viewer.hidden=false
-      viewer.src='./point-map.html?v=26&estimate'
+      viewer.src='./point-map.html?v=27&estimate'
     }else send()
     const refined=data.points.filter(p=>p.source==='feature' && p.views>1).length
     const position=data.points.find(p=>p.source==='camera')
@@ -82,7 +131,7 @@ export function createLabMap({photoBoxes,download}){
     sync()
     const fail=message=>{if(active===job)stop(message)}
     try{
-      job.engine=new Worker(new URL('./reconstruction.js?v=26',import.meta.url),{type:'module'})
+      job.engine=new Worker(new URL('./reconstruction.js?v=27',import.meta.url),{type:'module'})
       job.engine.onerror=()=>fail('Mapping worker unavailable. Analysis can continue.')
       job.engine.onmessage=({data})=>{
         if(active!==job)return
@@ -90,7 +139,7 @@ export function createLabMap({photoBoxes,download}){
         if(data.error)return fail(data.error)
         job.busy=false
         display(data)
-        if(photo)stop('Photo estimate · One view cannot resolve true depth or scale.'+(job.noObjects?' Detector unavailable.':''))
+        if(photo)stop('Photo estimate · One view cannot resolve true depth or scale.'+(job.noObjects?' Detector unavailable.':''),true)
         else if(!job.paused)status.textContent=data.state==='lost'?'Searching for known features…':
           data.state==='initial'?'Provisional first view · move slowly to gather more evidence.':'Comparing views with the existing map.'
       }
@@ -117,13 +166,19 @@ export function createLabMap({photoBoxes,download}){
         job.depth.postMessage(job.pending.rgba)
         job.timer=setTimeout(fallback,12000)
       }
-      job.submit=packet=>{
+      job.submit=(packet,image)=>{
+        job.capture=performance.now()
+        job.skipPreview=false
+        buffer.width=Math.round(640*Math.min(1,packet.ratio))
+        buffer.height=Math.round(buffer.width/packet.ratio)
+        buffer.getContext('2d').drawImage(image,0,0,buffer.width,buffer.height)
+        context.clearRect(0,0,160,120)
         job.busy=true
         job.pending=packet
         request()
       }
       status.textContent='Loading depth model locally…'
-      job.depth=new Worker(new URL('./motion.js?v=26',import.meta.url),{type:'module'})
+      job.depth=new Worker(new URL('./motion.js?v=27',import.meta.url),{type:'module'})
       job.depth.onerror=fallback
       job.depth.onmessage=({data})=>{
         if(job!==active || !job.depth)return
@@ -141,6 +196,9 @@ export function createLabMap({photoBoxes,download}){
     }catch{fail('Mapping unavailable in this browser.')}
   }
   function pause(){
+    clearPreview()
+    buffer.width=0
+    active.skipPreview=true
     active.paused=true
     sync()
     status.textContent='Paused · last camera estimate only. Resume from a familiar view of the same scene or stop to release feature data.'
@@ -172,7 +230,7 @@ export function createLabMap({photoBoxes,download}){
       bitmap.close()
       let boxes=[]
       try{boxes=await photoBoxes(image)}catch{job.noObjects=true}
-      if(job===active)job.submit(observation(image,boxes,image.width/image.height,1,Date.now(),context,'photo'))
+      if(job===active)job.submit(observation(image,boxes,image.width/image.height,++job.seq,Date.now(),context,'photo'),image)
     }catch{if(job===active)stop('Unable to map this image. Try a different photo.')}
   }
   return {
@@ -180,7 +238,7 @@ export function createLabMap({photoBoxes,download}){
       if(!active || active.paused || active.photo || active.busy || !active.ready || performance.now()-active.last<220)return
       try{
         active.last=performance.now()
-        active.submit(observation(image,boxes,ratio,++active.seq,Date.now(),context,origin))
+        active.submit(observation(image,boxes,ratio,++active.seq,Date.now(),context,origin),image)
       }catch{stop('Frame unavailable. Camera analysis continues.')}
     },
     end(){

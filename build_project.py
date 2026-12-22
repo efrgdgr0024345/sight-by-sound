@@ -61,6 +61,7 @@ def build():
             "World map contract": REPO + "/blob/main/docs/WORLD_MAP.md",
             "Laptop mapping contracts": REPO + "/blob/main/docs/RECONSTRUCTION.md",
             "Point map and handheld scans": REPO + "/blob/main/docs/POINTS.md",
+            "iPhone measurement experiment": REPO + "/blob/main/ios/README.md",
             "Room integration": REPO + "/blob/main/docs/ROOMS.md",
             "Project rules": REPO + "/blob/main/PROJECT_RULES.md",
             "Lessons and replay instructions": REPO + "/blob/main/LESSONS_LEARNED.md",

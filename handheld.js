@@ -32,6 +32,46 @@ export function collector(start,limit=60000,matrix){
   return {points,add}
 }
 
+const separation=(a,b)=>Math.hypot(...a.map((x,i)=>x-b[i]))
+
+// Measurement uses raw tracked points, before the scan's 12 cm grid filter.
+// A steady target reduces jitter. It cannot establish physical accuracy.
+export function ruler(){
+  let samples=[],last=-Infinity,origin,kind
+  function reset(){
+    samples=[]
+    origin=kind=undefined
+  }
+  function observe(point,source,now){
+    if(!point || !point.every(Number.isFinite)){
+      samples=[]
+      return
+    }
+    if(now-last>400 || source!==kind || samples.some(p=>separation(p,point)>.03))samples=[]
+    last=now
+    kind=source
+    samples.push(point)
+    if(samples.length>3)samples.shift()
+  }
+  function target(now){
+    if(samples.length<3 || now-last>250)return null
+    return [0,1,2].map(i=>(samples[0][i]+samples[1][i]+samples[2][i])/3)
+  }
+  function mark(now){
+    const p=target(now)
+    if(!p)return null
+    samples=[]
+    if(!origin){
+      origin=p
+      return {start:true}
+    }
+    const metres=separation(p,origin)
+    reset()
+    return {metres}
+  }
+  return {reset,observe,mark,ready:now=>!!target(now),started:()=>!!origin}
+}
+
 export async function walk(overlay){
   const get=id=>overlay.querySelector('#'+id)
   const status=get('walkStatus'), count=get('walkCount'), finish=get('walkFinish')
@@ -70,21 +110,40 @@ export async function walk(overlay){
     finish.disabled=true
     finish.onclick=()=>stop('save')
     get('walkDiscard').onclick=()=>stop('discard')
-    const pause=get('walkPause')
+    const pause=get('walkPause'),measure=ruler(),mark=get('walkMark'),reading=get('walkReading')
+    function resetMeasure(){
+      measure.reset()
+      mark.textContent='Mark start'
+      mark.disabled=true
+      reading.textContent='Hold the cross steady on each endpoint.'
+    }
+    resetMeasure()
+    get('walkReset').onclick=resetMeasure
+    mark.onclick=()=>{
+      if(paused || closing || session.visibilityState!=='visible')return
+      const result=measure.mark(performance.now())
+      mark.disabled=true
+      if(!result)return
+      mark.textContent=result.start?'Mark end':'Mark start'
+      reading.textContent=result.start?'Start marked. Aim at the second point.':
+        'Approximate straight-line distance '+result.metres.toFixed(2)+' m'
+    }
     pause.textContent='Pause'
     pause.onclick=()=>{
       paused=!paused
+      resetMeasure()
       pause.textContent=paused?'Resume':'Pause'
     }
     function sample(frame,pose){
       const time=Date.now()
       cloud??=collector(xyz(pose.transform.position),60000,pose.transform.matrix)
       const view=pose.views[0]
-      let found=false
+      let found=false,centre
       if(depth && view){
         try {
           const info=frame.getDepthInformation(view)
           if(info){
+            centre=unproject(view,.5,.5,info.getDepthInMeters(.5,.5))
             const cols=20,rows=14
             for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){
               const u=(i+.25+.5*(sequence%2))/cols,v=(j+.25+.5*((sequence>>1)%2))/rows
@@ -95,14 +154,23 @@ export async function walk(overlay){
           }
         } catch {/* Transient depth loss may leave hit testing available. */}
       }
-      if(found)return 'Depth scan · Move slowly'
-      if(hits){
+      let source='depth'
+      if(!centre && hits){
         const hit=frame.getHitTestResults(hits)[0]?.getPose(local)
         if(hit && !hit.emulatedPosition){
-          cloud.add(xyz(hit.transform.position),'surface',time)
-          return 'Sparse scan · Aim the cross at surfaces'
+          const point=xyz(hit.transform.position)
+          cloud.add(point,'surface',time)
+          const range=separation(point,xyz(pose.transform.position))
+          if(range>=.25 && range<=6){
+            source='surface'
+            centre=point
+          }
         }
       }
+      measure.observe(centre,source,performance.now())
+      mark.disabled=!measure.ready(performance.now())
+      if(found)return 'Depth scan · Move slowly'
+      if(centre)return 'Sparse scan · Aim the cross at surfaces'
       return 'No surface measured · Aim at a textured surface'
     }
     function tick(now,frame){
@@ -113,9 +181,15 @@ export async function walk(overlay){
         if(now-last>=180){
           last=now
           const pose=frame.getViewerPose(local)
-          const message=paused?'Paused':cloud?.points.length>=60000?'Point limit reached · Finish to save':
-            !pose || pose.emulatedPosition || session.visibilityState!=='visible'?'Tracking lost · Collection paused':
-            sample(frame,pose)
+          const lost=!pose || pose.emulatedPosition || session.visibilityState!=='visible'
+          const full=cloud?.points.length>=60000
+          if(lost || full){
+            if(measure.started())resetMeasure()
+            measure.observe(null)
+            mark.disabled=true
+          }
+          const message=paused?'Paused':full?'Point limit reached · Finish to save':
+            lost?'Tracking lost · Collection paused':sample(frame,pose)
           if(status.textContent!==message)status.textContent=message
           count.textContent=(cloud?.points.length??0).toLocaleString()+' points'
           finish.disabled=!cloud?.points.length

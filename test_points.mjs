@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {unproject,collector} from './handheld.js'
+import {unproject,collector,ruler} from './handheld.js'
 import {readPoints,roomPoints,openMaps} from './point-map.js'
 
 const room={name:'Office',width:4,length:3}
@@ -49,4 +49,25 @@ test('initial heading is fixed for an entire scan',()=>{
   c.add([0,0,-2],'depth',10)
   c.add([-3,1,0],'depth',20)
   assert.deepEqual(c.points.map(p=>[p.x,p.y,p.height]),[[2,0,0],[0,-3,1]])
+})
+
+test('measure stable raw points in one 3D frame and reject stale or interrupted readings',()=>{
+  const r=ruler()
+  const observe=(p,t,source='depth')=>r.observe(p,source,t)
+  const a=[0,1,-2],b=[.3,1.4,-3.2]
+  observe(a,0);observe(a,180);observe(b,360)
+  assert.equal(r.mark(360),null)
+  observe(a,540);observe(a,720);observe(a,900)
+  assert.equal(r.mark(1200),null)
+  observe(a,1500);observe(a,1680);observe(a,1860)
+  assert.ok(r.mark(1860).start)
+  observe(b,2040);observe(b,2220);observe(b,2400,'surface')
+  assert.equal(r.mark(2400),null)
+  observe(b,2580,'surface');observe(b,2760,'surface')
+  assert.ok(Math.abs(r.mark(2760).metres-1.3)<1e-6)
+  assert.equal(r.started(),false)
+  observe(a,3000);observe(a,3180);observe(null,3360);observe(a,3540)
+  assert.equal(r.ready(3540),false)
+  r.reset()
+  assert.equal(r.mark(3540),null)
 })
