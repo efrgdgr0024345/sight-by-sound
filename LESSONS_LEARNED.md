@@ -67,6 +67,10 @@ In a paired hallway test, a phone click and a laptop click created separate mark
 
 The detector assigned a cat label with a score of 0.84 to a still photograph of a white dog. The fixed-view projection test verified geometry and local storage using a controlled image. It did not measure physical accuracy. Keep candidate sightings distinct from confirmed placements, preserve corrections and avoid inferring that a named item has moved based solely on similar detector labels. Check a measured plan with `python test_map.py URL path/to/public-object.jpg` using a visible, detectable non-person subject.
 
+## Test shared recordings from a separate browser
+
+A signed-in admin session can hide broken sharing permissions. In a local Build 23 test, a signed-out mobile-sized browser opened a recorded hallway clip, reconstructed the overlay and stepped to the original scheduled tap. The review tool retrieved the same video bytes and matching tracking, tapping, performance, error and impact entries. Replacing and revoking links each blocked the previous URL. A recipient who already downloaded the video can still keep it.
+
 ## Reproduce the test
 
 The [replay script](test_video.py) uses Chromium and Python Playwright. It holds the opening frame during model loading, then plays the selected segment at normal speed through a canvas camera stream. The deployed detector and tapping code run unchanged. The script observes the overlay statistics and Web Audio starts. It does not measure Bluetooth latency. Use public footage on a trusted page only.

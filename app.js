@@ -1,4 +1,4 @@
-import {floorProjection,boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=22'
+import {floorProjection,boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=23'
 const $=s=>document.querySelector(s)
 const video=$('#field video'), status=$('#status'), volume=$('#volume'), growth=$('#growth')
 const zones=[...document.querySelectorAll('.zone')]
@@ -651,6 +651,7 @@ confirmAudio.onclick=()=>{
   confirmAudio.disabled=true
 }
 async function refreshDevices(){
+  if(params.has('review'))return
   const request=++generation
   let list=[]
   try{
@@ -736,7 +737,7 @@ function startDepth(){
     $('#depthState').textContent='Depth unavailable. Motion and edges still active.'
   }
   try{
-    worker=new Worker(new URL('./motion.js?v=22',import.meta.url),{type:'module'})
+    worker=new Worker(new URL('./motion.js?v=23',import.meta.url),{type:'module'})
     $('#depthState').textContent='Loading depth model and runtime…'
     watchdog=setTimeout(fail,90000)
     worker.onerror=fail
@@ -833,7 +834,7 @@ $('#clear').onclick=()=>$('#events').replaceChildren()
 
 // Compare the loaded modules with this page, then check the live HTML.
 // Leave any camera session running until the user chooses to reload.
-const appBuild=22
+const appBuild=23
 async function checkBuild(){
   const version=$('#version')
   if(String(appBuild)!==document.documentElement.dataset.build || appBuild!==motionBuild){
@@ -853,13 +854,15 @@ async function checkBuild(){
     version.textContent=label+'Update check unavailable'
   }
 }
-if(!document.querySelector('main').hidden){
+if(!params.has('review') && !document.querySelector('main').hidden){
   window.addEventListener('pageshow',checkBuild)
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkBuild()})
 }
 
 // The two-device experiment shares the original installer and analysis pipeline.
-if((sender || lab) && !params.has('project')){
+if(params.has('review')){
+  openSharedReview()
+}else if((sender || lab) && !params.has('project')){
   setupLink()
   if(lab)studio=createStudio()
 }
@@ -939,7 +942,7 @@ function phoneRecorder(){
     ready:'Ready · Up to 3 minutes on the laptop.',
     recording:'● Recording on laptop',
     finishing:'Finishing on laptop…',
-    saved:'Clip ready on laptop. Choose Save review ZIP, then Clear clip to record again.',
+    saved:'Clip ready on laptop. Choose Save review ZIP or save to Admin, then Clear clip to record again.',
     occupied:'Clear the current clip on the laptop to record.',
     unsupported:'This laptop browser cannot record.',
     failed:'Recording failed. Check the laptop and retry.',
@@ -1360,7 +1363,7 @@ function setupLink(){
   }
 }
 
-// Build 17. One local clip and the latest analysis run. No upload endpoint.
+// One local clip and the latest analysis run. Upload only by explicit admin action.
 function createStudio(){
   const desk=$('#desk'),recordButton=$('#recordClip'),finish=$('#finishClip')
   const info=$('#clipInfo'),inputFile=$('#clipInput'),play=$('#playClip')
@@ -1378,10 +1381,11 @@ function createStudio(){
   const canRecord=typeof MediaRecorder!=='undefined'
   let clip=null,recorder=null,clock,run=null,active=false,ready=false,net=null,startTime=0
   let sequence=0,latestErrors=[],exporting=false,revision=0,recordFailed=false
+  const library=createLibrary(history,download,()=>exportZip(true,true),()=>!active && !recorder && !exporting)
   document.querySelector('main').classList.add('labPage')
   desk.hidden=false
   desk.append(document.querySelector('#workbench section'))
-  $('#reportInfo').textContent='Camera logs stay on this device. Recording is optional and video-only.'
+  $('#reportInfo').textContent='Video-only recording is optional. Clips and logs stay here until you choose to share or upload them.'
   const capabilities={
     webGPUAPI:!!navigator.gpu,hardwareConcurrency:navigator.hardwareConcurrency,
     deviceMemoryGB:navigator.deviceMemory,mediaRecorder:canRecord
@@ -1455,6 +1459,7 @@ function createStudio(){
     play.disabled=save.disabled=discard.disabled=!clip || busy || replaying
     inputFile.disabled=openReview.disabled=busy || replaying || !!clip
     review.disabled=saveReview.disabled=busy || replaying || !clip?.recorded
+    library.sync(!!clip?.recorded,review.disabled)
     include.disabled=!clip || clip.id!==run?.clipId || busy
     if(!clip || clip.id!==run?.clipId)include.checked=false
     exportButton.disabled=busy || !run
@@ -1476,6 +1481,7 @@ function createStudio(){
   function attach(blob,recorded=null){
     const ext=blob.type.includes('mp4')?'mp4':blob.type.includes('webm')?'webm':'video'
     clip={id:++sequence,blob,ext,url:URL.createObjectURL(blob),recorded}
+    library.clearLink()
     if(recorded){
       recorded.clipId=clip.id
       if(recorded.reviewNote)note.value=recorded.reviewNote
@@ -1536,7 +1542,7 @@ function createStudio(){
           snapshot.ended=new Date().toISOString()
           recorded.clipId=snapshot.clipId
           attach(new Blob(chunks,{type:chunks[0].type || rec.mimeType}),snapshot)
-          reviewState.textContent='Clip ready. Choose Save review ZIP to keep the video and original logs.'
+          reviewState.textContent='Clip ready. Choose Save review ZIP or save to Admin before leaving.'
         }
         else{
           recordFailed=true
@@ -1635,7 +1641,9 @@ function createStudio(){
   }
   saveReview.onclick=()=>exportZip(true)
   exportButton.onclick=()=>exportZip(false)
-  async function exportZip(original){
+  async function exportZip(original,upload=false){
+    if(upload && (saveReview.disabled || !clip?.recorded))throw Error('Finish recording first.')
+    if(upload && !clip.recorded.tracking.length)throw Error('No tracking samples. Record again after analysis starts.')
     const withClip=original || (include.checked && !include.disabled)
     const current=original?clip.recorded:run,selected=withClip?clip:null
     const output=original?reviewState:exportStatus
@@ -1658,9 +1666,17 @@ function createStudio(){
         if(selected.recorded && current.source==='replay' && !original)addLogs(selected.recorded,'original/')
       }
       const zip=await diagnosticZip(files)
+      if(upload){
+        output.textContent='Review prepared for Admin.'
+        return zip
+      }
       download(zip,'sight-by-sound-'+(original?'review-':'')+new Date().toISOString().replace(/[:.]/g,'-')+'.zip')
       output.textContent=withClip?'ZIP prepared with video.':'ZIP prepared with logs only.'
-    }catch(e){output.textContent=e.message;error('Export failed',e.name)}
+    }catch(e){
+      output.textContent=e.message
+      error('Export failed',e.name)
+      if(upload)throw e
+    }
     finally{exporting=false;sync()}
   }
   function displayNetwork(){
@@ -1881,7 +1897,7 @@ function createHistory(){
   const ctx=$('#historyOverlay').getContext('2d'),play=$('#historyPlay'),hear=$('#historyAudio')
   const lanes=[...document.querySelectorAll('#historyZones span')],sides=['Left','Centre','Right']
   const warning=$('#historyWarning'),speed=$('#historyRate')
-  let frames=[],taps=[],clock,context,previous=0,duration=0,data
+  let frames=[],taps=[],clock,context,previous=0,duration=0,data,readOnly=false,temporaryURL
   const list=$('#impactList')
   function listMarkers(){
     list.replaceChildren(...data.impacts.map((m,i)=>new Option((i+1)+' · '+format(m.videoMs)+' · '+m.source,i)))
@@ -1890,7 +1906,7 @@ function createHistory(){
   $('#goImpact').onclick=()=>seek(data.impacts[list.selectedIndex].videoMs)
   $('#beforeImpact').onclick=()=>seek(data.impacts[list.selectedIndex].videoMs-3000)
   impactTarget($('#historyImage'),point=>{
-    if(!data || data.impacts.length>=500)return
+    if(!data || readOnly || data.impacts.length>=500)return
     media.pause()
     const videoMs=Math.round(media.currentTime*1000)
     const marker=makeImpact(data,{videoMs,elapsedMs:(data.recordingStartMs||0)+videoMs},'review',point)
@@ -2046,8 +2062,18 @@ function createHistory(){
     context?.close().catch(()=>{})
     context=null
     frames=taps=[]
+    data=null
+    if(temporaryURL)URL.revokeObjectURL(temporaryURL)
+    temporaryURL=null
   }
-  return {open(clip){
+  return {open(clip,locked=false){
+    readOnly=locked
+    if(locked)temporaryURL=clip.url
+    $('#historyHelp').hidden=locked
+    $('#historyImage').style.cursor=locked?'default':'crosshair'
+    $('#historyImage').tabIndex=locked?-1:0
+    $('#historyImage').setAttribute('aria-label',locked?'Recorded video':'Mark impact on video')
+    $('#historyImage').setAttribute('role',locked?'img':'button')
     data=clip.recorded
     listMarkers()
     frames=data.tracking
@@ -2363,4 +2389,248 @@ function createRoomMap(download){
   }catch{storage.textContent='Local map storage could not be read.'}
   $('#roomMap').hidden=false
   return {observe,reset}
+}
+
+// The admin session and a single-recording link use separate credentials.
+async function reviewRequest(op,query={},headers={},body){
+  const response=await fetch('./reviews.php?'+new URLSearchParams({op,...query}),{
+    method:op==='status'?'GET':'POST',headers,body,cache:'no-store',redirect:'error',
+    credentials:op==='shared'?'omit':'same-origin',referrerPolicy:'no-referrer'
+  })
+  const type=response.headers.get('content-type')||''
+  if(response.ok && ['download','shared'].includes(op) && type.startsWith('application/zip')){
+    if(Number(response.headers.get('content-length'))>180*1048576)throw Error('Recording too large.')
+    return response.blob()
+  }
+  if(!type.startsWith('application/json')){
+    if(op==='status')throw Error('Server setup needed. Upload reviews.php beside loader.php, then choose Check server again.')
+    throw Error('Review server unavailable ('+response.status+').')
+  }
+  const data=await response.json()
+  if(!response.ok)throw Object.assign(Error(data.error||'Review request failed.'),{status:response.status})
+  return data
+}
+function createLibrary(history,download,prepare,canWatch){
+  const panel=$('#library'),form=$('#adminLogin'),pin=$('#adminPin'),message=$('#adminMessage')
+  const result=$('#shareResult'),link=$('#reviewURL'),list=$('#savedReviews'),retry=$('#retryLibrary')
+  let csrf='',signed=false,busy=false,available=false,disabled=true,rows=[],idleTimer
+  const date=seconds=>new Date(seconds*1000).toLocaleString()
+  function say(text,problem=false){
+    message.textContent=text
+    message.classList.toggle('problem',problem)
+  }
+  function clearLink(){
+    result.hidden=true
+    link.value=''
+  }
+  function sync(hasRecording=available,blocked=disabled){
+    available=hasRecording
+    disabled=blocked
+    $('#uploadReview').disabled=busy || disabled
+    $('#savePanel').hidden=!available
+    panel.querySelectorAll('button').forEach(button=>button.disabled=busy)
+    $('#savePrivate').disabled=$('#saveAndShare').disabled=busy || disabled || !signed
+    pin.disabled=busy
+  }
+  const post=(op,query,body)=>reviewRequest(op,query,{'X-SBS-CSRF':csrf},body)
+  function warn(event){event.preventDefault();event.returnValue=''}
+  async function run(action){
+    if(busy)return
+    busy=true
+    clearTimeout(idleTimer)
+    sync()
+    window.addEventListener('beforeunload',warn)
+    try{await action()}
+    catch(e){
+      if(e.status===403 || (signed && e.status===401))state({})
+      say(e.message,true)
+      retry.hidden=!!csrf
+    }finally{
+      window.removeEventListener('beforeunload',warn)
+      busy=false
+      sync()
+      clearTimeout(idleTimer)
+      if(signed)idleTimer=setTimeout(()=>{
+        state({})
+        say('Admin session timed out. Choose Check server again to sign in.')
+      },30*60*1000)
+    }
+  }
+  function state(data){
+    clearTimeout(idleTimer)
+    signed=!!data.signedIn
+    csrf=data.csrf||''
+    rows=data.reviews||[]
+    form.hidden=signed || !csrf
+    $('#adminSigned').hidden=$('#adminList').hidden=!signed
+    retry.hidden=!!csrf
+    clearLink()
+    render()
+    say(signed?'Choose a recording below or save a finished clip.':'Sign in to manage recordings.')
+  }
+  async function refresh(){
+    state({})
+    say('Checking review server…')
+    state(await reviewRequest('status'))
+  }
+  function open(){
+    if(busy)return
+    panel.hidden=false
+    $('#libraryTitle').focus()
+    panel.scrollIntoView({block:'start'})
+    run(refresh)
+  }
+  $('#adminTab').onclick=e=>{e.preventDefault();open()}
+  $('#uploadReview').onclick=open
+  $('#closeLibrary').onclick=()=>{
+    pin.value=''
+    panel.hidden=true
+    state({})
+    $('#adminTab').focus()
+  }
+  retry.onclick=$('#adminRefresh').onclick=()=>run(refresh)
+  form.onsubmit=e=>{
+    e.preventDefault()
+    const body=new URLSearchParams({pin:pin.value})
+    pin.value=''
+    run(async()=>state(await post('login',{},body)))
+  }
+  $('#adminLogout').onclick=()=>run(async()=>{
+    await post('logout')
+    await refresh()
+    say('Signed out.')
+  })
+  function render(){
+    list.replaceChildren()
+    if(!rows.length)list.textContent='No recordings saved yet.'
+    for(const row of rows){
+      const {id}=row,shared=row.expires>Date.now()/1000
+      const article=document.createElement('article'),title=document.createElement('strong')
+      const info=document.createElement('p'),actions=document.createElement('div')
+      article.dataset.recording=id
+      title.textContent=date(row.saved)+' · Build '+row.build+' · '+(row.source==='phone'?'Phone':'Replay')
+      info.textContent=(row.size/1048576).toFixed(2)+' MB · Impact markers '+row.impacts+
+        (shared?' · Link expires '+date(row.expires):' · Private')
+      actions.className='row'
+      function button(text,action,remove=false){
+        const el=document.createElement('button')
+        el.textContent=text
+        if(remove)el.className='remove'
+        el.onclick=()=>run(action)
+        actions.append(el)
+      }
+      const fetchZip=()=>post('download',{id})
+      button('Review',async()=>{
+        if(!canWatch())throw Error('Stop live analysis and recording before reviewing.')
+        say('Loading recording…')
+        const {blob,recorded}=await readReview(await fetchZip())
+        if(!canWatch())throw Error('Stop analysis before reviewing.')
+        say(recorded.reviewNote?'Saved note — '+recorded.reviewNote:'Viewing saved recording.')
+        history.open({recorded,url:URL.createObjectURL(blob)},true)
+      })
+      button('Download ZIP',async()=>download(await fetchZip(),'sight-by-sound-'+id+'.zip'))
+      button(shared?'Replace link':'Create link',async()=>{
+        if(!shared || confirm('Replace the current link? The old one will stop working.'))await share(row)
+      })
+      if(shared)button('Revoke link',async()=>{
+        await post('revoke',{id})
+        row.expires=0
+        clearLink()
+        render()
+        say('Link revoked. This recording is private.')
+      })
+      button('Delete recording',async()=>{
+        if(!confirm('Delete this recording and its logs from the server? Its link will stop working.'))return
+        await post('delete',{id})
+        rows=rows.filter(item=>item.id!==id)
+        clearLink()
+        render()
+        say('Recording deleted.')
+      },true)
+      article.append(title,info,actions)
+      list.append(article)
+    }
+  }
+  async function share(row){
+    clearLink()
+    const {token,expires}=await post('share',{id:row.id})
+    row.expires=expires
+    render()
+    const url=new URL('./index.html?review&v='+appBuild,location.href)
+    url.hash=row.id+'.'+token
+    link.value=url.href
+    $('#shareExpiry').textContent='Expires '+date(expires)
+    result.hidden=false
+    say('Copy this link and paste it into the chat. It grants access to this recording only.')
+    result.scrollIntoView({block:'nearest'})
+  }
+  $('#copyReviewLink').onclick=async()=>{
+    try{
+      await navigator.clipboard.writeText(link.value)
+      say('Link copied. Paste it into the chat for review.')
+    }catch{
+      link.focus()
+      link.select()
+      say('Copy the selected link and paste it into the chat.')
+    }
+  }
+  async function save(createLink){
+    clearLink()
+    say('Preparing video and logs…')
+    const zip=await prepare()
+    const {id}=await post('begin',{size:zip.size})
+    let row
+    try{
+      for(let offset=0;offset<zip.size;){
+        say('Uploading video and logs · '+Math.floor(offset*100/zip.size)+'%')
+        const chunk=zip.slice(offset,offset+1048576,'application/octet-stream')
+        const reply=await post('chunk',{id,offset},chunk)
+        if(reply.offset!==offset+chunk.size)throw Error('Incomplete upload.')
+        offset=reply.offset
+      }
+      say('Checking uploaded recording…')
+      row=(await post('finish',{id})).review
+    }catch(e){
+      await post('cancel',{id}).catch(()=>{})
+      throw e
+    }
+    rows.unshift(row)
+    render()
+    say('Saved privately.')
+    if(createLink)await share(row)
+  }
+  $('#savePrivate').onclick=()=>run(()=>save(false))
+  $('#saveAndShare').onclick=()=>run(()=>save(true))
+  if(params.has('admin'))queueMicrotask(open)
+  return {sync,clearLink}
+}
+
+async function openSharedReview(){
+  document.querySelector('main').hidden=true
+  $('#sharedView').hidden=false
+  document.title='Sight by Sound · Shared recording'
+  window.addEventListener('hashchange',()=>location.reload())
+  const message=$('#shareMessage')
+  try{
+    const key=/^#([a-f0-9]{32})\.([a-f0-9]{64})$/.exec(location.hash)
+    if(!key)throw Error('Incomplete link. Ask the sender for the full review link.')
+    const zip=await reviewRequest('shared',{id:key[1]},{'X-SBS-Link':key[2]})
+    const {blob,recorded}=await readReview(zip)
+    const history=createHistory()
+    function watch(){history.open({recorded,url:URL.createObjectURL(blob)},true)}
+    $('#watchShared').onclick=watch
+    $('#downloadShared').onclick=()=>{
+      const anchor=document.createElement('a')
+      anchor.href=URL.createObjectURL(zip)
+      anchor.download='sight-by-sound-review.zip'
+      anchor.click()
+      setTimeout(()=>URL.revokeObjectURL(anchor.href),60000)
+    }
+    message.textContent='Build '+recorded.build+' · '+recorded.tracking.length+' samples · '+
+      recorded.impacts.length+' impact markers · '+recorded.tapping.length+' scheduled taps.\n'+
+      'Timing is approximate. Scheduled taps cannot confirm headphone delivery.'+
+      (recorded.reviewNote?'\nSaved note — '+recorded.reviewNote:'')
+    $('#sharedActions').hidden=false
+    watch()
+  }catch(e){message.textContent=e.message}
 }

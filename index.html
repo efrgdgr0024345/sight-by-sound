@@ -1,6 +1,7 @@
 <!doctype html>
-<html lang="en" data-build="22">
+<html lang="en" data-build="23">
 <meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sight by Sound · Tapping lab</title>
 <style>
@@ -227,15 +228,64 @@ body.expanded{overflow:hidden}
 #plan,#floorPicture{display:block;width:100%;max-height:440px;cursor:crosshair;background:#e9f4f2}
 #floorPicture{width:auto;max-width:100%;height:auto;margin:auto}
 #deleteRoom{color:#a51b30}
+#library{background:#fff;color:#102f32;padding:20px;border:1px solid #aec6c1;margin:12px auto;max-width:850px;overflow-wrap:anywhere}
+#library h2{margin:0}
+#library h3{margin:12px 0 4px}
+#library p{font-size:15px;margin:8px 0 14px}
+#library .row{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-start}
+#library input{font:inherit;min-height:48px;padding:6px 10px;border-radius:8px;border:1px solid #86a49e;margin:6px 0}
+#adminPin{flex:1 1 150px;min-width:0}
+#library button,#sharedView button{font-size:15px;min-height:44px;flex:0 1 auto;padding:9px 14px}
+#library .primary,#watchShared{background:#102f32;color:white}
+#library #closeLibrary{margin-left:auto}
+#savePanel,#shareResult{background:#e7f5ed;border-radius:14px;padding:12px;margin:14px 0}
+#savePanel h3,#shareResult label{margin:0}
+#library #adminMessage{font-weight:700;color:#12604d;white-space:pre-line}
+#library #adminMessage.problem,#library .remove{color:#a51b30}
+#savedReviews article{border-top:1px solid #c5d7d0;padding:14px 0}
+#savedReviews article p,#shareExpiry{font-size:14px}
+#sharedView #shareMessage{white-space:pre-line;overflow-wrap:anywhere}
+#sharedActions button{margin:5px}
+#uploadReview{margin-top:8px;width:100%;background:#d9f3e7}
 </style>
 <main>
 <header><a class="projectTab" href="./public.php">Project</a><span>◖))) Sight by Sound</span><small>SHOKZ S661</small></header>
-<div id="release"><span id="version" role="status">Build 22 · Loading…</span><a id="reload" href="./index.html?v=22">Reload latest</a></div>
+<div id="release"><span id="version" role="status">Build 23 · Loading…</span><a id="reload" href="./index.html?v=23">Reload latest</a></div>
 <nav id="links" aria-label="Setup">
-<a href="./index.html?v=22">Single device</a>
-<a href="./index.html?laboratory&amp;v=22">Laptop lab</a>
-<a href="./index.html?camera&amp;v=22">Phone camera</a>
+<a href="./index.html?v=23">Single device</a>
+<a href="./index.html?laboratory&amp;v=23">Laptop lab</a>
+<a href="./index.html?camera&amp;v=23">Phone camera</a>
+<a id="adminTab" href="./index.html?laboratory&amp;admin&amp;v=23">Admin</a>
 </nav>
+<section id="library" hidden aria-labelledby="libraryTitle">
+<div class="row"><h2 id="libraryTitle" tabindex="-1">Recording admin</h2><button id="closeLibrary">Close</button></div>
+<p>Private library on this website. Recordings stay on your laptop unless you choose to upload them.</p>
+<form id="adminLogin" hidden>
+<label for="adminPin">Site installer PIN</label>
+<div class="row"><input id="adminPin" type="password" inputmode="numeric" pattern="[0-9]{6,12}" maxlength="12" autocomplete="off" required><button class="primary">Sign in</button></div>
+</form>
+<div id="adminSigned" hidden>
+<div class="row"><strong>Signed in</strong><button id="adminRefresh">Refresh</button><button id="adminLogout">Sign out</button></div>
+<div id="savePanel" hidden>
+<h3>Current recording</h3>
+<p>Saves video, tracking overlays, impact markers, taps, diagnostics and your note. Your room map stays separate. Imported videos may contain audio or location data. Anyone with a link can view and download the recording for 7 days.</p>
+<div class="row"><button id="savePrivate">Save privately</button><button id="saveAndShare" class="primary">Save &amp; create link</button></div>
+</div>
+<div id="shareResult" hidden>
+<label for="reviewURL">Anyone with this link can view or download this recording.</label>
+<input id="reviewURL" readonly autocomplete="off">
+<div class="row"><span id="shareExpiry"></span><button id="copyReviewLink" class="primary">Copy link</button></div>
+</div>
+</div>
+<p id="adminMessage" role="status"></p>
+<div id="adminList" hidden>
+<h3>Saved recordings</h3>
+<p>Links expire after 7 days. Replacing or revoking a link stops future access. Previously downloaded copies remain. Recordings stay here until deleted.</p>
+<div id="savedReviews"></div>
+</div>
+<button id="retryLibrary" hidden>Check server again</button>
+</section>
+
 <div id="pair" hidden>
 <div id="hostSetup" hidden>
 <h1>Laptop lab</h1>
@@ -251,7 +301,7 @@ body.expanded{overflow:hidden}
 <label for="joinCode">Three-digit laptop code</label>
 <input type="text" id="joinCode" inputmode="numeric" autocomplete="off" maxlength="3" placeholder="000">
 </div>
-<p class="note">Pairing uses PeerJS Cloud for connection details, including network addresses. Video goes directly between browsers using encrypted WebRTC. No microphone or video relay. Either device can start and stop recording. Video and review logs stay on the laptop.</p>
+<p class="note">Pairing uses PeerJS Cloud for connection details, including network addresses. Video goes directly between browsers using encrypted WebRTC. No microphone or video relay. Either device can start and stop recording. The laptop saves the clip and can upload it to a private review library.</p>
 <div class="row"><button class="primary" id="pairButton">Create code</button><button id="unlink" hidden>Disconnect</button></div>
 <p role="status" id="linkState">Ready to pair.</p>
 <div id="verify" hidden>
@@ -302,7 +352,7 @@ body.expanded{overflow:hidden}
 <div class="bar">
 <div class="row"><button id="recordClip" class="strong" disabled>Start recording</button><button id="finishClip" class="stopRec" disabled>Stop recording</button></div>
 <p id="clipInfo" role="status">Pair a phone and start analysis to record.</p>
-<p class="hint">Records the received video without sound or overlays. Up to 3 minutes per clip. Download before leaving this page.</p>
+<p class="hint">Records the received video without sound or overlays. Up to 3 minutes per clip. Save before leaving this page.</p>
 <div class="row"><button id="saveClip" disabled>Save video only</button><button id="discardClip" disabled>Clear clip</button></div>
 </div>
 <div class="bar">
@@ -310,7 +360,8 @@ body.expanded{overflow:hidden}
 <div class="row"><button id="reviewClip" disabled>Review original</button><button id="saveReview" class="strong" disabled>Save review ZIP</button></div>
 <label for="reviewNote">What should we check? (optional)</label>
 <textarea id="reviewNote" autocomplete="off" maxlength="1200" rows="2" placeholder="At 0:05 a person approached from the left. I felt no tap."></textarea>
-<p class="hint">Includes video, impact markers, detected names and positions, original decisions, tap times and this note. Review stops live analysis. Check for private details before sharing the ZIP in chat. No automatic upload.</p>
+<p class="hint">Includes video, impact markers, detected names and positions, original decisions, tap times and this note. Review stops live analysis. Check for private details before sharing. No automatic upload.</p>
+<button id="uploadReview" disabled>Save to Admin or share by link</button>
 <label for="openReview">Open a saved review ZIP</label>
 <input id="openReview" accept=".zip,application/zip">
 <p id="reviewState" role="status"></p>
@@ -322,7 +373,7 @@ body.expanded{overflow:hidden}
 <div class="bar">
 <label class="toggle"><input type="checkbox" id="withVideo" autocomplete="off" disabled> Include video in ZIP</label>
 <button id="exportRun" class="strong" disabled>Export diagnostic session</button>
-<p class="hint">Tracking, taps, errors and performance stay here until you export. Including an imported video shares the entire original file, including any audio and metadata.</p>
+<p class="hint">Tracking, taps, errors and performance stay here until you export or upload. Including an imported video shares the entire original file, including any audio and metadata.</p>
 <p id="exportState" role="status"></p>
 </div>
 </div>
@@ -528,8 +579,17 @@ body.expanded{overflow:hidden}
 <div id="historyTap"></div>
 </div>
 <p id="historyWarning" role="status"></p>
-<p>Click the picture to add a review marker. Save a new review ZIP to keep edits. Steps follow logged analysis frames. Times are approximate. Tap previews use reduced volume. Scheduled taps do not confirm headphone delivery.</p>
+<p id="historyHelp">Click the picture to add a review marker. Save a new review ZIP to keep edits. Steps follow logged analysis frames. Times are approximate. Tap previews use reduced volume. Scheduled taps do not confirm headphone delivery.</p>
 </dialog>
+<main id="sharedView" hidden>
+<header>Sight by Sound</header>
+<h1>Shared recording</h1>
+<p id="shareMessage" role="status">Opening review…</p>
+<div id="sharedActions" hidden>
+<button id="watchShared">View recorded decisions</button>
+<button id="downloadShared">Download video and logs (.zip)</button>
+</div>
+</main>
 <main id="project" hidden>
 <a class="projectTab" href="./index.html">← Tapping lab</a>
 <h1>Sight by Sound</h1>
@@ -545,7 +605,10 @@ reloadLink.onclick=()=>{
   reloadLink.href=url.href
 }
 const projectTab=document.querySelector('header .projectTab')
-if(new URLSearchParams(location.search).has('project')){
+if(new URLSearchParams(location.search).has('review')){
+  document.querySelector('main').hidden=true
+  document.querySelector('#sharedView').hidden=false
+}else if(new URLSearchParams(location.search).has('project')){
   document.querySelector('main').hidden=true
   document.querySelector('#project').hidden=false
   document.title='Sight by Sound · Project overview'
@@ -691,7 +754,7 @@ if(new URLSearchParams(location.search).has('project')){
   window.addEventListener('pagehide',stopFile)
   window.addEventListener('error',e=>{
     if(e.target===get('appModule')){
-      get('version').textContent='Build 22 · Code failed to load'
+      get('version').textContent='Build 23 · Code failed to load'
       trace('App module failed',{},new Error('Check network and JavaScript module loading'))
       get('status').textContent='Camera controls failed to load. Reload the page or try the file test.'
     }
@@ -701,5 +764,5 @@ if(new URLSearchParams(location.search).has('project')){
   get('downloadFile').href=URL.createObjectURL(tapFile())
 })()
 </script>
-<script id="appModule" type="module" src="./app.js?v=22"></script>
+<script id="appModule" type="module" src="./app.js?v=23"></script>
 </html>

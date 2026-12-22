@@ -2,6 +2,11 @@
 import argparse
 import json
 import math
+import re
+import sys
+from getpass import getpass
+from tempfile import TemporaryDirectory
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 import shutil
 from collections import Counter
 from pathlib import Path
@@ -10,6 +15,32 @@ from zipfile import ZipFile, ZIP_STORED
 
 ROOT = Path(__file__).resolve().parent
 MIB = 1024 * 1024
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def fetch_shared(link, folder, *, origin="https://easyai.com.au/sightBYsound/"):
+    """Accept a single review on our own site. Never send a link token to a redirect."""
+    parsed = urlsplit(link.strip())
+    key = re.fullmatch(r"([a-f0-9]{32})\.([a-f0-9]{64})", parsed.fragment)
+    if (parsed._replace(query="", fragment="").geturl() != origin + "index.html"
+            or not re.fullmatch(r"review&v=[0-9]+", parsed.query) or not key):
+        raise ValueError("Expected a full Sight by Sound review link")
+    request = Request(origin+"reviews.php?op=shared&id="+key[1], data=b"",
+                      headers={"X-SBS-Link": key[2], "Accept": "application/zip"})
+    target = folder/"recording.zip"
+    with build_opener(NoRedirect).open(request, timeout=60) as response:
+        if response.status != 200 or response.headers.get_content_type() != "application/zip":
+            raise ValueError("Recording unavailable")
+        with target.open("xb") as out:
+            while chunk := response.read(MIB):
+                if out.tell()+len(chunk) > 180*MIB:
+                    raise ValueError("Oversized archive")
+                out.write(chunk)
+    return target
 
 
 def read_session(path, *, original=True):
@@ -142,12 +173,22 @@ def render(args, original, report):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("archive",type=Path)
+    parser.add_argument("archive",type=Path,help="Local ZIP, or - to read a private review link from stdin")
     parser.add_argument("output",type=Path,help="New private output directory")
     parser.add_argument("--frames",action="store_true",help="Capture quiet intervals and the first 30 impact markers and tap events")
     parser.add_argument("--at",type=int,nargs="+",help="Additional clip times in milliseconds")
     parser.add_argument("--rerun",action="store_true",help="Run local code on the clip. Object mode downloads its runtime and model.")
     args = parser.parse_args()
+    if args.archive == Path("-"):
+        with TemporaryDirectory() as folder:
+            link = getpass("Private review link: ") if sys.stdin.isatty() else sys.stdin.readline()
+            args.archive = fetch_shared(link, Path(folder))
+            analyse(args)
+    else:
+        analyse(args)
+
+
+def analyse(args):
     original = read_session(args.archive)
     args.output.mkdir(mode=0o700,parents=True,exist_ok=False)
     report = dict(original=summary(original),reviewNote=original.get("reviewNote",""),
