@@ -57,6 +57,7 @@ def build():
             "GitHub repository": REPO,
             "Project rules": REPO + "/blob/main/PROJECT_RULES.md",
             "Lessons and replay instructions": REPO + "/blob/main/LESSONS_LEARNED.md",
+            "Review script": REPO + "/blob/main/review_session.py",
             "Video test script": REPO + "/blob/main/test_video.py",
             "Project JSON": RAW + "project.json",
         },

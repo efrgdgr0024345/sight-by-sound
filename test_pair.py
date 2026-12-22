@@ -4,6 +4,7 @@ Requires Playwright Firefox, internet for signalling and a working audio output.
 Use a non-private WebM test clip of at least 10 seconds.
 """
 import argparse
+import io
 import json
 import zipfile
 from pathlib import Path
@@ -13,6 +14,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('url')
 parser.add_argument('clip', type=Path)
 parser.add_argument('--objects', action='store_true')
+parser.add_argument('--save-review', type=Path, help='Keep the review ZIP in a private location')
 parser.add_argument('--frame-check', choices=['portrait','landscape'],
                     help='Add coloured corner markers and check rendered pixels with Pillow')
 args = parser.parse_args()
@@ -188,6 +190,20 @@ with sync_playwright() as pw:
     assert any(s['network'] for s in live['performance.json'])
     assert any(s['videoMs'] is not None for s in live['tracking.json'])
     print('Live logs verified',len(live['tracking.json']))
+    laptop.fill('#reviewNote','Check the timing of the first approach.')
+    with laptop.expect_download() as event:
+        laptop.click('#saveReview')
+    with zipfile.ZipFile(io.BytesIO(Path(event.value.path()).read_bytes())) as z:
+        assert z.testzip() is None and z.read('video.webm')==saved
+        assert json.loads(z.read('session.json'))['reviewNote']=='Check the timing of the first approach.'
+        original = json.loads(z.read('tracking.json'))
+        assert original==[r for r in live['tracking.json'] if r['videoMs'] is not None]
+        assert all('marks' in r and 'sourceWidth' in r for r in original)
+        for tap in json.loads(z.read('tapping.json')):
+            assert tap['triggerFrameMs'] is None or tap['triggerFrameMs']<=tap['videoMs']
+    if args.save_review:
+        event.value.save_as(args.save_review)
+    print('Frozen review ZIP verified')
     rects = phone.evaluate('rects')
     colours = {'still':'#47ed94', 'moving':'#ffda33', 'new':'#ffffff', 'approach':'#ff4049'}
     boxes = [box for sample in live['tracking.json'] for box in sample['boxes']]
@@ -223,6 +239,7 @@ with sync_playwright() as pw:
     assert replay['original/session.json']['source']=='phone'
     assert replay['tracking.json'] and replay['performance.json']
     assert replay['video.webm']==saved
+    assert replay['original/tracking.json']==original
     print('Replay and export verified',len(replay['tracking.json']),len(replay['tapping.json']))
     laptop.click('#discardClip')
     assert laptop.is_disabled('#playClip')

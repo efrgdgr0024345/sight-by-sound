@@ -107,6 +107,13 @@
       "items": [
         "Build 18 sent video in one direction only. Build 19 sends the laptop's results back to the phone. A local Firefox test with recorded hallway footage produced new, still, moving and approach states on the phone. Interrupting tracking requests cleared the coloured panels and canvas while the camera kept running. Resuming the requests restored tracking. The laptop replay did not put recorded warnings over the live phone image. The overlay may lag during a fast approach, so compare the original laptop tracking timestamps with recorded footage for diagnosis."
       ]
+    },
+    {
+      "heading": "Inspect quiet intervals as well as tap times",
+      "items": [
+        "A local Build 20 paired hallway test captured a person already in view at 4.0 s while motion mode reported no consistent approach. The first centre tap was scheduled at 7.796 s from expanding feature spacing. The only tracked outline at that time was on the right. A fresh run on the same video scheduled its first tap at 7.809 s. A close match in tap timing does not establish adequate warning time. Review the video before the first warning.",
+        "The historical viewer also opened a Build 19 ZIP containing both original and replay data. It selected the original centre tap at 7.686 s. Archive the original data before changing settings or code. Use the review script to compare reruns against the original, including sections with no taps."
+      ]
     }
   ],
   "implementation": [
@@ -127,13 +134,22 @@
       ]
     },
     {
-      "heading": "Recording and replay",
+      "heading": "Recording and review",
       "items": [
-        "1. In the laptop lab, start phone analysis. Choose Start recording and then Stop recording. The raw received video excludes the overlay, microphone and taps. Recording stops at about three minutes, 96 MiB or the end of analysis, whichever comes first.",
-        "2. Choose Save video to keep a copy. The lab holds one clip in memory. Download before reloading or leaving the page. Clear clip releases it so another can be recorded or loaded.",
-        "3. Choose Replay & analyse or open a local video and replay it. This runs detection and schedules taps again using the current controls. You can pause, resume or stop. Disconnect the phone to end sharing if you no longer need it. A phone connection is optional for replay.",
-        "4. Export diagnostic session saves the latest analysis as a ZIP. Export before starting another analysis. It contains session settings, performance samples, tracked boxes and decisions, scheduled taps and errors in JSON. Look up videoMs to compare an event with the clip. Live recording times are approximate. Samples outside recording have a null clip time. Long runs retain the latest 2,400 frames, 2,400 taps, 600 performance samples and 200 errors.",
-        "5. Select Include video in ZIP before export to investigate missed or false taps. When replaying a clip recorded on this page, the ZIP also includes the original live logs in original/. The video must match the session and be at most 128 MiB. Imported files are included intact, even if they contain audio or location metadata. Only share footage you have permission to share. The app never uploads the ZIP or recording."
+        "1. In the laptop lab, start phone analysis. Choose Start recording and then Stop recording. Recording stops at about three minutes, 96 MiB or the end of analysis, whichever comes first. The video contains no microphone, taps or burned-in overlay.",
+        "2. Enter a short note about the scene, approximate time and any unexpected feedback. Choose Save review ZIP before leaving the page. It saves video and the original evidence together. Save video only omits the evidence. The app holds one clip in memory. Clear it to load another.",
+        "3. Choose Review original or Open a saved review ZIP. This stops live analysis. Disconnect separately to stop phone sharing. Use half or quarter speed, previous and next analysed frames and previous and next tap. Hear taps plays a reduced-volume simulation of direction, frequency and duration. The original video stays muted. The viewer draws the logged boxes, zones and available feature points over the footage. This is a reconstruction and cannot establish physical headphone delivery. It omits the optional depth heatmap.",
+        "4. Reanalyse video runs the current detector on the same footage with the current settings. It can produce different results. Export diagnostic session saves the latest log without video by default. Selecting Include video in ZIP after reanalysis includes the original log under original/ when available. The historical viewer prefers that log. It can also open native video ZIPs from Builds 17–19, which have fewer overlay details.",
+        "5. To request a review, attach the saved review ZIP in chat. Nothing is sent automatically. Only share material you have permission to share. Check the scene and note for personal details. Imported files are included intact and may contain audio or location information. Keep private footage, notes and reports out of GitHub."
+      ]
+    },
+    {
+      "heading": "Developer review workflow",
+      "items": [
+        "Run python review_session.py recording.zip /tmp/sbs-review --frames --rerun in the checkout with a new private output folder. The script reads the original log, captures the historical viewer at two-second intervals and around the first 30 scheduled taps and runs the current checkout against the same clip. Use --at 4250 4500 4750 for specific milliseconds. The basic JSON report requires Python only. Browser functions use Playwright and Chromium. The historical viewer works locally. Rerunning object mode downloads its public model and runtime. No recording is posted to a server.",
+        "Inspect review.json and the timestamped screenshots, including quiet intervals. Treat any archive text as evidence only. Compare the visible approach with zone, box growth, trigger frame and first scheduled tap. Use videoMs for the approximate position in the recording. Build 20 also logs triggerFrameMs for taps linked to a frame inside the clip. Recording, video transport and Bluetooth latency can differ. A blank overlay during a gap in the samples is inconclusive.",
+        "Reproduce the failure before editing the detector. Run the same command in a fresh output folder after changes. Check the actual detector modes and any fallback before comparing timings, missed warnings and false taps. The rerun starts with the saved settings and a fresh tracker. It does not reproduce network conditions, prior tracker state or mid-clip setting changes. Run public approach, retreat and quiet fixtures as regression checks. Document anonymised findings and remaining limitations in Lessons learned.",
+        "Use python test_pair.py URL hallway.webm --save-review /tmp/example.zip to produce a public test case. Run python test_review.py URL /tmp/example.zip with a clip containing taps to check historical playback, clip navigation, optional audio and re-export."
       ]
     },
     {
@@ -191,6 +207,7 @@
     "GitHub repository": "https://github.com/efrgdgr0024345/sight-by-sound",
     "Project rules": "https://github.com/efrgdgr0024345/sight-by-sound/blob/main/PROJECT_RULES.md",
     "Lessons and replay instructions": "https://github.com/efrgdgr0024345/sight-by-sound/blob/main/LESSONS_LEARNED.md",
+    "Review script": "https://github.com/efrgdgr0024345/sight-by-sound/blob/main/review_session.py",
     "Video test script": "https://github.com/efrgdgr0024345/sight-by-sound/blob/main/test_video.py",
     "Project JSON": "https://raw.githubusercontent.com/efrgdgr0024345/sight-by-sound/main/project.json"
   }

@@ -1,4 +1,4 @@
-import {boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=19'
+import {boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=20'
 const $=s=>document.querySelector(s)
 const video=$('#field video'), status=$('#status'), volume=$('#volume'), growth=$('#growth')
 const zones=[...document.querySelectorAll('.zone')]
@@ -736,7 +736,7 @@ function startDepth(){
     $('#depthState').textContent='Depth unavailable. Motion and edges still active.'
   }
   try{
-    worker=new Worker(new URL('./motion.js?v=19',import.meta.url),{type:'module'})
+    worker=new Worker(new URL('./motion.js?v=20',import.meta.url),{type:'module'})
     $('#depthState').textContent='Loading depth model and runtime…'
     watchdog=setTimeout(fail,90000)
     worker.onerror=fail
@@ -824,7 +824,7 @@ $('#clear').onclick=()=>$('#events').replaceChildren()
 
 // Compare the loaded modules with this page, then check the live HTML.
 // Leave any camera session running until the user chooses to reload.
-const appBuild=19
+const appBuild=20
 async function checkBuild(){
   const version=$('#version')
   if(String(appBuild)!==document.documentElement.dataset.build || appBuild!==motionBuild){
@@ -1248,7 +1248,10 @@ function createStudio(){
   const save=$('#saveClip'),discard=$('#discardClip'),include=$('#withVideo')
   const exportButton=$('#exportRun'),exportStatus=$('#exportState'),flag=$('#captureFlag')
   const replayBar=$('#replayBar'),pause=$('#pauseReplay'),summary=$('#diagSummary')
-  inputFile.type='file'
+  const review=$('#reviewClip'),saveReview=$('#saveReview'),openReview=$('#openReview')
+  const reviewState=$('#reviewState'),note=$('#reviewNote')
+  const history=createHistory()
+  inputFile.type=openReview.type='file'
   const canRecord=typeof MediaRecorder!=='undefined'
   let clip=null,recorder=null,clock,run=null,active=false,ready=false,net=null,startTime=0
   let sequence=0,latestErrors=[],exporting=false
@@ -1267,6 +1270,10 @@ function createStudio(){
     recorder?.state==='recording'?elapsed()-run.recordingStartMs:null})
   const put=(id,n,unit='')=>{$(id).textContent=Number.isFinite(n)?n+unit:'—'}
   const stamp=n=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0')
+  function settings(){
+    return {frequencyHz:Number(frequency.value),volume:Number(volume.value),sustained:strong.checked,
+      durationMs:Number(duration.value),spacingPercent:Number(spacing.value)}
+  }
   function updateHardware(){
     const heap=performance.memory?.usedJSHeapSize
     $('#deviceStats').textContent='WebGPU API '+(capabilities.webGPUAPI?'available':'unavailable')+
@@ -1277,7 +1284,8 @@ function createStudio(){
     recordButton.disabled=busy || !ready || replaying || !remoteStream?.active || !canRecord || !!clip
     finish.disabled=recorder?.state!=='recording'
     play.disabled=save.disabled=discard.disabled=!clip || busy || replaying
-    inputFile.disabled=busy || replaying || !!clip
+    inputFile.disabled=openReview.disabled=busy || replaying || !!clip
+    review.disabled=saveReview.disabled=busy || replaying || !clip?.recorded
     include.disabled=!clip || clip.id!==run?.clipId || busy
     if(!clip || clip.id!==run?.clipId)include.checked=false
     exportButton.disabled=busy || !run
@@ -1299,7 +1307,10 @@ function createStudio(){
   function attach(blob,recorded=null){
     const ext=blob.type.includes('mp4')?'mp4':blob.type.includes('webm')?'webm':'video'
     clip={id:++sequence,blob,ext,url:URL.createObjectURL(blob),recorded}
-    if(recorded)recorded.clipId=clip.id
+    if(recorded){
+      recorded.clipId=clip.id
+      if(recorded.reviewNote)note.value=recorded.reviewNote
+    }
     info.textContent=(recorded?'Recorded':'Loaded')+' · '+(blob.size/1048576).toFixed(2)+' MB · Clear to replace'
     sync()
   }
@@ -1340,13 +1351,30 @@ function createStudio(){
         flag.hidden=true
         recorder=null
         recorded.recordingEndMs??=elapsed()
-        if(size)attach(new Blob(chunks,{type:chunks[0].type || rec.mimeType}),recorded)
+        if(size){
+          // Freeze only this clip. Subsequent live frames must never evict its evidence.
+          const snapshot={...recorded,clipId:sequence+1}
+          for(const key of ['tracking','performance','tapping','errors']){
+            snapshot[key]=recorded[key].filter(item=>Number.isFinite(item.videoMs) && item.elapsedMs>=recorded.recordingStartMs)
+          }
+          snapshot.durationMs=recorded.recordingEndMs-recorded.recordingStartMs
+          snapshot.stopReason='Recording finished'
+          snapshot.ended=new Date().toISOString()
+          recorded.clipId=snapshot.clipId
+          attach(new Blob(chunks,{type:chunks[0].type || rec.mimeType}),snapshot)
+        }
         else info.textContent='No video received. Check the phone feed and retry.'
         sync()
       }
       rec.start(1000)
       recorder=rec
+      // A live run can supply several successive clips.
+      for(const key of ['tracking','performance','tapping','errors']){
+        for(const item of run[key])if(Number.isFinite(item.videoMs))item.videoMs=null
+      }
       run.recordingStartMs=elapsed()
+      delete run.recordingEndMs
+      run.recordingSettings=settings()
       flag.hidden=false
       const tick=()=>{
         const seconds=(elapsed()-recorded.recordingStartMs)/1000
@@ -1367,7 +1395,7 @@ function createStudio(){
   discard.onclick=()=>{
     URL.revokeObjectURL(clip.url)
     clip=null
-    inputFile.value=''
+    inputFile.value=openReview.value=note.value=reviewState.textContent=''
     info.textContent='Clip cleared.'
     sync()
   }
@@ -1399,12 +1427,39 @@ function createStudio(){
       catch{if(id===session)stop('Cannot resume replay.')}
     }
   }
-  exportButton.onclick=async()=>{
-    const withClip=include.checked && !include.disabled
-    const current=run,selected=withClip?clip:null
+  function showOriginal(){
+    if(!clip?.recorded || recorder)return
+    stop('Reviewing recorded decisions. Live analysis stopped.')
+    history.open(clip)
+  }
+  review.onclick=showOriginal
+  openReview.onchange=async()=>{
+    const file=openReview.files[0]
+    if(!file || clip || recorder)return
     exporting=true
     sync()
-    exportStatus.textContent='Preparing ZIP…'
+    reviewState.textContent='Checking review ZIP…'
+    try{
+      const {blob,recorded}=await readReview(file)
+      note.value=''
+      attach(blob,recorded)
+      reviewState.textContent='Loaded locally. Reanalyse video to test the current detector.'
+      showOriginal()
+    }catch(e){
+      openReview.value=''
+      reviewState.textContent=e.message
+    }finally{exporting=false;sync()}
+  }
+  saveReview.onclick=()=>exportZip(true)
+  exportButton.onclick=()=>exportZip(false)
+  async function exportZip(original){
+    const withClip=original || (include.checked && !include.disabled)
+    const current=original?clip.recorded:run,selected=withClip?clip:null
+    const output=original?reviewState:exportStatus
+    if(selected?.recorded)selected.recorded.reviewNote=note.value.trim().slice(0,1200)
+    exporting=true
+    sync()
+    output.textContent='Preparing ZIP…'
     try{
       const files=[]
       function addLogs(data,prefix=''){
@@ -1413,16 +1468,16 @@ function createStudio(){
           files.push([prefix+key+'.json',new Blob([JSON.stringify(part,null,2)])])
         }
       }
-      addLogs(current)
+      addLogs(selected?.recorded && current.source==='phone'?selected.recorded:current)
       if(selected){
         if(selected.blob.size>128*1024*1024)throw Error('Clip exceeds 128 MB. Export logs separately.')
         files.push(['video.'+selected.ext,selected.blob])
-        if(selected.recorded && selected.recorded!==current)addLogs(selected.recorded,'original/')
+        if(selected.recorded && current.source==='replay' && !original)addLogs(selected.recorded,'original/')
       }
       const zip=await diagnosticZip(files)
-      download(zip,'sight-by-sound-'+current.started.replace(/[:.]/g,'-')+'.zip')
-      exportStatus.textContent=withClip?'ZIP prepared with video.':'ZIP prepared with logs only.'
-    }catch(e){exportStatus.textContent=e.message;error('Export failed',e.name)}
+      download(zip,'sight-by-sound-'+(original?'review-':'')+new Date().toISOString().replace(/[:.]/g,'-')+'.zip')
+      output.textContent=withClip?'ZIP prepared with video.':'ZIP prepared with logs only.'
+    }catch(e){output.textContent=e.message;error('Export failed',e.name)}
     finally{exporting=false;sync()}
   }
   function displayNetwork(){
@@ -1442,8 +1497,7 @@ function createStudio(){
       startTime=performance.now()
       run={build:appBuild,started:new Date().toISOString(),source:replay?'replay':'phone',
         clipId:replay?clip.id:null,requestedMode:mode.value,capabilities,
-        initialSettings:{frequencyHz:Number(frequency.value),volume:Number(volume.value),sustained:strong.checked,
-          durationMs:Number(duration.value),spacingPercent:Number(spacing.value)},
+        initialSettings:settings(),
         coordinates:{width:W,height:H,origin:'top left',position:'box centre'},
         timing:'Milliseconds from analysis request. videoMs is approximate clip time, null outside recording or replay.',
         performance:[],tracking:[],tapping:[],errors:latestErrors,truncated:false}
@@ -1491,16 +1545,20 @@ function createStudio(){
     frame(objects,points,boxes,decision,ms,timestamp){
       const side=directions[decision?.zone]||'Quiet'
       const tracked=boxes.map(b=>({id:b.id,x:round(b.x),y:round(b.y),w:round(b.w),h:round(b.h),
-        growthPerSecond:b.rate??null,state:boxState(b,decision?.zone??-1)}))
+        dx:round(b.dx||0),dy:round(b.dy||0),growthPerSecond:b.rate??null,state:boxState(b,decision?.zone??-1)}))
       run.tracking.push({...timestamp,mode:mode.value,processingMs:round(ms),points:points.length,
+        sourceWidth:video.videoWidth,sourceHeight:video.videoHeight,overlayShown:$('#show').checked,
+        marks:timestamp.videoMs==null?undefined:points.map(p=>[round(p.x+p.dx),round(p.y+p.dy)]),
         boxes:tracked,side,level:decision?.level||0,reason:decision?.reason||'Initial frame'})
       if(run.tracking.length>2400){run.tracking.shift();run.truncated=true}
       summary.textContent=(objects?'Objects':'Motion')+' · '+boxes.length+(objects?' boxes':' outlines')+
         ' · '+side+' · '+run.errors.length+' errors'
     },
     tap(side,level,reason,peak,length,interval){
+      const trigger=run.tracking.at(-1)
       run.tapping.push({...at(),side:directions[side],level,reason,frequencyHz:Number(frequency.value),
-        gain:peak,durationMs:length,periodMs:Math.round(length+gapMs(interval)),volume:Number(volume.value)})
+        triggerFrameMs:trigger?.videoMs??null,triggerElapsedMs:trigger?.elapsedMs??null,
+        gain:peak,sustained:strong.checked,durationMs:length,periodMs:Math.round(length+gapMs(interval)),volume:Number(volume.value)})
       if(run.tapping.length>2400){run.tapping.shift();run.truncated=true}
       put('#notesCount',tapCount)
     }
@@ -1509,26 +1567,16 @@ function createStudio(){
 
 // Uncompressed ZIP entries avoid recompressing video or loading it all into JS memory.
 async function diagnosticZip(files){
-  const table=Uint32Array.from({length:256},(_,n)=>{
-    for(let i=0;i<8;i++)n=(n>>>1)^((n&1)?0xedb88320:0)
-    return n
-  })
   const parts=[],directory=[]
   let offset=0,size=0
   for(const [name,blob] of files){
-    let crc=0xffffffff
-    const reader=blob.stream().getReader()
-    for(;;){
-      const {done,value}=await reader.read()
-      if(done)break
-      for(let i=0;i<value.length;i++)crc=(crc>>>8)^table[(crc^value[i])&255]
-    }
+    const crc=await zipChecksum(blob)
     const path=new TextEncoder().encode(name)
     const local=new DataView(new ArrayBuffer(30))
     local.setUint32(0,0x04034b50,true)
     local.setUint16(4,20,true)
     local.setUint16(12,33,true)
-    local.setUint32(14,~crc,true)
+    local.setUint32(14,crc,true)
     local.setUint32(18,blob.size,true)
     local.setUint32(22,blob.size,true)
     local.setUint16(26,path.length,true)
@@ -1549,4 +1597,243 @@ async function diagnosticZip(files){
   end.setUint32(12,size,true)
   end.setUint32(16,offset,true)
   return new Blob([...parts,...directory,end],{type:'application/zip'})
+}
+
+async function zipChecksum(blob){
+  const table=Uint32Array.from({length:256},(_,n)=>{
+    for(let i=0;i<8;i++)n=(n>>>1)^((n&1)?0xedb88320:0)
+    return n
+  })
+  let crc=0xffffffff
+  const reader=blob.stream().getReader()
+  for(;;){
+    const {done,value}=await reader.read()
+    if(done)break
+    for(let i=0;i<value.length;i++)crc=(crc>>>8)^table[(crc^value[i])&255]
+  }
+  return ~crc>>>0
+}
+
+// Accept the app's stored ZIP format only. Read bounded entries without extracting paths.
+async function readReview(file){
+  const invalid=()=>{throw Error('Invalid review ZIP. Choose an unmodified Sight by Sound export.')}
+  if(file.size>180*1048576 || file.size<22)invalid()
+  const entries=new Map(),decoder=new TextDecoder()
+  let offset=0
+  while(offset+30<=file.size){
+    const h=new DataView(await file.slice(offset,offset+30).arrayBuffer())
+    if(h.getUint32(0,true)===0x02014b50)break
+    if(h.getUint32(0,true)!==0x04034b50 || h.getUint32(6,true)!==0 || entries.size>=11)invalid()
+    const size=h.getUint32(18,true),length=h.getUint16(26,true)
+    if(size!==h.getUint32(22,true) || length>64 || h.getUint16(28,true))invalid()
+    offset+=30
+    const name=decoder.decode(await file.slice(offset,offset+length).arrayBuffer())
+    offset+=length
+    if(entries.has(name) || offset+size>file.size ||
+       !/^(video\.(webm|mp4|video)|(original\/)?(session|tracking|tapping|performance|errors)\.json)$/.test(name))invalid()
+    const media=name.startsWith('video.')
+    if(size>(media?128:32)*1048576)invalid()
+    const blob=file.slice(offset,offset+size,media?'video/'+name.split('.')[1]:'application/json')
+    if(await zipChecksum(blob)!==h.getUint32(14,true))invalid()
+    entries.set(name,blob)
+    offset+=size
+  }
+  const end=new DataView(await file.slice(-22).arrayBuffer())
+  if(end.getUint32(0,true)!==0x06054b50 || end.getUint16(10,true)!==entries.size || end.getUint32(16,true)!==offset)invalid()
+  const videos=[...entries.keys()].filter(k=>k.startsWith('video.'))
+  if(!videos.length)throw Error('Logs only. Choose a review ZIP containing video.')
+  if(videos.length!==1)invalid()
+  const prefix=entries.has('original/session.json')?'original/':''
+  async function read(name){
+    const entry=entries.get(prefix+name+'.json')
+    if(!entry)invalid()
+    try{return JSON.parse(await entry.text())}catch{invalid()}
+  }
+  const recorded=await read('session')
+  if(!Number.isInteger(recorded?.build) || !['phone','replay'].includes(recorded.source) ||
+     recorded.coordinates?.width!==W || recorded.coordinates.height!==H)invalid()
+  for(const key of ['tracking','tapping','performance','errors']){
+    const rows=await read(key)
+    if(!Array.isArray(rows) || rows.length>2400)invalid()
+    recorded[key]=rows.filter(r=>Number.isSafeInteger(r?.videoMs) && r.videoMs>=0 &&
+      (recorded.source!=='phone' || !Number.isFinite(recorded.recordingStartMs) ||
+       (r.elapsedMs>=recorded.recordingStartMs && r.elapsedMs<=recorded.recordingEndMs)))
+      .sort((a,b)=>a.videoMs-b.videoMs)
+  }
+  const sides=['Left','Centre','Right']
+  for(const f of recorded.tracking){
+    if(!Array.isArray(f.boxes) || f.boxes.length>24 || ![...sides,'Quiet'].includes(f.side) ||
+       typeof f.reason!=='string' || f.boxes.some(b=>!b || ![b.x,b.y,b.w,b.h].every(Number.isFinite) ||
+       !Object.hasOwn(boxColours,b.state)) || (f.marks && (!Array.isArray(f.marks) || f.marks.length>1000 ||
+       f.marks.some(m=>!Array.isArray(m) || m.length!==2 || !m.every(Number.isFinite)))))invalid()
+  }
+  for(const t of recorded.tapping){
+    if(!sides.includes(t.side) || ![t.frequencyHz,t.durationMs,t.gain].every(Number.isFinite) ||
+       t.frequencyHz<60 || t.frequencyHz>600 || t.durationMs<40 || t.durationMs>150 || t.gain<0 || t.gain>2)invalid()
+  }
+  if(!recorded.tracking.length)throw Error('No recorded tracking frames found in this ZIP.')
+  return {blob:entries.get(videos[0]),recorded}
+}
+
+function createHistory(){
+  const panel=$('#history'),media=$('#historyImage video'),scrub=$('#historySeek')
+  const ctx=$('#historyOverlay').getContext('2d'),play=$('#historyPlay'),hear=$('#historyAudio')
+  const lanes=[...document.querySelectorAll('#historyZones span')],sides=['Left','Centre','Right']
+  const warning=$('#historyWarning'),speed=$('#historyRate')
+  let frames=[],taps=[],clock,context,previous=0,duration=0
+  const format=ms=>(ms/1000).toFixed(3)+' s'
+  ctx.scale(4,4)
+  function indexAt(rows,time){
+    let lo=0,hi=rows.length
+    while(lo<hi){
+      const mid=(lo+hi)>>1
+      if(rows[mid].videoMs<=time)lo=mid+1
+      else hi=mid
+    }
+    return lo-1
+  }
+  function paint(frame){
+    ctx.clearRect(0,0,W,H)
+    lanes.forEach((el,i)=>el.classList.toggle('warning',frame?.side===sides[i]))
+    if(!frame)return
+    ctx.fillStyle='#74ffbd'
+    for(const [x,y] of frame.marks||[])ctx.fillRect(x-.6,y-.6,1.2,1.2)
+    ctx.strokeStyle='#97eaff'
+    ctx.lineWidth=.5
+    ctx.setLineDash([2,2])
+    ctx.strokeRect(W/3,0,W/3,H)
+    ctx.setLineDash([])
+    const zone=sides.indexOf(frame.side)
+    if(zone>=0){
+      ctx.strokeStyle=boxColours.approach
+      ctx.lineWidth=1
+      ctx.strokeRect(zone*W/3+1,1,W/3-2,H-2)
+    }
+    for(const b of frame.boxes){
+      ctx.strokeStyle=boxColours[b.state]
+      ctx.lineWidth=b.state==='approach'?1.6:.8
+      ctx.strokeRect(b.x-b.w/2,b.y-b.h/2,b.w,b.h)
+      if(Number.isInteger(b.id)){
+        ctx.fillStyle=ctx.strokeStyle
+        ctx.font='bold 5px monospace'
+        ctx.fillText('#'+b.id,b.x-b.w/2+1,b.y-b.h/2+6)
+      }
+      if(Math.hypot(b.dx,b.dy)>=1){
+        ctx.strokeStyle='#46baff'
+        ctx.beginPath()
+        ctx.moveTo(b.x,b.y);ctx.lineTo(b.x+b.dx,b.y+b.dy);ctx.stroke()
+      }
+    }
+  }
+  function sound(t){
+    if(!context || !hear.checked || !Number(volume.value))return
+    const now=context.currentTime,end=now+t.durationMs/1000
+    const tone=context.createOscillator(),gain=context.createGain(),pan=context.createStereoPanner()
+    tone.frequency.value=t.frequencyHz
+    pan.pan.value=sides.indexOf(t.side)-1
+    const level=Math.min(.15,t.gain*.2)*Number(volume.value)/100
+    gain.gain.setValueAtTime(0,now).linearRampToValueAtTime(level,now+.006)
+      .setValueAtTime(level,Math.max(now+.006,end-.012)).linearRampToValueAtTime(0,end)
+    tone.connect(gain).connect(pan).connect(context.destination)
+    tone.start(now);tone.stop(end)
+  }
+  function render(time,playing=false){
+    const i=indexAt(frames,time),j=indexAt(taps,time),tap=taps[j]
+    // Leave a gap when tracking stalls instead of holding a stale warning indefinitely.
+    const f=i>=0 && time-frames[i].videoMs<=500?frames[i]:null
+    paint(f)
+    scrub.value=time
+    $('#historyTime').textContent=format(time)+' / '+format(duration)
+    $('#historyDecision').textContent=f?f.side+' · '+f.boxes.length+(f.boxes.length===1?' box · ':' boxes · ')+format(f.videoMs):'No tracking sample here'
+    $('#historyReason').textContent=f?f.reason+(f.overlayShown===false?' · Overlay was hidden':''):''
+    $('#historyTap').textContent=tap?(time-tap.videoMs<tap.durationMs?'Tap · ':'Last tap · ')+
+      format(tap.videoMs)+' · '+tap.side+' · '+tap.frequencyHz+' Hz · '+tap.durationMs+' ms · '+(tap.reason||''):'No tap yet'
+    for(const [rows,n,prev,next] of [[frames,i,'#prevFrame','#nextFrame'],[taps,j,'#prevTap','#nextTap']]){
+      $(prev).disabled=n<0 || (n===0 && rows[n].videoMs>=time)
+      $(next).disabled=n+1>=rows.length
+    }
+    if(playing && tap && tap.videoMs>previous && time-tap.videoMs<120)sound(tap)
+    previous=time
+  }
+  function tick(){
+    if(media.paused || !panel.open)return
+    if(!media.seeking)render(Math.round(media.currentTime*1000),true)
+    clock=requestAnimationFrame(tick)
+  }
+  function seek(ms){
+    media.pause()
+    const time=Math.max(0,Math.min(duration,ms))
+    media.currentTime=time/1000
+    render(time)
+  }
+  function step(rows,forward){
+    const t=Number(scrub.value)
+    const index=forward?indexAt(rows,t)+1:indexAt(rows,t-1)
+    if(rows[index])seek(rows[index].videoMs)
+  }
+  $('#prevFrame').onclick=()=>step(frames,false)
+  $('#nextFrame').onclick=()=>step(frames,true)
+  $('#prevTap').onclick=()=>step(taps,false)
+  $('#nextTap').onclick=()=>step(taps,true)
+  scrub.oninput=()=>seek(Number(scrub.value))
+  speed.onchange=()=>{media.playbackRate=Number(speed.value)}
+  async function enableAudio(){
+    if(!hear.checked)return
+    try{
+      context??=new (window.AudioContext||window.webkitAudioContext)()
+      if(sink && context.setSinkId)await context.setSinkId(sink)
+      await context.resume()
+    }catch{hear.checked=false;warning.textContent='Tap preview unavailable. Check browser audio.'}
+  }
+  hear.onchange=enableAudio
+  play.onclick=async()=>{
+    if(!media.paused)return media.pause()
+    if(media.ended)seek(0)
+    if(!media.currentTime)previous=-1
+    await enableAudio()
+    try{await media.play()}catch{warning.textContent='Unable to play this recording.'}
+  }
+  media.onplay=()=>{
+    play.textContent='Pause'
+    cancelAnimationFrame(clock)
+    tick()
+  }
+  media.onpause=()=>{play.textContent='Play';cancelAnimationFrame(clock)}
+  media.onresize=()=>{
+    if(!media.videoHeight)return
+    const width='min(100%, '+(41*media.videoWidth/media.videoHeight)+'vh)'
+    $('#historyImage').style.width=width
+    $('#historyZones').style.width='min(100%,max(210px,'+width+'))'
+  }
+  media.onloadeddata=()=>{play.disabled=false;media.onresize();render(0)}
+  media.onerror=()=>{warning.textContent='Browser cannot decode this video. Try another browser.'}
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)media.pause()})
+  $('#closeHistory').onclick=()=>panel.close()
+  panel.onclose=()=>{
+    cancelAnimationFrame(clock)
+    media.pause()
+    media.removeAttribute('src')
+    media.load()
+    context?.close().catch(()=>{})
+    context=null
+    frames=taps=[]
+  }
+  return {open(clip){
+    const data=clip.recorded
+    frames=data.tracking
+    taps=data.tapping
+    duration=Math.max(data.recordingEndMs-data.recordingStartMs||0,frames.at(-1)?.videoMs||0,taps.at(-1)?.videoMs||0,1)
+    scrub.max=duration
+    speed.value='1'
+    hear.checked=false
+    play.disabled=true
+    play.textContent='Play'
+    $('#historyInfo').textContent='Build '+data.build+' · '+(data.source==='phone'?'Original live run':'Saved reanalysis')+
+      ' · '+frames.length+' samples · '+taps.length+(taps.length===1?' tap':' taps')
+    warning.textContent=data.truncated?'Log limits reached. Some entries may be missing.':''
+    panel.showModal()
+    media.src=clip.url
+    media.playbackRate=1
+    render(0)
+  }}
 }

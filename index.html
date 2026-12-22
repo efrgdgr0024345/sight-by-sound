@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-build="19">
+<html lang="en" data-build="20">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sight by Sound · Tapping lab</title>
@@ -173,14 +173,34 @@ body.expanded{overflow:hidden}
  #studio{padding:14px}
  #readings{grid-template-columns:repeat(2,1fr)}
 }
+#reviewNote{min-height:66px;margin:6px 0;width:100%;font:inherit;resize:vertical}
+#reviewState{overflow-wrap:anywhere}
+#history{width:min(760px,96vw);max-height:96dvh;overflow:auto;border:none;border-radius:18px;background:#102f32;color:white;padding:16px;font-size:15px}
+#history::backdrop{background:#061315cc}
+#history h2{margin:0}
+#history p{margin:6px 0;font-size:14px;color:#cff7ed}
+#history .row{margin:6px 0;gap:6px;flex-wrap:wrap}
+#history button,#history select{padding:8px 5px;min-height:44px;min-width:80px;font-size:14px}
+#history #closeHistory{flex:0 0 44px;min-width:44px;font-size:24px;padding:0}
+#historyRate{width:118px}
+#history .toggle{margin:0}
+#historyPlay{background:#98f5c9}
+#historyImage{position:relative;isolation:isolate;margin:auto;background:#07181a}
+#historyImage video{position:static;display:block;height:auto;opacity:1}
+#historyOverlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#historyZones{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;margin:4px auto;gap:4px;font-weight:700}
+#historyZones span{background:#20464b;border-radius:6px}
+#historyZones .warning{background:#b41527}
+#reviewEvidence{background:#e5f5ed;color:#102f32;padding:10px;border-radius:10px;overflow-wrap:anywhere}
+#history #historyWarning{color:#ffe194}
 </style>
 <main>
 <header><a class="projectTab" href="./public.php">Project</a><span>◖))) Sight by Sound</span><small>SHOKZ S661</small></header>
-<div id="release"><span id="version" role="status">Build 19 · Loading…</span><a id="reload" href="./index.html?v=19">Reload latest</a></div>
+<div id="release"><span id="version" role="status">Build 20 · Loading…</span><a id="reload" href="./index.html?v=20">Reload latest</a></div>
 <nav id="links" aria-label="Setup">
-<a href="./index.html?v=19">Single device</a>
-<a href="./index.html?laboratory&amp;v=19">Laptop lab</a>
-<a href="./index.html?camera&amp;v=19">Phone camera</a>
+<a href="./index.html?v=20">Single device</a>
+<a href="./index.html?laboratory&amp;v=20">Laptop lab</a>
+<a href="./index.html?camera&amp;v=20">Phone camera</a>
 </nav>
 <div id="pair" hidden>
 <div id="hostSetup" hidden>
@@ -240,12 +260,22 @@ body.expanded{overflow:hidden}
 <div class="row"><button id="recordClip" class="strong" disabled>Start recording</button><button id="finishClip" class="stopRec" disabled>Stop recording</button></div>
 <p id="clipInfo" role="status">Pair a phone and start analysis to record.</p>
 <p class="hint">Records the received video without sound or overlays. Up to 3 minutes per clip. Download before leaving this page.</p>
-<div class="row"><button id="saveClip" disabled>Save video</button><button id="discardClip" disabled>Clear clip</button></div>
+<div class="row"><button id="saveClip" disabled>Save video only</button><button id="discardClip" disabled>Clear clip</button></div>
+</div>
+<div class="bar">
+<h3>Review the original run</h3>
+<div class="row"><button id="reviewClip" disabled>Review original</button><button id="saveReview" class="strong" disabled>Save review ZIP</button></div>
+<label for="reviewNote">What should we check? (optional)</label>
+<textarea id="reviewNote" autocomplete="off" maxlength="1200" rows="2" placeholder="At 0:05 a person approached from the left. I felt no tap."></textarea>
+<p class="hint">Includes the video, original decisions, tap times and this note. Review stops live analysis. Check for private details before sharing the ZIP in chat. No automatic upload.</p>
+<label for="openReview">Open a saved review ZIP</label>
+<input id="openReview" accept=".zip,application/zip">
+<p id="reviewState" role="status"></p>
 </div>
 <label for="clipInput">Open a local video</label>
 <input id="clipInput" accept="video/*">
-<div class="row"><button id="playClip" class="strong" disabled>Replay &amp; analyse</button></div>
-<p class="hint">Replay uses the current detection and tapping settings. Lower headphone volume first. No phone required.</p>
+<div class="row"><button id="playClip" class="strong" disabled>Reanalyse video</button></div>
+<p class="hint">Run the current detector again. Results can differ from the original. Lower headphone volume first. No phone required.</p>
 <div class="bar">
 <label class="toggle"><input type="checkbox" id="withVideo" autocomplete="off" disabled> Include video in ZIP</label>
 <button id="exportRun" class="strong" disabled>Export diagnostic session</button>
@@ -364,6 +394,26 @@ body.expanded{overflow:hidden}
 <p id="privacy">Camera frames stay on this device. The front camera is mirrored for seated tests. Keep this page visible.</p>
 </div>
 </main>
+<dialog id="history" aria-labelledby="historyTitle">
+<div class="row"><h2 id="historyTitle">Recorded decisions</h2><button id="closeHistory" aria-label="Close review">×</button></div>
+<p id="historyInfo"></p>
+<div id="historyImage"><video muted playsinline></video><canvas id="historyOverlay" width="640" height="480"></canvas></div>
+<div id="historyZones"><span>Left</span><span>Centre</span><span>Right</span></div>
+<input type="range" min="0" max="1" value="0" step="1" id="historySeek" aria-label="Clip position in milliseconds">
+<div class="row"><output id="historyTime"></output><select id="historyRate" aria-label="Playback speed"><option value="1">1× speed</option><option value="0.5">½ speed</option><option value="0.25">¼ speed</option></select></div>
+<div class="row">
+<button id="historyPlay">Play</button><button id="prevFrame">Previous frame</button><button id="nextFrame">Next frame</button>
+</div>
+<div class="row"><button id="prevTap">Previous tap</button><button id="nextTap">Next tap</button>
+<label class="toggle"><input type="checkbox" id="historyAudio" autocomplete="off">Hear taps</label></div>
+<div id="reviewEvidence">
+<strong id="historyDecision"></strong>
+<div id="historyReason"></div>
+<div id="historyTap"></div>
+</div>
+<p id="historyWarning" role="status"></p>
+<p>Steps follow logged analysis frames. Times are approximate. Tap previews use reduced volume. Scheduled taps do not confirm headphone delivery.</p>
+</dialog>
 <main id="project" hidden>
 <a class="projectTab" href="./index.html">← Tapping lab</a>
 <h1>Sight by Sound</h1>
@@ -525,7 +575,7 @@ if(new URLSearchParams(location.search).has('project')){
   window.addEventListener('pagehide',stopFile)
   window.addEventListener('error',e=>{
     if(e.target===get('appModule')){
-      get('version').textContent='Build 19 · Code failed to load'
+      get('version').textContent='Build 20 · Code failed to load'
       trace('App module failed',{},new Error('Check network and JavaScript module loading'))
       get('status').textContent='Camera controls failed to load. Reload the page or try the file test.'
     }
@@ -535,5 +585,5 @@ if(new URLSearchParams(location.search).has('project')){
   get('downloadFile').href=URL.createObjectURL(tapFile())
 })()
 </script>
-<script id="appModule" type="module" src="./app.js?v=19"></script>
+<script id="appModule" type="module" src="./app.js?v=20"></script>
 </html>

@@ -49,6 +49,12 @@ Build 17 stretched a 432 × 768 portrait replay into a 506 × 307 panel at a 102
 
 Build 18 sent video in one direction only. Build 19 sends the laptop's results back to the phone. A local Firefox test with recorded hallway footage produced new, still, moving and approach states on the phone. Interrupting tracking requests cleared the coloured panels and canvas while the camera kept running. Resuming the requests restored tracking. The laptop replay did not put recorded warnings over the live phone image. The overlay may lag during a fast approach, so compare the original laptop tracking timestamps with recorded footage for diagnosis.
 
+## Inspect quiet intervals as well as tap times
+
+A local Build 20 paired hallway test captured a person already in view at 4.0 s while motion mode reported no consistent approach. The first centre tap was scheduled at 7.796 s from expanding feature spacing. The only tracked outline at that time was on the right. A fresh run on the same video scheduled its first tap at 7.809 s. A close match in tap timing does not establish adequate warning time. Review the video before the first warning.
+
+The historical viewer also opened a Build 19 ZIP containing both original and replay data. It selected the original centre tap at 7.686 s. Archive the original data before changing settings or code. Use the review script to compare reruns against the original, including sections with no taps.
+
 ## Reproduce the test
 
 The [replay script](test_video.py) uses Chromium and Python Playwright. It holds the opening frame during model loading, then plays the selected segment at normal speed through a canvas camera stream. The deployed detector and tapping code run unchanged. The script observes the overlay statistics and Web Audio starts. It does not measure Bluetooth latency. Use public footage on a trusted page only.
