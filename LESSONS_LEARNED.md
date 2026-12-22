@@ -71,6 +71,12 @@ The detector assigned a cat label with a score of 0.84 to a still photograph of 
 
 A signed-in admin session can hide broken sharing permissions. In a local Build 23 test, a signed-out mobile-sized browser opened a recorded hallway clip, reconstructed the overlay and stepped to the original scheduled tap. The review tool retrieved the same video bytes and matching tracking, tapping, performance, error and impact entries. Replacing and revoking links each blocked the previous URL. A recipient who already downloaded the video can still keep it.
 
+## Build 25 handheld coordinates and camera regression
+
+Local Chromium 156 replayed both public Intel clips through the camera input. In the 27-second hallway run (181 detector updates), centre taps arrived at 7.76 and 8.78 s for the first approach. The early warning miss persists. The empty interval was quiet. For the pair, eight taps from 21.26 to 24.86 s switched between centre, right and left. The overhead retreat from 12 to 22 s produced no taps in 67 updates. No false taps were observed during those empty and retreat intervals.
+
+These clips have no synchronised phone poses or metric depth. The point page runs separately from warning taps. Synthetic camera poses and depth returns exercised handheld projection, tracking loss, sparse hits, session reset and persistence. Physical accuracy, heading changes during walking, outdoor range and drift remain unverified. Use seated, supervised tests first.
+
 ## Reproduce the test
 
 The [replay script](test_video.py) uses Chromium and Python Playwright. It holds the opening frame during model loading, then plays the selected segment at normal speed through a canvas camera stream. The deployed detector and tapping code run unchanged. The script observes the overlay statistics and Web Audio starts. It does not measure Bluetooth latency. Use public footage on a trusted page only.

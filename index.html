@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-build="24">
+<html lang="en" data-build="25">
 <meta charset="utf-8">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -259,13 +259,14 @@ body.expanded{overflow:hidden}
 </style>
 <main>
 <header><a class="projectTab" href="./public.php">Project</a><span>◖))) Sight by Sound</span><small>SHOKZ S661</small></header>
-<div id="release"><span id="version" role="status">Build 24 · Loading…</span><a id="reload" href="./index.html?v=24">Reload latest</a></div>
+<div id="release"><span id="version" role="status">Build 25 · Loading…</span><a id="reload" href="./index.html?v=25">Reload latest</a></div>
 <nav id="links" aria-label="Setup">
-<a href="./index.html?v=24">Single device</a>
-<a href="./index.html?laboratory&amp;v=24">Laptop lab</a>
-<a href="./index.html?camera&amp;v=24">Phone camera</a>
-<a id="adminTab" href="./index.html?laboratory&amp;admin&amp;v=24">Admin</a>
+<a href="./index.html?v=25">Single device</a>
+<a href="./index.html?laboratory&amp;v=25">Laptop lab</a>
+<a href="./index.html?camera&amp;v=25">Phone camera</a>
+<a id="adminTab" href="./index.html?laboratory&amp;admin&amp;v=25">Admin</a>
 <a id="surveyLink" href="#roomMap" hidden>Room map</a>
+<a href="./point-map.html?v=25" target="_blank" rel="noopener">Point map ↗</a>
 </nav>
 <section id="library" hidden aria-labelledby="libraryTitle">
 <div class="row"><h2 id="libraryTitle" tabindex="-1">Recording admin</h2><button id="closeLibrary">Close</button></div>
@@ -409,6 +410,8 @@ body.expanded{overflow:hidden}
 <summary>World map · AR survey and import</summary>
 <p>Use the same two floor corners every time. Aim the centre cross at the plan’s top left, then top right. Mark a named item or both ends of a wall. Repeat a name only for the same physical feature.</p>
 <p id="scanSupport">AR capture needs Single device on a compatible WebXR phone over HTTPS. You can still import a survey or enter measurements by hand.</p>
+<label class="toggle"><input id="sweep" type="checkbox" autocomplete="off"> Collect surface points as I aim</label>
+<p id="sweepInfo">After alignment, slowly sweep the cross over stationary surfaces, including upper corners. Avoid people. Save at least one named feature or possible wall. Up to 1,000 extra points stay with this survey.</p>
 <button id="scanRoom" disabled>Start AR survey</button>
 <p>Vertical surfaces can include furniture. Check estimates against real measurements. Scans stay in this browser. Only share a survey file if you intend to disclose the room layout and timestamps.</p>
 <label>Import survey JSON for this room<input id="importSurvey" type="hidden" accept=".json,application/json"></label>
@@ -416,6 +419,7 @@ body.expanded{overflow:hidden}
 <p id="surveyTotal"></p>
 <p id="surveyStatus" role="status"></p>
 </details>
+<p><a id="viewPoints" target="_blank" rel="noopener" href="./point-map.html?v=25">Open this room’s 3D point map in a new tab ↗</a></p>
 <div class="planGrid">
 <div>
 <h3 id="planTitle">Floor plan</h3>
@@ -792,7 +796,7 @@ if(new URLSearchParams(location.search).has('review')){
   window.addEventListener('pagehide',stopFile)
   window.addEventListener('error',e=>{
     if(e.target===get('appModule')){
-      get('version').textContent='Build 24 · Code failed to load'
+      get('version').textContent='Build 25 · Code failed to load'
       trace('App module failed',{},new Error('Check network and JavaScript module loading'))
       get('status').textContent='Camera controls failed to load. Reload the page or try the file test.'
     }
@@ -802,5 +806,5 @@ if(new URLSearchParams(location.search).has('review')){
   get('downloadFile').href=URL.createObjectURL(tapFile())
 })()
 </script>
-<script id="appModule" type="module" src="./app.js?v=24"></script>
+<script id="appModule" type="module" src="./app.js?v=25"></script>
 </html>

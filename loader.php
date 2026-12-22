@@ -10,7 +10,7 @@
  */
 declare(strict_types=1);
 
-const LOADER_VERSION = '2';
+const LOADER_VERSION = '3';
 const LOADER_REPO = 'efrgdgr0024345/sight-by-sound';
 const LOADER_BRANCH = 'main';
 const LOADER_MAX_FILE = 30000000;
@@ -62,7 +62,7 @@ function loader_try_dir(string $dir): bool
     return $ok && is_dir($dir) && is_writable($dir);
 }
 
-const SITE_FILES = ['motion.js', 'world-map.js', 'xr-survey.js', 'room-map.js', 'review-zip.js', 'app.js', 'index.html'];
+const SITE_FILES = ['motion.js', 'world-map.js', 'xr-survey.js', 'room-map.js', 'review-zip.js', 'handheld.js', 'point-map.js', 'point-view.js', 'point-map.html', 'app.js', 'index.html'];
 
 function loader_private_dir(): string
 {

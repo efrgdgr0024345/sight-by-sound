@@ -138,9 +138,24 @@
       "items": [
         "A signed-in admin session can hide broken sharing permissions. In a local Build 23 test, a signed-out mobile-sized browser opened a recorded hallway clip, reconstructed the overlay and stepped to the original scheduled tap. The review tool retrieved the same video bytes and matching tracking, tapping, performance, error and impact entries. Replacing and revoking links each blocked the previous URL. A recipient who already downloaded the video can still keep it."
       ]
+    },
+    {
+      "heading": "Build 25 handheld coordinates and camera regression",
+      "items": [
+        "Local Chromium 156 replayed both public Intel clips through the camera input. In the 27-second hallway run (181 detector updates), centre taps arrived at 7.76 and 8.78 s for the first approach. The early warning miss persists. The empty interval was quiet. For the pair, eight taps from 21.26 to 24.86 s switched between centre, right and left. The overhead retreat from 12 to 22 s produced no taps in 67 updates. No false taps were observed during those empty and retreat intervals.",
+        "These clips have no synchronised phone poses or metric depth. The point page runs separately from warning taps. Synthetic camera poses and depth returns exercised handheld projection, tracking loss, sparse hits, session reset and persistence. Physical accuracy, heading changes during walking, outdoor range and drift remain unverified. Use seated, supervised tests first."
+      ]
     }
   ],
   "implementation": [
+    {
+      "heading": "Handheld point map",
+      "items": [
+        "Open Point map from the main page. On a compatible WebXR phone over HTTPS, choose Start handheld scan. Hold the phone normally and change its angle as you look down, forward or up. No tripod, measured floor or marked corners are needed for this mode. Use a sighted helper for supervised testing. This page runs separately from tapping.",
+        "A device with CPU depth can collect points across the view. Sparse mode collects a point at the centre cross when a tracked surface is available. Avoid people and private areas. Finish and save before leaving AR. Rotate the map by dragging or using arrow keys. Select Top or Front, inspect points by name and time, or download the complete snapshot. Open JSON accepts a point map, room export or individual survey. Explore a synthetic example works without a camera.",
+        "The initial phone position is the origin for one scan. There is no automatic alignment between walks. Tracking can drift, especially outdoors. Blank areas can mean missing data. Never navigate by this map. See the point map contract for supported inputs, limits and local deletion."
+      ]
+    },
     {
       "heading": "Two-device experiment",
       "items": [
@@ -172,7 +187,7 @@
       "items": [
         "After stopping a recording on either device, use Save to Admin or share by link on the laptop. Sign in with the site installer PIN. Save privately stores one copy in the library. Save & create link also grants read access to that recording. Select Copy link and paste the full URL into a private chat. Never send the PIN. The link opens the recorded decisions and lets the recipient download the original video, tracking, tapping, error and performance logs, session details, note and impact markers. The room map stays in its own browser.",
         "Open Admin to review, download or delete recordings. Stop live analysis before watching. Anyone with a link can access that recording for seven days. The link is shown when created. Replace link invalidates the previous URL. Revoke link makes the recording private again. These actions cannot recall copies already downloaded. Sign out when finished. Sessions expire after 30 minutes of inactivity.",
-        "The site owner installs reviews.php once beside loader.php over HTTPS on PHP 8.1+ with ZipArchive, after setting the installer PIN. The installer only updates the seven browser files. The endpoint saves recordings outside the document root and keeps them until the admin deletes them. The library limit is 1 GiB, including space reserved for pending uploads. The next upload cleans up partial uploads idle for more than an hour. Each review can contain up to 128 MiB of video in a 180 MiB package. Use a strong unique PIN and restrict access to the installer. Keep the storage folder and server backups private."
+        "The site owner installs reviews.php once beside loader.php over HTTPS on PHP 8.1+ with ZipArchive, after setting the installer PIN. The installer only updates the eleven browser files. The endpoint saves recordings outside the document root and keeps them until the admin deletes them. The library limit is 1 GiB, including space reserved for pending uploads. The next upload cleans up partial uploads idle for more than an hour. Each review can contain up to 128 MiB of video in a 180 MiB package. Use a strong unique PIN and restrict access to the installer. Keep the storage folder and server backups private."
       ]
     },
     {
@@ -196,6 +211,7 @@
       "heading": "World map surveys",
       "items": [
         "On Single device, open Room map, add a measured room and expand World map · AR survey and import. On a compatible WebXR phone over HTTPS, start a survey. This stops the camera test and tapping. Work seated with a helper. Face the top edge of the plan from inside the room. Mark its left and right floor corners, then name and mark an item or both ends of a wall. Choose Save survey to see the estimates. Optional plane detection can suggest vertical surfaces, including furniture.",
+        "Select Collect surface points as I aim before starting a room survey to retain extra surface hits and optional wall vertices. Mark a feature or include a detected wall to save this aligned survey. For a free handheld scan, use the separate Point map page.",
         "Use the same two corners and feature names on every visit. The phone’s AR runtime tracks rotation and position. The world module aligns surveys in metres, combines nearby readings and flags disagreements. A wrong corner, a changed item or sensor drift can produce an incorrect map. The map cannot guide walking or determine that a path is clear.",
         "On other devices create the same room and import one survey JSON at a time. Try the synthetic Study survey in a 4 × 3 m room named Study. Each browser keeps up to 20 surveys per room. Download the latest survey to transfer it intentionally. The full map download includes private room history. See the survey contract and room integration."
       ]
@@ -214,7 +230,7 @@
     {
       "heading": "Browser prototype",
       "items": [
-        "Run python3 -m http.server 3000 --bind 127.0.0.1 from the checkout and open http://localhost:3000 on that computer. For a phone, serve index.html, app.js, motion.js, room-map.js, world-map.js, xr-survey.js and review-zip.js over HTTPS with JavaScript MIME types for .js. Motion, tapping and edge tracking need no downloads beyond the site files. Run node --test *.mjs for synthetic checks.",
+        "Run python3 -m http.server 3000 --bind 127.0.0.1 from the checkout and open http://localhost:3000 on that computer. For a phone, serve index.html, app.js, motion.js, room-map.js, world-map.js, xr-survey.js, review-zip.js, handheld.js, point-map.html, point-map.js and point-view.js over HTTPS with JavaScript MIME types for .js. Motion, tapping and edge tracking need no downloads beyond the site files. Run node --test *.mjs for synthetic checks.",
         "Stay seated. Hold the back camera about 45° below horizontal and aim at the floor ahead. The app assumes this orientation and does not measure tilt. Pair stereo headphones, disable mono mixing, start at low volume and test each direction. Move the simulated growth slider during a test. Stop ends playback and releases the camera. For camera testing, hold the phone steady facing a helper moving a familiar object such as a backpack toward the rear camera. Leave the page visible.",
         "The default diagnostic display includes a fixed guide and a live decision reason. Open Overlay key and decision log to inspect the last 100 changes and requested taps, even after Stop. These local entries are cleared on reload. IDs follow nearby outlines and can change or swap. After starting the camera, choose Full screen to enlarge the preview. The app preserves the whole frame and uses the browser viewport when native full screen is unavailable. Select the top-right × to stop the camera and return to setup.",
         "White boxes are new. Green means little change in the image, yellow means movement or a size change, and thick red boxes indicate growth in the selected warning zone. Camera movement can affect every colour. Red cannot confirm a collision. Run python test_video.py URL path/to/video.mp4 --fullscreen to check alignment during a recorded replay."
@@ -268,6 +284,7 @@
     "Island index": "https://raw.githubusercontent.com/efrgdgr0024345/sight-by-sound/main/islands.json",
     "Shared interface rules": "https://github.com/efrgdgr0024345/sight-by-sound/blob/main/docs/INTERFACES.md",
     "World map contract": "https://github.com/efrgdgr0024345/sight-by-sound/blob/main/docs/WORLD_MAP.md",
+    "Point map and handheld scans": "https://github.com/efrgdgr0024345/sight-by-sound/blob/main/docs/POINTS.md",
     "Room integration": "https://github.com/efrgdgr0024345/sight-by-sound/blob/main/docs/ROOMS.md",
     "Project rules": "https://github.com/efrgdgr0024345/sight-by-sound/blob/main/PROJECT_RULES.md",
     "Lessons and replay instructions": "https://github.com/efrgdgr0024345/sight-by-sound/blob/main/LESSONS_LEARNED.md",

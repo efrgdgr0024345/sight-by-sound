@@ -1,5 +1,5 @@
 // WebXR owns camera and inertial tracking. Only metric surface hits leave this adapter.
-import {schema,alignment,readSurvey} from './world-map.js?v=24'
+import {schema,alignment,readSurvey} from './world-map.js?v=25'
 
 const xyz = p => [p.x,p.y,p.z]
 
@@ -12,10 +12,13 @@ export function surfaceSegment(plane, matrix) {
   if (range(1)<.6 || Math.max(range(0),range(2))<.5) return null
   const axis = range(0)>range(2)?0:2
   points.sort((a,b)=>a[axis]-b[axis])
-  return {point:points[0],end:points.at(-1)}
+  const point=points[0],end=points.at(-1)
+  // Retain high boundary points even when the footprint endpoints are near the floor.
+  const vertices=points.slice(1,-1).sort((a,b)=>b[1]-a[1]).slice(0,12)
+  return {point,end,vertices}
 }
 
-export async function scanRoom(room, overlay) {
+export async function scanRoom(room, overlay, {sweep=false}={}) {
   const get = id => overlay.querySelector('#'+id)
   const status = get('xrStatus'), capture = get('xrCapture'), finish = get('xrFinish')
   const kind = get('xrKind'), name = get('xrName')
@@ -41,6 +44,9 @@ export async function scanRoom(room, overlay) {
     if(ended) return null
 
     const data = {schema,room,samples:[]}, surfaces = new Map()
+    // Only collect opt-in, tracked centre-ray hits. Never infer a point from a pixel.
+    const cloud=new Map()
+    let lastHit=-Infinity
     let hit, stamp, start, project, lastCheck = -Infinity, message=''
     const planes=get('xrPlanes')
     const planeSupport=session.enabledFeatures?.includes('plane-detection')??true
@@ -57,7 +63,8 @@ export async function scanRoom(room, overlay) {
       finish.disabled=!!start || !(data.samples.length || (planes.checked && surfaces.size))
       kind.disabled=name.disabled=!!start
       get('xrUndo').disabled=!start && !data.origin
-      get('xrCount').textContent=data.samples.length+' manual · '+surfaces.size+' possible walls'
+      get('xrCount').textContent=data.samples.length+' manual · '+surfaces.size+' possible walls'+
+        (sweep?' · '+cloud.size+'/1,000 surface points':'')
     }
     kind.onchange=planes.onchange=controls
     controls()
@@ -66,6 +73,7 @@ export async function scanRoom(room, overlay) {
       else if(data.samples.length) data.samples.pop()
       else {
         surfaces.clear()
+        cloud.clear()
         if(project){project=null;delete data.right}
         else delete data.origin
       }
@@ -102,6 +110,7 @@ export async function scanRoom(room, overlay) {
       const samples=[...data.samples]
       if(planes.checked) samples.push(...Array.from(surfaces.values()).slice(0,200-samples.length))
       if(!samples.length){message='Mark an item or wall first.';return}
+      if(cloud.size)data.cloud=[...cloud.values()]
       resolve(readSurvey({...data,samples},room))
     }
     function frameLoop(now,frame) {
@@ -117,6 +126,17 @@ export async function scanRoom(room, overlay) {
         capture.disabled=!hit
         const text=(!hit?'Aim at a tracked surface. ':'Surface found. ')+message
         if(text!==status.textContent)status.textContent=text
+        if(sweep && project && hit && now-lastHit>=160 && cloud.size<1000){
+          lastHit=now
+          try {
+            const measured=hit.map(n=>Math.round(n*1000)/1000)
+            const cell=project(measured).map(n=>Math.floor(n/.08)).join(',')
+            if(!cloud.has(cell)){
+              cloud.set(cell,[...measured,Date.now()])
+              controls()
+            }
+          } catch {/* Surface lies outside the aligned room. */}
+        }
         if(tracked && project && planeSupport && planes.checked && now-lastCheck>500){
           lastCheck=now
           for(const plane of frame.detectedPlanes??[]){
@@ -125,6 +145,10 @@ export async function scanRoom(room, overlay) {
             if(!pose || pose.emulatedPosition)continue
             const segment=surfaceSegment(plane,pose.transform.matrix)
             if(!segment)continue
+            if(!sweep)delete segment.vertices
+            else segment.vertices=segment.vertices.filter(point=>{
+              try{project(point);return true}catch{return false}
+            })
             const time=Date.now()
             const name=surfaces.get(plane)?.name ?? 'Surface '+time+'-'+(surfaces.size+1)
             const sample={...segment,time,name,kind:'wall'}

@@ -35,6 +35,8 @@ One JSON object per continuous reference frame. Start a new survey after a reset
 | samples[].point | [x,y,z] | Tracked item point or wall start, finite coordinates within ±1000 m of the reference origin |
 | samples[].end | [x,y,z] | Required for walls, horizontal length at least 0.2 m |
 
+Two optional fields support [the point viewer](POINTS.md). A survey may carry cloud, up to 1,000 local [x,y,z,time] rows in metres and Unix milliseconds. A wall sample may carry vertices, up to 12 additional local triples. Each position must pass the same projector checks. These fields retain surface evidence and do not change the footprint or averaging algorithm. The XR producer collects them only when enabled before the session. Older readers may drop them.
+
 Align by looking **from inside the room toward the top edge of its plan**. Mark the left corner first and the right corner second. The unit vector along that baseline is plan +X. Its horizontal perpendicular toward the room interior is plan +Y. Height is above the origin. A reversed pair or a different room with the same dimensions can yield misleading results. The user must verify the landmarks.
 
 ## What comes back

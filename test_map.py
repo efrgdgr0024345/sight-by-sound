@@ -13,8 +13,8 @@ with sync_playwright() as pw:
     errors=[]
     p.on('pageerror',lambda e:errors.append(str(e)))
     p.set_default_timeout(12000)
-    p.goto(sys.argv[1]+'?laboratory&v=24')
-    p.get_by_text('Build 24 · Current',exact=True).wait_for()
+    p.goto(sys.argv[1]+'?laboratory&v=25')
+    p.get_by_text('Build 25 · Current',exact=True).wait_for()
     p.click('#mapLink')
     for selector,value in [('roomName','Test room'),('roomWidth','5'),('roomLength','4')]:
         p.fill('#'+selector,value)

@@ -54,12 +54,30 @@ export function readSurvey(data, room) {
     if (kind === 'wall') {
       result.end = point(sample.end)
       const q = project(result.end)
+      if (sample.vertices !== undefined) {
+        requireValue(Array.isArray(sample.vertices) && sample.vertices.length <= 12, 'Invalid wall outline.')
+        result.vertices=Array.from(sample.vertices, value=>{
+          const v=point(value)
+          project(v)
+          return v
+        })
+      }
       requireValue(Math.hypot(p[0]-q[0],p[1]-q[1]) >= .2, 'Wall endpoints must be at least 20 cm apart.')
     }
     return result
   })
   const {name,width,length} = room
-  return {schema,room:{name,width,length},origin:point(data.origin),right:point(data.right),samples}
+  const survey={schema,room:{name,width,length},origin:point(data.origin),right:point(data.right),samples}
+  if (data.cloud !== undefined) {
+    requireValue(Array.isArray(data.cloud) && data.cloud.length <= 1000, 'Invalid surface point count.')
+    survey.cloud=Array.from(data.cloud, row => {
+      requireValue(Array.isArray(row) && row.length===4 && Number.isSafeInteger(row[3]) &&
+        row[3]>0 && row[3]<=8640000000000000, 'Invalid timed surface point.')
+      project(row.slice(0,3))
+      return [...row]
+    })
+  }
+  return survey
 }
 
 // Rebuild from independent sessions so removing a bad survey is reversible.

@@ -41,6 +41,7 @@ with sync_playwright() as pw:
     page.click('#surveyPanel summary')
     page.wait_for_selector('#importSurvey:visible')
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    page.check('#sweep')
     page.evaluate("window.aim={x:0,y:0,z:0}")
     page.click('#scanRoom')
     page.wait_for_selector('#xrCapture:enabled')
@@ -63,6 +64,7 @@ with sync_playwright() as pw:
     page.evaluate('window.aim={x:2,y:0.8,z:2}')
     page.wait_for_function("()=>new Promise(resolve=>requestAnimationFrame(()=>resolve(true)))")
     page.click('#xrCapture')
+    page.wait_for_function("()=>document.querySelector('#xrCount').textContent.includes('surface points')")
     page.click('#xrFinish')
     page.wait_for_selector('#planList li')
     assert page.evaluate('window.closedXR')
@@ -72,6 +74,8 @@ with sync_playwright() as pw:
         page.click('#exportSurvey')
     data=json.loads(event.value.path().read_text())
     assert data['samples'][0]['point']==[1,.8,2]
+    assert data['cloud'] and data['samples'][-1]['vertices']
+    assert not page.is_checked('#sweep')
     page.click('#scanRoom')
     page.wait_for_selector('#xrCapture:enabled')
     page.evaluate("xrLocal.dispatchEvent(new Event('reset'))")
@@ -91,6 +95,7 @@ with sync_playwright() as pw:
     submit(dict(data,room=dict(data['room'],name='Other')),'matching room')
     second=dict(data,origin=[7,-1,2],right=[7,-1,6],
                 samples=[dict(data['samples'][0],point=[5,-.2,3.1],time=data['samples'][0]['time']+100)])
+    second.pop('cloud')
     submit(second,'measurements added')
     assert '1.05 m right' in page.inner_text('#planList')
     page.fill('#findItem','desk')

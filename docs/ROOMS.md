@@ -10,6 +10,10 @@ On single-device and laboratory routes, app.js dynamically imports createRoomMap
 - Call `reset()` when analysis ends. It clears projection and temporary tracks. Change rooms or clear calibration before moving the camera. Manual placements and stored observations survive.
 - Keep camera tracking operational if loading the map fails. The shared review and phone sender routes do not initialise the editor.
 
+## Room editor to point viewer
+
+The link opens point-map.html with a zero-based room index in the URL fragment. Only the index travels. The viewer reads the last saved room data in this browser and listens for storage changes from other tabs. It can also preview a full room export. See [point snapshots](POINTS.md). Handheld scans live in a separate database.
+
 ## Room editor to world
 
 1. The user creates or selects a measured room. Pass only name, width and length to the XR adapter. Start it from a user gesture on Single device. For a separate provider import one survey file with exactly the same room identity.

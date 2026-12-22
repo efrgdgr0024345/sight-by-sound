@@ -1,4 +1,4 @@
-import {readSurvey,buildMap} from './world-map.js?v=24'
+import {readSurvey,buildMap} from './world-map.js?v=25'
 const $=s=>document.querySelector(s)
 
 // A room is explicitly selected. Never interpret a free-moving image as world coordinates.
@@ -54,10 +54,12 @@ export function createRoomMap({download,video,W,H,floorProjection,lab,live,stop}
     $('#foundItem').textContent=''
     render();save()
   }
+  $('#sweep').parentElement.hidden=$('#sweepInfo').hidden=true
   async function setupScan(){
     if(!(await navigator.xr?.isSessionSupported('immersive-ar')))return
-    const {scanRoom}=await import('./xr-survey.js?v=24')
+    const {scanRoom}=await import('./xr-survey.js?v=25')
     scan.disabled=false
+    $('#sweep').parentElement.hidden=$('#sweepInfo').hidden=false
     $('#scanSupport').textContent='Use a seated helper. Starting a survey stops camera analysis and tapping.'
     scan.onclick=async()=>{
       const target=room
@@ -67,7 +69,9 @@ export function createRoomMap({download,video,W,H,floorProjection,lab,live,stop}
         $('#tapFile').pause()
         feedback.textContent='Preparing AR…'
         const {name,width,length}=target
-        const data=await scanRoom({name,width,length},$('#xrOverlay'))
+        const sweep=$('#sweep').checked
+        $('#sweep').checked=false
+        const data=await scanRoom({name,width,length},$('#xrOverlay'),{sweep})
         if(data)accept(data,target)
         else feedback.textContent='Survey ended without saving. Restart if tracking was interrupted.'
       }catch(error){
@@ -93,12 +97,14 @@ export function createRoomMap({download,video,W,H,floorProjection,lab,live,stop}
   function select(index){
     room=store[index]
     feedback.textContent=''
+    $('#sweep').checked=false
     remember.checked=false
     reset()
     rooms.replaceChildren(...store.map((r,i)=>new Option(r.name,i)))
     editor.hidden=!room
     if(!room)return
     rooms.value=String(index)
+    $('#viewPoints').href='./point-map.html?v=25#room='+index
     $('#placeItem').reset()
     $('#placeType').onchange()
     for(const el of ['#itemX','#wallX'])$(el).max=room.width

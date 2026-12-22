@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en" data-build="25">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Point map · Sight by Sound</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{font:16px/1.5 system-ui,sans-serif;color:#142e30;background:#f1f6f4}
+body,h1,h2,p{margin:0}
+header{background:#112e32;color:white}
+header>div,main{width:min(1360px,94%);margin:auto}
+header>div,.row,.bar,.brand,.tools,.seg,.between{display:flex;align-items:center;gap:10px}
+header>div,.between{justify-content:space-between}
+header>div{min-height:66px}
+.brand{font-size:18px;font-weight:750;letter-spacing:-.4px}
+a{color:#075c52;font-weight:650;text-underline-offset:4px}
+header a{color:#b8f3df;font-size:.95rem}
+main{padding:26px 0}
+h1{font-size:clamp(2rem,4vw,2.65rem);line-height:1.2;letter-spacing:-.045em}
+h2{font-size:1.03rem}
+small,.hint{font-size:.9rem;color:#496166}
+button,select,input{font:inherit;color:inherit;border:1px solid #aec3bf;border-radius:9px;background:white;min-height:44px;padding:8px 13px;max-width:100%}
+button,select{cursor:pointer}
+button{font-weight:650}
+button:disabled{cursor:default;opacity:.55}
+button:hover:enabled{filter:brightness(.92)}
+:focus-visible{outline:3px solid #147cd8;outline-offset:3px}
+.primary{color:white;background:#086959;border-color:#086959}
+.bar{justify-content:space-between;flex-wrap:wrap;margin-bottom:20px}
+#notice{padding:12px 16px;background:#fff3cf;color:#5b4000;border-radius:10px;margin-bottom:15px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 322px;gap:18px;align-items:stretch}
+.stage{position:relative;overflow:hidden;background:radial-gradient(ellipse at center,#163740,#0a1f28 80%);border-radius:18px;min-height:570px;color:#f2fffd;isolation:isolate}
+canvas{width:100%;height:100%;position:absolute;inset:0;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+canvas:focus-visible{outline-offset:-5px}
+.tools{position:absolute;left:18px;right:18px;top:16px;justify-content:space-between;flex-wrap:wrap;pointer-events:none}
+.tools>*{pointer-events:auto}
+.seg{border:1px solid #47616b;background:#0c2028ed;border-radius:12px;padding:3px;gap:2px}
+.seg button{background:none;border:none;min-width:44px;font-size:.94rem;padding:6px 12px}
+.seg button[aria-pressed=true]{background:#bcf4df;color:#103433}
+.seg button:hover:enabled{background:#335760;color:white}
+#stats{position:absolute;bottom:17px;left:20px;right:20px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.91rem;pointer-events:none}
+#count{font-variant-numeric:tabular-nums;font-weight:700}
+#mode{color:#a2f5d7}
+#empty{position:absolute;top:46%;width:100%;text-align:center;padding:20px;pointer-events:none}
+aside{border:1px solid #ccdcd7;border-radius:18px;background:white;overflow:hidden;min-width:0}
+section{padding:16px 19px}
+section+section{border-top:1px solid #dbe5e2}
+select,input[type=search]{width:100%;margin:7px 0}
+section label[for=room]{font-weight:700}
+#layers label{display:flex;align-items:center;gap:10px;min-height:37px;cursor:pointer}
+#layers span:last-child{margin-left:auto;font-variant-numeric:tabular-nums;color:#455d62;font-size:.93rem}
+#layers input{accent-color:#087567;width:20px;height:20px;min-height:20px;margin:0}
+.mark{display:inline-block;width:12px;height:12px;box-shadow:0 0 0 1px #173b4040;border-radius:50%}
+#detail{min-height:97px;overflow-wrap:anywhere;margin-top:8px}
+#detail strong{display:block}
+#detail small{display:block}
+#step button{padding:6px 10px;min-width:44px}
+#position{font-size:.88rem;color:#465d63}
+footer{margin:18px 0 8px}
+.footer{display:flex;gap:18px;flex-wrap:wrap;justify-content:space-between}
+.link{padding:0;min-height:32px;color:#075c52;border:0;text-decoration:underline;text-underline-offset:4px;background:none}
+#roomSize{display:block}
+#scope{font-size:.95rem}
+#message{color:#922812;font-weight:650;margin-bottom:10px}
+@media(max-width:880px){
+ .layout{grid-template-columns:1fr}
+ .stage{min-height:clamp(390px,62vh,590px)}
+ aside{display:grid;grid-template-columns:1fr 1fr}
+ section:last-child{grid-column:1/-1}
+ section{min-width:0}
+ .tools{inset:12px 10px auto;gap:5px}
+ .seg button{padding:6px 9px}
+}
+@media(max-width:550px){
+ header>div{min-height:58px}
+ header a{font-size:.86rem}
+ .brand{font-size:1rem}
+ aside{display:block}
+ main{padding:16px 0}
+ .row{flex-wrap:wrap}
+ .bar{margin-bottom:14px}
+ #stats{font-size:.8rem;bottom:12px;left:12px;right:12px;flex-wrap:wrap}
+ .seg button{font-size:.88rem;padding:5px;min-width:38px}
+ .seg{gap:0}
+ .tools{justify-content:center}
+ .stage{min-height:440px}
+}
+#setup{margin:0 0 16px;color:#385a5b}
+#setup summary{cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+#walkOverlay{position:fixed;inset:0;color:white}
+#walkOverlay:before{content:"+";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font:44px monospace;text-shadow:0 0 4px black}
+#walkOverlay>div{position:absolute;left:0;right:0;text-align:center;background:#102c31ed;padding:16px}
+#walkOverlay>div:last-child{bottom:0}
+#walkOverlay button{color:#102c31;padding:8px;margin:4px}
+#delete{color:#973521}
+</style>
+<header><div>
+<div class="brand"><svg width="33" height="31" viewBox="0 0 33 31" aria-hidden="true"><path d="M3 13v5M10 7v17M17 2v27M24 9v13M31 13v5" stroke="#94efd0" stroke-width="3.5" stroke-linecap="round"/></svg>Sight by Sound</div>
+<a href="./index.html?v=25#roomMap">Room editor</a>
+</div></header>
+<main>
+<div class="bar">
+<div><h1>Point map</h1><p class="hint">Handheld scans and room surveys · For inspection only</p></div>
+<div class="row"><button class="primary" id="scan" disabled>Start handheld scan</button><button id="open">Open JSON</button><input id="file" hidden type="file" accept="application/json,.json">
+<button id="save" disabled>Download points</button></div>
+</div>
+<p class="hint" id="support">Checking WebXR support…</p>
+<details id="setup"><summary>How to scan safely</summary>
+<p>Scanning runs separately from warning taps. Hold the phone naturally. Aim down and forward, then sweep slowly across fixed surfaces. No tripod or room measurements needed. Avoid people and private areas. Finish to save on this device. Discard or ending AR externally loses unsaved points. Each scan has its own origin. Keep mobility aids and a sighted helper for supervised testing.</p></details>
+<p id="message" role="alert"></p>
+<p id="notice" hidden></p>
+<div class="layout">
+<div class="stage">
+<canvas id="plot" tabindex="0" aria-label="Room point map. Drag or use arrow keys to rotate. Plus and minus zoom. Use Inspect points for a text alternative."></canvas>
+<div class="tools">
+<div class="seg" aria-label="View"><button id="orbit" aria-pressed="true">3D</button><button id="top" aria-pressed="false">Top</button><button id="front" aria-pressed="false">Front</button></div>
+<div class="seg"><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button><button id="reset">Reset</button></div>
+</div>
+<div id="empty" hidden>No matching points. Check the layers, search or selected room.</div>
+<div id="stats"><span id="count" role="status"></span><span id="mode"></span></div>
+</div>
+<aside>
+<section>
+<label for="room">Map</label><select id="room"></select>
+<button id="delete" class="link" hidden>Delete this scan</button>
+<span id="roomSize" class="hint"></span>
+<button id="example" class="link">Explore a synthetic example</button>
+<select id="scope" aria-label="Survey filter" hidden></select>
+</section>
+<section>
+<div class="between"><h2>Layers</h2><button id="all" class="link">Show all</button></div>
+<div id="layers"></div>
+<p id="flatHint" class="hint">Squares lie on the plan. Their height is unknown.</p>
+</section>
+<section>
+<div class="between"><h2>Inspect points</h2><span id="position"></span></div>
+<input id="search" type="search" placeholder="Find a feature" aria-label="Filter points by feature name">
+<div id="detail" aria-live="polite"></div>
+<div class="between" id="step"><button id="prev">← Previous</button><button id="next">Next →</button></div>
+</section>
+</aside>
+</div>
+<footer class="hint"><div class="footer"><p>Drag to rotate or use the arrow keys. Select a point to read its coordinates and capture time.</p>
+<button class="link" id="local">Close file or example</button></div>
+<p>Downloads include all layers, names, coordinates and times. Gaps can mean missing measurements. Never use this view for navigation. Files stay in this browser unless you share them.</p></footer>
+<div id="walkOverlay" hidden>
+<div><strong id="walkCount"></strong><p role="status" id="walkStatus"></p></div>
+<div><button id="walkPause">Pause</button> <button id="walkFinish" disabled>Finish &amp; save</button> <button id="walkDiscard">Discard</button></div>
+</div>
+<noscript>Enable JavaScript to read local point maps.</noscript>
+</main>
+<script type="module" src="./point-view.js?v=25"></script>
+</html>
