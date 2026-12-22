@@ -106,6 +106,12 @@ Two Firefox contexts sent a public WebM fixture over direct WebRTC with a virtua
 
 Run `python3 test_live_map.py URL clip.mp4` on a public video and `python3 test_map.py URL scene.jpg --map-feed` on a textured public image. Both take an optional `--model path/to/depth.onnx`. The first exercises early and late viewers, hiding tabs, stop and restart. The second simulates a confirmed peer for deterministic recognition and verifies that map data stays out of review ZIPs. Real phone sensor alignment and blind-user testing remain outstanding.
 
+## Build 29 phone pairing
+
+Both live Build 28 pages delivered the expected JavaScript. Firefox paired successfully. A WebKit phone viewport with a simulated rear camera reached the six-digit check, while a separate canvas-only WebKit run failed to establish a direct ICE path. The cause on the reported handset remains unknown. The previous 25-second service timeout also ran during the camera permission prompt. Build 29 separates those stages, serves the verified library locally and adds optional Cloudflare STUN address discovery. Direct-only video still requires a working network route.
+
+The WebKit simulated rear camera and a Firefox laptop reached live tracking on the development build. A separate canvas-only WebKit feed without real camera capture still timed out on this network. Two Firefox sessions using the public hallway clip recorded 90 tracking updates and two 300 Hz requests. Recording controls, marker export, disconnect and replay passed. These are transport checks. The detector and tapping logic are unchanged. Physical iPhone, Android, hotspot and audio delivery checks remain outstanding.
+
 ## Reproduce the test
 
 The [replay script](test_video.py) uses Chromium and Python Playwright. It holds the opening frame during model loading, then plays the selected segment at normal speed through a canvas camera stream. The deployed detector and tapping code run unchanged. The script observes the overlay statistics and Web Audio starts. It does not measure Bluetooth latency. Use public footage on a trusted page only.

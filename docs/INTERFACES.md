@@ -26,7 +26,7 @@ For example, a new native phone pose provider involves world, rooms, the provide
 |---|---|---|
 | Tracking → runtime and studio | 160 × 120 top-left image grid. Box centre x,y and extents w,h in grid units. Zone 0 left, 1 centre, 2 right. | Drop stale results, show detector fallback or fault |
 | Tapping → studio | Scheduled side, frequency in Hz, gain and duration in ms, linked to a tracked frame when available | Report playback faults. Never infer what was heard |
-| Pairing ↔ studio | Verified video and tracking-v1 JSON. See attachTracking and phoneRecorder for polling, acknowledgements and expiry | Clear stale overlays and require fresh confirmation after disconnect |
+| Pairing ↔ studio | [Verified direct video and optional STUN discovery](../README.md#two-device-experiment), tracking-v1 JSON. See attachTracking and phoneRecorder for polling, acknowledgements and expiry | Clear stale overlays and require fresh confirmation after disconnect |
 | Studio ↔ archive ↔ library | diagnosticZip takes name/Blob pairs. readReview takes a Blob and host W, H, boxColours. It returns blob and recorded. See [ZIP reader](../review-zip.js) and [Python reader](../review_session.py) | Reject invalid archives. Keep original logs distinct from reanalysis |
 | Live studio → rooms | [Sightings and lifecycle](ROOMS.md) | Disable memory on failure and continue live detection |
 | Studio → lab map → reconstruction | [sbs.observations/1](RECONSTRUCTION.md) with aligned detector boxes, pixels and optional relative depth | Skip busy frames and reject mixed sources |

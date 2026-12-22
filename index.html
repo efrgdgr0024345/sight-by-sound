@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-build="28">
+<html lang="en" data-build="29">
 <meta charset="utf-8">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -119,7 +119,7 @@ body.expanded{overflow:hidden}
 #pair .row{flex-wrap:wrap;margin-top:12px}
 #linkState{font-weight:700;margin-top:14px}
 #previewSlot{min-width:0}
-#pair.sharing #phoneSetup,#pair.sharing .note{display:none}
+#pair.sharing #phoneSetup,#pair.sharing .note,#pair.sharing #routeOptions{display:none}
 #phoneRecorder{margin:0 0 12px}
 #phoneRecorder .row{margin:0;gap:8px;flex-wrap:nowrap}
 #phoneRecorder button{font-size:15px;min-height:52px;line-height:1.2;padding:10px 4px}
@@ -269,14 +269,14 @@ body.expanded{overflow:hidden}
 </style>
 <main>
 <header><a class="projectTab" href="./public.php">Project</a><span>◖))) Sight by Sound</span><small>SHOKZ S661</small></header>
-<div id="release"><span id="version" role="status">Build 28 · Loading…</span><a id="reload" href="./index.html?v=28">Reload latest</a></div>
+<div id="release"><span id="version" role="status">Build 29 · Loading…</span><a id="reload" href="./index.html?v=29">Reload latest</a></div>
 <nav id="links" aria-label="Setup">
-<a href="./index.html?v=28">Single device</a>
-<a href="./index.html?laboratory&amp;v=28">Laptop lab</a>
-<a href="./index.html?camera&amp;v=28">Phone camera</a>
-<a id="adminTab" href="./index.html?laboratory&amp;admin&amp;v=28">Admin</a>
+<a href="./index.html?v=29">Single device</a>
+<a href="./index.html?laboratory&amp;v=29">Laptop lab</a>
+<a href="./index.html?camera&amp;v=29">Phone camera</a>
+<a id="adminTab" href="./index.html?laboratory&amp;admin&amp;v=29">Admin</a>
 <a id="surveyLink" href="#roomMap" hidden>Room map</a>
-<a id="pointLink" href="./point-map.html?v=28" target="_blank" rel="noopener">Point map ↗</a>
+<a id="pointLink" href="./point-map.html?v=29" target="_blank" rel="noopener">Point map ↗</a>
 </nav>
 <section id="library" hidden aria-labelledby="libraryTitle">
 <div class="row"><h2 id="libraryTitle" tabindex="-1">Recording admin</h2><button id="closeLibrary">Close</button></div>
@@ -316,13 +316,17 @@ body.expanded{overflow:hidden}
 </div>
 <div id="phoneSetup" hidden>
 <h1>Phone camera</h1>
-<p>Choose Laptop lab on your computer first. Use only your own laptop’s code. Keep this page open while sharing.</p>
+<p>Enter your own Laptop lab code. Use Safari on iPhone or Chrome on Android. Allow the camera and keep this page visible.</p>
 <label for="quality">Camera quality</label>
 <select id="quality"><option value="480">Standard · 480p, 15 fps</option><option value="360">Low · 360p, 12 fps</option><option value="720">High · 720p, 20 fps</option></select>
 <label for="joinCode">Three-digit laptop code</label>
 <input type="text" id="joinCode" inputmode="numeric" autocomplete="off" maxlength="3" placeholder="000">
 </div>
-<p class="note">Sharing starts 300 Hz warning taps at full app volume on the laptop. Lower its device volume first. The laptop automatically saves map points and visual features in its browser. Pairing uses PeerJS Cloud for connection details, including network addresses. Video goes directly between browsers using encrypted WebRTC. No microphone or video relay. Either device can start and stop recording. The laptop saves the clip and can upload it to a private review library.</p>
+<p class="note">Lower laptop volume first. Sharing starts 300 Hz warnings at full app volume and saves map features on the laptop. Both devices can start a recording. The laptop can upload clips for review.</p>
+<div id="routeOptions">
+<label class="toggle"><input type="checkbox" id="findRoute" checked aria-describedby="routeInfo"> Help find a direct connection</label>
+<p class="note" id="routeInfo">PeerJS Cloud handles pairing. This option also lets Cloudflare STUN see your network address. Turn it off on both devices to skip STUN. Encrypted video goes directly to the laptop. No microphone.</p>
+</div>
 <div class="row"><button class="primary" id="pairButton">Create code</button><button id="unlink" hidden>Disconnect</button></div>
 <p role="status" id="linkState">Ready to pair.</p>
 <div id="verify" hidden>
@@ -447,7 +451,7 @@ body.expanded{overflow:hidden}
 <p id="surveyTotal"></p>
 <p id="surveyStatus" role="status"></p>
 </details>
-<p><a id="viewPoints" target="_blank" rel="noopener" href="./point-map.html?v=28">Open this room’s 3D point map in a new tab ↗</a></p>
+<p><a id="viewPoints" target="_blank" rel="noopener" href="./point-map.html?v=29">Open this room’s 3D point map in a new tab ↗</a></p>
 <div class="planGrid">
 <div>
 <h3 id="planTitle">Floor plan</h3>
@@ -826,7 +830,7 @@ if(new URLSearchParams(location.search).has('review')){
   window.addEventListener('pagehide',stopFile)
   window.addEventListener('error',e=>{
     if(e.target===get('appModule')){
-      get('version').textContent='Build 28 · Code failed to load'
+      get('version').textContent='Build 29 · Code failed to load'
       trace('App module failed',{},new Error('Check network and JavaScript module loading'))
       get('status').textContent='Camera controls failed to load. Reload the page or try the file test.'
     }
@@ -836,5 +840,5 @@ if(new URLSearchParams(location.search).has('review')){
   get('downloadFile').href=URL.createObjectURL(tapFile())
 })()
 </script>
-<script id="appModule" type="module" src="./app.js?v=28"></script>
+<script id="appModule" type="module" src="./app.js?v=29"></script>
 </html>

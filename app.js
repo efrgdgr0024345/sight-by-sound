@@ -1,4 +1,4 @@
-import {floorProjection,boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=28'
+import {floorProjection,boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=29'
 const $=s=>document.querySelector(s)
 const video=$('#field video'), status=$('#status'), volume=$('#volume'), growth=$('#growth')
 const zones=[...document.querySelectorAll('.zone')]
@@ -800,7 +800,7 @@ function startDepth(){
     $('#depthState').textContent='Depth unavailable. Motion and edges still active.'
   }
   try{
-    worker=new Worker(new URL('./motion.js?v=28',import.meta.url),{type:'module'})
+    worker=new Worker(new URL('./motion.js?v=29',import.meta.url),{type:'module'})
     $('#depthState').textContent='Loading depth model and runtime…'
     watchdog=setTimeout(fail,90000)
     worker.onerror=fail
@@ -897,7 +897,7 @@ $('#clear').onclick=()=>$('#events').replaceChildren()
 
 // Compare the loaded modules with this page, then check the live HTML.
 // Leave any camera session running until the user chooses to reload.
-const appBuild=28
+const appBuild=29
 async function checkBuild(){
   const version=$('#version')
   if(String(appBuild)!==document.documentElement.dataset.build || appBuild!==motionBuild){
@@ -932,11 +932,11 @@ function download(blob,name){
 // Optional map code must never block the camera, tapping or review routes.
 let rooms
 if(!sender && !params.has('project') && !params.has('review')){
-  import('./lab-map.js?v=28').then(({createLabMap})=>{
+  import('./lab-map.js?v=29').then(({createLabMap})=>{
     mapper=createLabMap({photoBoxes:async image=>detectObjects(await loadModel(),image),download})
     syncMap()
   }).catch(()=>{$('#sceneLink').textContent='Live map unavailable'})
-  import('./room-map.js?v=28').then(({createRoomMap})=>{
+  import('./room-map.js?v=29').then(({createRoomMap})=>{
     rooms=createRoomMap({download,video,W,H,floorProjection,lab,
       live:()=>cameraActive && !replaying,stop})
     for(const link of [$('#mapLink'),$('#surveyLink')]){
@@ -948,7 +948,7 @@ if(!sender && !params.has('project') && !params.has('review')){
       $("#roomMap").scrollIntoView()
     }
   }).catch(()=>{
-    $('#mapStorage').textContent='Map unavailable. Check that all Build 28 files are installed.'
+    $('#mapStorage').textContent='Map unavailable. Check that all Build 29 files are installed.'
     $('#roomMap').hidden=false
     $('#newRoom').hidden=$('#lookup').hidden=true
   })
@@ -1139,15 +1139,16 @@ function setupLink(){
   }
   const action=lab?'Create code':'Pair camera'
   pair.textContent=action
+  const findRoute=$('#findRoute')
+  const noRoute='No direct video path. Use the same Wi-Fi, avoid guest networks and allow local network access. Try a fresh code.'
   let current=null,library
   function loadPeer(){
     if(!library)library=new Promise((resolve,reject)=>{
       const script=document.createElement('script')
-      script.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js'
-      script.integrity='sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu'
-      script.crossOrigin='anonymous'
-      script.onload=resolve
-      script.onerror=()=>{library=null;reject(new Error('Cannot load pairing software. Check internet access.'))}
+      script.src='./assets/peerjs-1-5-5.js?v=29'
+      script.integrity='sha384-s8kOP7fbSCH9X2zkoDXIeOjkPeBDaLGYf5hccNbdZ9F48NNyPLl+UhmvhzY/suG8'
+      script.onload=()=>typeof window.Peer==='function'?resolve():script.onerror()
+      script.onerror=()=>{library=null;script.remove();reject(new Error('Pairing library unavailable'))}
       document.head.append(script)
     })
     return library
@@ -1181,7 +1182,7 @@ function setupLink(){
     preview.srcObject=null
     preview.hidden=verify.hidden=share.hidden=code.hidden=leave.hidden=stats.hidden=analyse.hidden=true
     if(lab)$('#camera').disabled=true
-    quality.disabled=join.disabled=pair.hidden=false
+    findRoute.disabled=quality.disabled=join.disabled=pair.hidden=false
     code.textContent=$('#matchCode').textContent=join.value=''
     state.textContent=message
   }
@@ -1352,7 +1353,7 @@ function setupLink(){
   function monitor(link,call){
     link.call=call
     const pc=call.peerConnection
-    const end=()=>{if(current===link)disconnect('Connection ended. Pair again.')}
+    const end=()=>{if(current===link)disconnect(link.connected?'Connection ended. Pair again.':noRoute)}
     call.on('close',end)
     call.on('error',end)
     call.on('stream',stream=>{
@@ -1386,10 +1387,45 @@ function setupLink(){
       }
     }
     pc.addEventListener('connectionstatechange',change)
-    change()
     code.hidden=true
     state.textContent='Connecting directly…'
-    deadline(link,30000,'No direct video path. Check the hotspot or try the same Wi-Fi network on both devices.')
+    deadline(link,30000,noRoute)
+    change()
+  }
+  async function rearCamera(link,height){
+    const video={facingMode:{exact:'environment'},height:{ideal:height},
+      width:{ideal:height===480?640:height*16/9},frameRate:{ideal:height===480?15:height===360?12:20}}
+    try{return await navigator.mediaDevices.getUserMedia({audio:false,video})}
+    catch(error){
+      if(current!==link || !['OverconstrainedError','NotFoundError'].includes(error.name))throw error
+      // Some mobile providers reject exact constraints even with a back lens.
+      // A relaxed request must still prove which way the camera points.
+      const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'}}})
+      if(stream.getVideoTracks()[0]?.getSettings?.().facingMode==='environment')return stream
+      stream.getTracks().forEach(t=>t.stop())
+      throw error
+    }
+  }
+  function startupError(stage,error){
+    if(stage==='camera'){
+      if(['NotAllowedError','SecurityError'].includes(error.name))
+        return 'Camera permission blocked. Allow Camera for this site in browser settings, then try again.'
+      if(['NotFoundError','OverconstrainedError'].includes(error.name))
+        return 'Rear camera unavailable. Open this page directly in Safari or Chrome on a phone with a back camera.'
+      if(['NotReadableError','AbortError'].includes(error.name))
+        return 'Camera could not start. Close other camera apps and video calls, then try again.'
+      return 'Camera unavailable. Try the phone browser outside any in-app window.'
+    }
+    if(stage==='preview')return 'Camera preview could not play. Keep this page visible and try again.'
+    if(stage==='library')return 'Pairing software did not load. Reload this page and check the site update.'
+    return 'Pairing service unavailable. Check internet access on both devices and create a new code.'
+  }
+  function peerFailure(type){
+    if(type==='peer-unavailable')return 'Laptop code unavailable. Keep Laptop lab visible and create a new code.'
+    if(type==='unavailable-id')return 'Code already in use. Create a new code.'
+    if(type==='browser-incompatible')return 'Video pairing needs WebRTC. Open in an up-to-date Safari, Chrome or Firefox browser.'
+    if(type==='webrtc')return noRoute
+    return 'Cannot reach PeerJS pairing service. Check internet access on both devices and try a new code.'
   }
   pair.onclick=async()=>{
     if(current)return
@@ -1400,27 +1436,34 @@ function setupLink(){
       join.focus()
       return
     }
+    if(!window.isSecureContext || !window.RTCPeerConnection || !crypto.subtle){
+      state.textContent='Open the HTTPS site directly in Safari, Chrome or Firefox with WebRTC enabled.'
+      return
+    }
+    if(sender && !navigator.mediaDevices?.getUserMedia){
+      state.textContent='Camera access unavailable in this browser. Open the site directly in Safari or Chrome.'
+      return
+    }
     const link=current={}
     // Unlock audio on the existing laptop gesture. Nothing plays during pairing.
     if(lab)try{
       primedAudio=new (window.AudioContext || window.webkitAudioContext)()
       primedAudio.resume().catch(()=>{})
     }catch{} // The normal start path reports unavailable audio.
-    pair.hidden=quality.disabled=join.disabled=true
+    pair.hidden=findRoute.disabled=quality.disabled=join.disabled=true
     leave.hidden=false
-    state.textContent='Contacting pairing service…'
-    deadline(link,25000,'Pairing timed out. Check internet access and try again.')
+    let stage='camera'
     try{
-      await loadPeer()
-      if(current!==link)return
       if(sender){
+        // Request the camera within the original gesture, before loading any script.
         state.textContent='Allow access to your rear camera.'
-        const height=Number(quality.value)
-        const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{
-          facingMode:{exact:'environment'},height:{ideal:height},width:{ideal:height===480?640:height*16/9},
-          frameRate:{ideal:height===480?15:height===360?12:20}}})
+        deadline(link,120000,'Camera permission timed out. Allow Camera for this site and try again.')
+        const stream=await rearCamera(link,Number(quality.value))
         if(current!==link){stream.getTracks().forEach(t=>t.stop());return}
         link.local=stream
+        stage='preview'
+        state.textContent='Starting the rear camera preview…'
+        deadline(link,15000,'Camera preview timed out. Close other camera apps and try again.')
         const track=stream.getVideoTracks()[0]
         track.onended=()=>{if(current===link)disconnect('Camera stopped. Pair again.')}
         preview.srcObject=stream
@@ -1431,21 +1474,29 @@ function setupLink(){
         link.outgoing=track.clone()
         link.outgoing.enabled=false
       }
+      stage='library'
+      state.textContent='Loading pairing software…'
+      deadline(link,15000,'Pairing software timed out. Check your connection and reload the page.')
+      await loadPeer()
+      if(current!==link)return
+      stage='service'
+      state.textContent='Contacting pairing service…'
+      deadline(link,25000,'PeerJS pairing service timed out. Check internet access on both devices.')
       const room='sbs-lab-test-'+pin
       // Both WebRTC connections use the same temporary identity for this pairing.
-      const config={iceServers:[]}
+      // STUN discovers a network address. No relay credentials or media server.
+      const config={iceServers:findRoute.checked?[{urls:'stun:stun.cloudflare.com:3478'}]:[]}
       try{
         config.certificates=[await RTCPeerConnection.generateCertificate({name:'ECDSA',namedCurve:'P-256'})]
       }catch{} // Keep video working when a browser cannot share a certificate.
       if(current!==link)return
-      const peer=link.peer=new window.Peer(lab?room:'sbs-cam-'+crypto.randomUUID(),{
+      const cameraId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')
+      const peer=link.peer=new window.Peer(lab?room:'sbs-cam-'+cameraId(),{
         host:'0.peerjs.com',port:443,secure:true,config,debug:0
       })
       peer.on('error',error=>{
         if(current!==link || link.connected)return
-        if(lab && error.type==='unavailable-id')return disconnect('Code already in use. Choose Create code to try another.')
-        disconnect(error.type==='peer-unavailable'?'Laptop code unavailable. Check the digits or create a new code.':
-          'Pairing failed. Check the network and create a fresh code.')
+        disconnect(peerFailure(error.type))
       })
       peer.on('connection',channel=>{
         if(!lab || current!==link || !link.connected || channel.peer!==link.call.peer ||
@@ -1472,8 +1523,7 @@ function setupLink(){
         }
       })
     }catch(error){
-      if(current===link)disconnect(error.name==='NotAllowedError'?'Camera access denied. Allow it in site settings.':
-        'Could not start pairing. Check rear camera access and the internet connection.')
+      if(current===link)disconnect(startupError(stage,error))
     }
   }
 }
@@ -1772,7 +1822,7 @@ function createStudio(){
         files.push(['video.'+selected.ext,selected.blob])
         if(selected.recorded && current.source==='replay' && !original)addLogs(selected.recorded,'original/')
       }
-      const {diagnosticZip}=await import('./review-zip.js?v=28')
+      const {diagnosticZip}=await import('./review-zip.js?v=29')
       const zip=await diagnosticZip(files)
       if(upload){
         output.textContent='Review prepared for Admin.'
@@ -1891,7 +1941,7 @@ function createStudio(){
 }
 
 async function readReview(file){
-  const archive=await import('./review-zip.js?v=28')
+  const archive=await import('./review-zip.js?v=29')
   return archive.readReview(file,{W,H,boxColours})
 }
 

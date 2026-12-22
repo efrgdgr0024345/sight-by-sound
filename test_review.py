@@ -24,8 +24,8 @@ with sync_playwright() as pw:
       const start=OscillatorNode.prototype.start
       OscillatorNode.prototype.start=function(t){notes.push(this.frequency.value);return start.call(this,t)}""")
     p.set_default_timeout(15000)
-    p.goto(args.url+'?laboratory&v=28')
-    p.get_by_text('Build 28 · Current',exact=True).wait_for()
+    p.goto(args.url+'?laboratory&v=29')
+    p.get_by_text('Build 29 · Current',exact=True).wait_for()
     p.set_input_files('#openReview',dict(name='broken.zip',mimeType='application/zip',buffer=b'broken'))
     p.get_by_text('Invalid review ZIP.', exact=False).wait_for()
     p.set_input_files('#openReview',args.archive)
