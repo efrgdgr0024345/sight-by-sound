@@ -2,7 +2,7 @@
   "schema": "sbs.islands/1",
   "repository": "efrgdgr0024345/sight-by-sound",
   "rules": "docs/INTERFACES.md",
-  "website": ["app.js", "handheld.js", "index.html", "lab-map.js", "live-map.js", "world-store.js", "motion.js", "point-map.html", "point-map.js", "point-view.js", "public.php", "reconstruction.js", "review-zip.js", "reviews.php", "room-map.js", "world-map.js", "xr-survey.js"],
+  "website": ["app.js", "assets/peerjs-1-5-5.js", "handheld.js", "index.html", "lab-map.js", "live-map.js", "world-store.js", "motion.js", "point-map.html", "point-map.js", "point-view.js", "public.php", "reconstruction.js", "review-zip.js", "reviews.php", "room-map.js", "world-map.js", "xr-survey.js"],
   "islands": {
     "runtime": {
       "files": ["index.html", "app.js", "test_camera_recovery.py"],
@@ -26,7 +26,7 @@
       "rule": "Keep left, both and right consistent. A scheduled tap cannot prove physical delivery."
     },
     "pairing": {
-      "files": ["app.js", "test_pair.py"],
+      "files": ["app.js", "assets/peerjs-1-5-5.js", "test_pair.py", "test_pair_start.py"],
       "entry": "setupLink, attachTracking, phoneDisplay and phoneRecorder",
       "consult": "Peer identity, verification, video transport, remote control, marker or overlay messages.",
       "uses": ["tracking", "studio"],
