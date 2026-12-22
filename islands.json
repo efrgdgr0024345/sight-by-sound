@@ -2,6 +2,7 @@
   "schema": "sbs.islands/1",
   "repository": "efrgdgr0024345/sight-by-sound",
   "rules": "docs/INTERFACES.md",
+  "website": ["app.js", "handheld.js", "index.html", "lab-map.js", "motion.js", "point-map.html", "point-map.js", "point-view.js", "public.php", "reconstruction.js", "review-zip.js", "reviews.php", "room-map.js", "world-map.js", "xr-survey.js"],
   "islands": {
     "runtime": {
       "files": ["index.html", "app.js", "test_camera_recovery.py"],
@@ -109,8 +110,8 @@
       "rule": "Keep both endpoints in one tracked session. Export points only by user action. Do not share camera frames or infer a route."
     },
     "release": {
-      "files": ["loader.php", "public.php", "project.json", "build_project.py", "README.md", "LESSONS_LEARNED.md", ".gitignore"],
-      "entry": "loader.php SITE_FILES, build_project.py build, public.php",
+      "files": ["loader.php", "public.php", "site-release.json", "build_release.py", "project.json", "build_project.py", "README.md", "LESSONS_LEARNED.md", ".gitignore"],
+      "entry": "loader.php, build_release.py and site-release.json, build_project.py build, public.php",
       "consult": "New runtime file, installer, shared build, public documentation or deployment.",
       "uses": ["runtime"],
       "rule": "Ship matching files, review generated public text and keep private evidence out of Git."

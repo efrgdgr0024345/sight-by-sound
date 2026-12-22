@@ -1,0 +1,81 @@
+{
+  "schema": "sbs.release/1",
+  "build": 27,
+  "files": [
+    {
+      "path": "app.js",
+      "bytes": 94460,
+      "sha256": "c5f230273e84b0f8131acdd2a001fe3ec964b4e1d6f9e9cd6a0e18f59fe1cbcf"
+    },
+    {
+      "path": "handheld.js",
+      "bytes": 8632,
+      "sha256": "1d2a74bac2722f2479fda0b137370002c7955958dd016e48fbfd6f7f3596e00c"
+    },
+    {
+      "path": "index.html",
+      "bytes": 50819,
+      "sha256": "19c12b9d83dce27ed5e6616900f1acd230d911661300a938ebce12461fbb41e2"
+    },
+    {
+      "path": "lab-map.js",
+      "bytes": 10459,
+      "sha256": "0fe584afcabb6fe2ae053cdde70f998780e0857b3f7aa6a23ed440e5cc796cc7"
+    },
+    {
+      "path": "motion.js",
+      "bytes": 14921,
+      "sha256": "16ea1a6a47a83139592584d8d0edd8117e2e422083552f83b62efbadb2974516"
+    },
+    {
+      "path": "point-map.html",
+      "bytes": 9607,
+      "sha256": "b924056b34a62f776d6f3938a3650f6e329e0d9228e8bf397867b5e8742619f9"
+    },
+    {
+      "path": "point-map.js",
+      "bytes": 5663,
+      "sha256": "27bfd7f915f4ac0b1519ea9b553acf09298a0b34cdacc71ce5e19dbe435f310c"
+    },
+    {
+      "path": "point-view.js",
+      "bytes": 18213,
+      "sha256": "f9b36ff63711f8555167304c8c48b2889c9846b3fc25d4bffff1d4360bc44210"
+    },
+    {
+      "path": "public.php",
+      "bytes": 5199,
+      "sha256": "a8dd6f24b0a1dc39b0fda47c68578fbbdbcdd2daa794475e6c130f0b6684cf82"
+    },
+    {
+      "path": "reconstruction.js",
+      "bytes": 14137,
+      "sha256": "4b2a09df2d1a3c37c12a5dad787c95922b1f2e205848e4f5006f93b133b9cc90"
+    },
+    {
+      "path": "review-zip.js",
+      "bytes": 5439,
+      "sha256": "2c72366c62829e3a548879dc915d087c1470e3a32c9e812c035017d0abc4f9fd"
+    },
+    {
+      "path": "reviews.php",
+      "bytes": 10737,
+      "sha256": "29fc754a3dd3a07ab44ed9924340b120905bee6faa8702ef8295f2f658e55127"
+    },
+    {
+      "path": "room-map.js",
+      "bytes": 16389,
+      "sha256": "00f4740eefc11d5d0c1b5b6221fbc40822c0f99676bdbdf31745ecf6e0a13ecd"
+    },
+    {
+      "path": "world-map.js",
+      "bytes": 5387,
+      "sha256": "57318c99ad2b1a6e842f5a1df73cd4551a7c27bbef07765d898c5b414aa1a8d9"
+    },
+    {
+      "path": "xr-survey.js",
+      "bytes": 7612,
+      "sha256": "f5dc4f9ce4a1ecc549a98a2c0237de064c49217ddc46dbfd36ec71404d5d17fd"
+    }
+  ]
+}

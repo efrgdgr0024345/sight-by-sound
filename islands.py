@@ -2,7 +2,7 @@
 import argparse
 import json
 from pathlib import Path
-import re
+import build_release
 import subprocess
 
 root = Path(__file__).resolve().parent
@@ -30,10 +30,8 @@ def check():
         missing = set(tracked) - known - {''}
         if missing:
             raise SystemExit(f'Unindexed files {sorted(missing)}')
-    loader = (root / 'loader.php').read_text()
-    shipped = set(re.findall(r"'([^']+)'", re.search(r'const SITE_FILES = (.*);', loader)[1]))
-    if shipped != {p for p in known if p.endswith(('.html', '.js'))}:
-        raise SystemExit('Installer and indexed runtime files differ')
+    build_release.check()
+    shipped = json.loads(build_release.MANIFEST.read_text())['files']
     print(f'{len(islands)} islands, {len(known)} indexed files, {len(shipped)} installer files')
 
 
