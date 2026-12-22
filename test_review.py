@@ -24,8 +24,8 @@ with sync_playwright() as pw:
       const start=OscillatorNode.prototype.start
       OscillatorNode.prototype.start=function(t){notes.push(this.frequency.value);return start.call(this,t)}""")
     p.set_default_timeout(15000)
-    p.goto(args.url+'?laboratory&v=21')
-    p.get_by_text('Build 21 · Current',exact=True).wait_for()
+    p.goto(args.url+'?laboratory&v=22')
+    p.get_by_text('Build 22 · Current',exact=True).wait_for()
     p.set_input_files('#openReview',dict(name='broken.zip',mimeType='application/zip',buffer=b'broken'))
     p.get_by_text('Invalid review ZIP.', exact=False).wait_for()
     p.set_input_files('#openReview',args.archive)
@@ -50,6 +50,14 @@ with sync_playwright() as pw:
     assert p.evaluate('notes[0]')==tap['frequencyHz']
     p.set_viewport_size({'width':360,'height':760})
     assert p.eval_on_selector('#history','d=>d.scrollWidth<=d.clientWidth+1')
+    if data.get('impacts'):
+        marker=data['impacts'][0]
+        p.click('#beforeImpact')
+        assert int(p.input_value('#historySeek'))==max(0,marker['videoMs']-3000)
+        p.click('#goImpact')
+        assert int(p.input_value('#historySeek'))==marker['videoMs']
+        assert 'Impact marker' in p.inner_text('#historyImpact')
+    p.click('#historyImage')
     p.click('#closeHistory')
     assert p.eval_on_selector('#history video','v=>v.paused && !v.hasAttribute("src")')
     assert not downloads and not errors, (downloads,errors)
@@ -57,6 +65,8 @@ with sync_playwright() as pw:
         p.click('#saveReview')
     with zipfile.ZipFile(event.value.path()) as z, zipfile.ZipFile(args.archive) as source:
         assert z.testzip() is None
+        markers=json.loads(z.read('session.json'))['impacts']
+        assert len(markers)==len(data.get('impacts',[]))+1 and any(m['source']=='review' for m in markers)
         name = next(s for s in z.namelist() if s.startswith('video.'))
         assert z.read(name)==source.read(name)
         assert json.loads(z.read('tapping.json'))==data['tapping']

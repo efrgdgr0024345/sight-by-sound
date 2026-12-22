@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-build="21">
+<html lang="en" data-build="22">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sight by Sound · Tapping lab</title>
@@ -203,14 +203,38 @@ body.expanded{overflow:hidden}
 #historyZones .warning{background:#b41527}
 #reviewEvidence{background:#e5f5ed;color:#102f32;padding:10px;border-radius:10px;overflow-wrap:anywhere}
 #history #historyWarning{color:#ffe194}
+[data-impact]{cursor:crosshair;touch-action:manipulation}
+[data-impact]:focus-visible{outline:3px solid #ee9045}
+.impactStatus{font-weight:650;font-size:14px;margin:4px 0}
+#historyImpacts select{flex:2;min-width:150px}
+#historyImpact{color:#8b2727;font-weight:700}
+#roomMap{margin:18px auto;background:white;padding:18px;border:1px solid #afc4c0;border-radius:18px;overflow-wrap:anywhere}
+#roomMap summary{font-weight:750;cursor:pointer;padding:10px 0}
+#roomMap>summary{font-size:21px}
+#roomMap p,#roomMap li,#sightings{font-size:15px}
+#roomMap input:not([type=checkbox]){min-height:44px;font:inherit;border:1px solid #83a39d;border-radius:8px;padding:6px}
+#roomMap label:not(.toggle){display:block;margin:8px 0}
+#roomMap button{font-size:15px;padding:10px;min-height:44px}
+#roomMap form button{background:#102f32;color:white}
+#roomMap details{border-top:1px solid #b5c6c4;margin-top:14px}
+#roomMap ol{max-height:250px;overflow:auto}
+#mapMessage,#foundItem,#floorStatus{font-weight:650;color:#075d48;white-space:pre-line}
+.mapLine{display:flex;align-items:end;flex-wrap:wrap;gap:8px}
+.mapLine>*{flex:1 1 110px;min-width:0}
+.mapLine>button{margin:8px 0}
+#lookup label{flex:3 1 220px}
+.planGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(310px,100%),1fr));gap:24px}
+#plan,#floorPicture{display:block;width:100%;max-height:440px;cursor:crosshair;background:#e9f4f2}
+#floorPicture{width:auto;max-width:100%;height:auto;margin:auto}
+#deleteRoom{color:#a51b30}
 </style>
 <main>
 <header><a class="projectTab" href="./public.php">Project</a><span>◖))) Sight by Sound</span><small>SHOKZ S661</small></header>
-<div id="release"><span id="version" role="status">Build 21 · Loading…</span><a id="reload" href="./index.html?v=21">Reload latest</a></div>
+<div id="release"><span id="version" role="status">Build 22 · Loading…</span><a id="reload" href="./index.html?v=22">Reload latest</a></div>
 <nav id="links" aria-label="Setup">
-<a href="./index.html?v=21">Single device</a>
-<a href="./index.html?laboratory&amp;v=21">Laptop lab</a>
-<a href="./index.html?camera&amp;v=21">Phone camera</a>
+<a href="./index.html?v=22">Single device</a>
+<a href="./index.html?laboratory&amp;v=22">Laptop lab</a>
+<a href="./index.html?camera&amp;v=22">Phone camera</a>
 </nav>
 <div id="pair" hidden>
 <div id="hostSetup" hidden>
@@ -246,6 +270,7 @@ body.expanded{overflow:hidden}
 </div>
 <div id="phoneFrame"><canvas id="phoneOverlay" width="640" height="480" aria-hidden="true"></canvas></div>
 <div id="phoneZones"><div>Left<span>—</span></div><div>Centre<span>—</span></div><div>Right<span>—</span></div></div>
+<div id="phoneImpact" class="impactStatus" role="status"></div>
 <p id="phoneStatus" role="status"></p>
 <p id="phoneHint">Boxes come from the laptop and may lag behind the picture. Red means approach. A blank zone can still contain hazards.</p>
 </div>
@@ -261,6 +286,7 @@ body.expanded{overflow:hidden}
 <aside><strong>Stationary testing only.</strong> This prototype can miss smooth, small or stationary hazards. Silence never means the path is clear. Start with low headphone volume.</aside>
 <div id="desk" hidden>
 <div id="studio">
+<a href="#roomMap" id="mapLink">Room map &amp; item history ↓</a>
 <div class="row"><h2>Session diagnostics</h2><span id="runType">Idle</span></div>
 <dl id="readings">
 <div><dt>Received FPS</dt><dd id="inFPS">—</dd></div>
@@ -284,7 +310,7 @@ body.expanded{overflow:hidden}
 <div class="row"><button id="reviewClip" disabled>Review original</button><button id="saveReview" class="strong" disabled>Save review ZIP</button></div>
 <label for="reviewNote">What should we check? (optional)</label>
 <textarea id="reviewNote" autocomplete="off" maxlength="1200" rows="2" placeholder="At 0:05 a person approached from the left. I felt no tap."></textarea>
-<p class="hint">Includes the video, original decisions, tap times and this note. Review stops live analysis. Check for private details before sharing the ZIP in chat. No automatic upload.</p>
+<p class="hint">Includes video, impact markers, detected names and positions, original decisions, tap times and this note. Review stops live analysis. Check for private details before sharing the ZIP in chat. No automatic upload.</p>
 <label for="openReview">Open a saved review ZIP</label>
 <input id="openReview" accept=".zip,application/zip">
 <p id="reviewState" role="status"></p>
@@ -301,6 +327,73 @@ body.expanded{overflow:hidden}
 </div>
 </div>
 </div>
+<details id="roomMap" hidden>
+<summary>Room map &amp; item history</summary>
+<p>Build a measured plan on this laptop. Use a distinct name for each item, such as “TV remote”. Last seen locations can be wrong or out of date. Never use this map for navigation.</p>
+<form id="lookup" class="mapLine">
+<label>Find an item<input id="findItem" placeholder="Where did I put the keys?" maxlength="120"></label>
+<button>Find</button>
+</form>
+<div id="foundItem" role="status"></div>
+<form class="mapLine" id="newRoom">
+<label>Room<input id="roomName" placeholder="Living room" required maxlength="60"></label>
+<label>Width (m)<input id="roomWidth" type="number" min="0.5" max="100" step="0.01" required></label>
+<label>Length (m)<input id="roomLength" type="number" min="0.5" max="100" step="0.01" required></label>
+<button>Add room</button>
+</form>
+<p id="mapMessage" role="status"></p>
+<div id="mapEditor" hidden>
+<label for="rooms">Selected room</label><select id="rooms"></select>
+<div class="planGrid">
+<div>
+<h3 id="planTitle">Floor plan</h3>
+<p>Top left is (0, 0). X runs right and Y runs down. Click the plan or enter metres below. Blue pins are confirmed. Orange pins are estimates.</p>
+<svg id="plan" role="img" aria-label="Measured room plan. Locations listed below."></svg>
+<ol id="planList"></ol>
+</div>
+<div>
+<h3>Confirm a location</h3>
+<form id="placeItem">
+<label>Type<select id="placeType"><option value="item">Item</option><option value="wall">Wall segment</option></select></label>
+<label>Name<input required maxlength="60" id="itemName" placeholder="Keys, TV remote or west wall"></label>
+<label>Location detail<input id="itemDetail" maxlength="120" placeholder="On the table beside the door"></label>
+<div class="mapLine">
+<label>X (m)<input type="number" step="0.01" min="0" id="itemX" required></label>
+<label>Y (m)<input type="number" step="0.01" min="0" id="itemY" required></label>
+</div>
+<div class="mapLine" id="wallEnd" hidden>
+<label>End X (m)<input type="number" step="0.01" min="0" id="wallX" disabled required></label>
+<label>End Y (m)<input type="number" step="0.01" min="0" id="wallY" disabled required></label>
+</div>
+<button>Save placement</button>
+</form>
+<p>Save the same item name again to update its location and keep its history. Add keys manually. This detector has no keys or wall category.</p>
+</div>
+</div>
+<h3>Camera sightings</h3>
+<label class="toggle"><input type="checkbox" autocomplete="off" id="rememberItems">Remember object sightings in this room</label>
+<p>Uses live Object boxes mode. The app saves repeated detections and their position in the picture. People are excluded from room history. A category can describe multiple different items.</p>
+<div id="sightings"></div>
+<details id="floorSetup"><summary>Estimate floor positions from a fixed camera</summary>
+<p>Keep the camera still. Measure a rectangular floor patch aligned with the plan axes. Enter its top left offset and size in metres. Choose the matching corners on a still image. Only use estimates for items touching the floor. Moving the camera or changing zoom invalidates alignment.</p>
+<div class="mapLine">
+<label>Left X<input type="number" min="0" step="0.01" id="floorX"></label>
+<label>Top Y<input type="number" min="0" step="0.01" id="floorY"></label>
+<label>Width<input type="number" min="0.01" step="0.01" id="floorW"></label>
+<label>Length<input type="number" min="0.01" step="0.01" id="floorH"></label>
+</div>
+<div class="mapLine"><button id="freezeFloor">Capture floor view</button><button id="resetFloor">Clear alignment</button></div>
+<p id="floorStatus" role="status"></p>
+<canvas id="floorPicture" hidden></canvas>
+</details>
+<details><summary>Room history and storage</summary>
+<p>Saved in this browser only. The room plan is separate from review ZIPs. Clearing browser data removes it. The most recent 500 camera sightings per room are kept.</p>
+<ol id="roomHistory"></ol>
+<div class="mapLine"><button id="exportMap">Download map JSON</button><button id="undoPlace">Undo last placement</button><button id="deleteRoom">Delete selected room</button></div>
+</details>
+</div>
+<p id="mapStorage" role="status"></p>
+</details>
 <div id="route">
 <strong>Headphone output</strong>
 <p>Start with low phone media volume. The six-second file taps left, right, then both. It uses the phone’s media output and stops the camera.</p>
@@ -348,6 +441,7 @@ body.expanded{overflow:hidden}
 <option value="default">Default camera / webcam</option>
 </select>
 <div id="viewer">
+<div id="impactStatus" class="impactStatus" role="status" hidden></div>
 <span id="captureFlag" hidden>Recording</span>
 <div id="replayBar" hidden><button id="pauseReplay">Pause</button><span id="playTime">Replay · 0:00</span></div>
 <div id="processing" hidden></div>
@@ -423,13 +517,18 @@ body.expanded{overflow:hidden}
 </div>
 <div class="row"><button id="prevTap">Previous tap</button><button id="nextTap">Next tap</button>
 <label class="toggle"><input type="checkbox" id="historyAudio" autocomplete="off">Hear taps</label></div>
+<div id="historyImpacts" class="row" hidden>
+<select id="impactList" aria-label="Impact marker"></select>
+<button id="goImpact">Go to impact</button><button id="beforeImpact">3 s before</button>
+</div>
 <div id="reviewEvidence">
+<div id="historyImpact"></div><div id="historyObjects"></div>
 <strong id="historyDecision"></strong>
 <div id="historyReason"></div>
 <div id="historyTap"></div>
 </div>
 <p id="historyWarning" role="status"></p>
-<p>Steps follow logged analysis frames. Times are approximate. Tap previews use reduced volume. Scheduled taps do not confirm headphone delivery.</p>
+<p>Click the picture to add a review marker. Save a new review ZIP to keep edits. Steps follow logged analysis frames. Times are approximate. Tap previews use reduced volume. Scheduled taps do not confirm headphone delivery.</p>
 </dialog>
 <main id="project" hidden>
 <a class="projectTab" href="./index.html">← Tapping lab</a>
@@ -592,7 +691,7 @@ if(new URLSearchParams(location.search).has('project')){
   window.addEventListener('pagehide',stopFile)
   window.addEventListener('error',e=>{
     if(e.target===get('appModule')){
-      get('version').textContent='Build 21 · Code failed to load'
+      get('version').textContent='Build 22 · Code failed to load'
       trace('App module failed',{},new Error('Check network and JavaScript module loading'))
       get('status').textContent='Camera controls failed to load. Reload the page or try the file test.'
     }
@@ -602,5 +701,5 @@ if(new URLSearchParams(location.search).has('project')){
   get('downloadFile').href=URL.createObjectURL(tapFile())
 })()
 </script>
-<script id="appModule" type="module" src="./app.js?v=21"></script>
+<script id="appModule" type="module" src="./app.js?v=22"></script>
 </html>

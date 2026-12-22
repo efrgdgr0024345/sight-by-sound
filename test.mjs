@@ -188,3 +188,15 @@ test('still, lateral, retreating and approaching boxes have distinct warning beh
   assert.equal(state(34,32),'still')
   assert.equal(boxState({x:25,rate:.5,moving:true},2),'moving')
 })
+
+import {floorProjection} from './motion.js'
+test('measured floor patch handles perspective and rejects outside points',()=>{
+  const project=floorProjection([[.25,.2],[.75,.2],[1,.8],[0,.8]])
+  // Diagonals intersect at the image of the ground rectangle centre.
+  const [x,y]=project(.5,.4)
+  assert.ok(Math.abs(x-.5)<1e-8 && Math.abs(y-.5)<1e-8)
+  assert.equal(project(.1,.21),null)
+  assert.equal(project(.7,.9),null)
+  assert.equal(floorProjection([[0,0],[1,1],[1,0],[0,1]]),null)
+  assert.equal(floorProjection([[0,0],[0,0],[1,1],[0,1]]),null)
+})

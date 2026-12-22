@@ -59,6 +59,14 @@ The historical viewer also opened a Build 19 ZIP containing both original and re
 
 Build 21 uses laptop acknowledgements for phone recording controls. In a paired Firefox test with recorded hallway footage the phone started and stopped recording with its own MediaRecorder disabled. A second test started on one device and stopped on the other in both directions. Disconnecting the phone while recording left a playable clip and tracking log on the laptop. A stalled control link can leave a recording running on the laptop, so the phone disables both buttons and marks the status unknown until a fresh reply arrives. The laptop is the place to check and save the review ZIP.
 
+## Review the situation before a marker
+
+In a paired hallway test, a phone click and a laptop click created separate markers at 4.247 and 7.216 seconds. Both decisions were quiet. The second cited growth awaiting confirmation. The first tap came at 8.746 seconds. These were deliberate test clicks, not real impacts. Review the lead-up and the visible scene before attributing a cause.
+
+## A detector score cannot establish ownership or position
+
+The detector assigned a cat label with a score of 0.84 to a still photograph of a white dog. The fixed-view projection test verified geometry and local storage using a controlled image. It did not measure physical accuracy. Keep candidate sightings distinct from confirmed placements, preserve corrections and avoid inferring that a named item has moved based solely on similar detector labels. Check a measured plan with `python test_map.py URL path/to/public-object.jpg` using a visible, detectable non-person subject.
+
 ## Reproduce the test
 
 The [replay script](test_video.py) uses Chromium and Python Playwright. It holds the opening frame during model loading, then plays the selected segment at normal speed through a canvas camera stream. The deployed detector and tapping code run unchanged. The script observes the overlay statistics and Web Audio starts. It does not measure Bluetooth latency. Use public footage on a trusted page only.

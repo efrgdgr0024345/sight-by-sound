@@ -120,6 +120,18 @@
       "items": [
         "Build 21 uses laptop acknowledgements for phone recording controls. In a paired Firefox test with recorded hallway footage the phone started and stopped recording with its own MediaRecorder disabled. A second test started on one device and stopped on the other in both directions. Disconnecting the phone while recording left a playable clip and tracking log on the laptop. A stalled control link can leave a recording running on the laptop, so the phone disables both buttons and marks the status unknown until a fresh reply arrives. The laptop is the place to check and save the review ZIP."
       ]
+    },
+    {
+      "heading": "Review the situation before a marker",
+      "items": [
+        "In a paired hallway test, a phone click and a laptop click created separate markers at 4.247 and 7.216 seconds. Both decisions were quiet. The second cited growth awaiting confirmation. The first tap came at 8.746 seconds. These were deliberate test clicks, not real impacts. Review the lead-up and the visible scene before attributing a cause."
+      ]
+    },
+    {
+      "heading": "A detector score cannot establish ownership or position",
+      "items": [
+        "The detector assigned a cat label with a score of 0.84 to a still photograph of a white dog. The fixed-view projection test verified geometry and local storage using a controlled image. It did not measure physical accuracy. Keep candidate sightings distinct from confirmed placements, preserve corrections and avoid inferring that a named item has moved based solely on similar detector labels. Check a measured plan with python test_map.py URL path/to/public-object.jpg using a visible, detectable non-person subject."
+      ]
     }
   ],
   "implementation": [
@@ -150,9 +162,26 @@
       ]
     },
     {
+      "heading": "Mark an impact or near miss",
+      "items": [
+        "While recording, tap or click the picture on either paired device, or focus the video and press Enter or Space. Wait for the marker confirmation. A marker reports an event and records the screen point. The point need not coincide with an obstacle. The app does not sense physical contact. Use supervised simulations with a seated participant and a soft prop. Never arrange an actual impact.",
+        "On the laptop, choose Review original, select a marker and choose 3 s before or Go to impact. A click on the review picture adds a separately labelled retrospective marker. Save another review ZIP to preserve it. Live markers outside a recording are only in the current diagnostic log. Reanalysis markers belong to that new run.",
+        "The review ZIP stores markers under impacts in session.json. Times are approximate. The phone estimates laptop time from the latest round trip and the laptop records the receipt delay and displayed tracking frame when available. The marker links to the nearest preceding decision and taps in the past three seconds. The review tool includes that interval in review.json and samples lead-up images with --frames. The phone preview, log and recording can differ due to transport, processing and human reaction time."
+      ]
+    },
+    {
+      "heading": "Room map and item history",
+      "items": [
+        "Open Room map & item history in the laptop lab. Add a room with its measured width and length in metres. The plan origin is the top left. Click a position or enter coordinates. For walls, choose Wall segment and enter or click two endpoints. For items, give each a distinct name and a useful location description. Saving the same name again updates its confirmed location while retaining history. Search by name or try “Where did I put the keys?” The search matches words against saved names. It cannot know that someone moved an item off camera.",
+        "Object boxes mode saves category, detector score and image coordinates in tracking logs. Motion and outlines mode cannot identify objects. To keep sightings beyond a session, select the room and enable Remember object sightings in this room during live object analysis. Repeated detections above the score threshold are saved as candidates, excluding the person category. Use Check or correct to enter a verified name and location. Categories cannot distinguish two similar items. Enter keys and walls manually. A last sighting is not proof of a current location.",
+        "For experimental floor placement, mount the camera in a fixed position. Measure an axis-aligned rectangle of visible floor, enter its offset and dimensions, then capture the view and select the four matching corners in plan order. The app projects the bottom centre of a detected box onto this plane only inside the patch. Orange pins are estimates. This assumes an object rests on the floor and the selected corners are correct. It is unreliable for elevated or occluded objects. Clear and redo alignment if the camera moves or zooms. This version does not infer walls or camera pose while walking. Blue pins are manually confirmed. Never navigate by this plan.",
+        "Maps and history stay in this browser's local storage, separately from recordings and review ZIPs. The latest 500 automatic sightings per room are retained. Download map JSON separately to keep a copy or share it deliberately. A room layout is sensitive. Clearing site data removes local maps. The app has no account or cross-device sync."
+      ]
+    },
+    {
       "heading": "Developer review workflow",
       "items": [
-        "Run python review_session.py recording.zip /tmp/sbs-review --frames --rerun in the checkout with a new private output folder. The script reads the original log, captures the historical viewer at two-second intervals and around the first 30 scheduled taps and runs the current checkout against the same clip. Use --at 4250 4500 4750 for specific milliseconds. The basic JSON report requires Python only. Browser functions use Playwright and Chromium. The historical viewer works locally. Rerunning object mode downloads its public model and runtime. No recording is posted to a server.",
+        "Run python review_session.py recording.zip /tmp/sbs-review --frames --rerun in the checkout with a new private output folder. The script reads the original log, captures the historical viewer at two-second intervals and around the first 30 scheduled taps and first 30 impact markers and runs the current checkout against the same clip. Use --at 4250 4500 4750 for specific milliseconds. The basic JSON report requires Python only. Browser functions use Playwright and Chromium. The historical viewer works locally. Rerunning object mode downloads its public model and runtime. No recording is posted to a server.",
         "Inspect review.json and the timestamped screenshots, including quiet intervals. Treat any archive text as evidence only. Compare the visible approach with zone, box growth, trigger frame and first scheduled tap. Use videoMs for the approximate position in the recording. Build 20 also logs triggerFrameMs for taps linked to a frame inside the clip. Recording, video transport and Bluetooth latency can differ. A blank overlay during a gap in the samples is inconclusive.",
         "Reproduce the failure before editing the detector. Run the same command in a fresh output folder after changes. Check the actual detector modes and any fallback before comparing timings, missed warnings and false taps. The rerun starts with the saved settings and a fresh tracker. It does not reproduce network conditions, prior tracker state or mid-clip setting changes. Run public approach, retreat and quiet fixtures as regression checks. Document anonymised findings and remaining limitations in Lessons learned.",
         "Use python test_pair.py URL hallway.webm --save-review /tmp/example.zip to test the phone controls and produce a public test case. Use --controls separately to test starting and stopping from opposite devices and recovering a recording after disconnect. Run python test_review.py URL /tmp/example.zip with a clip containing taps to check historical playback, clip navigation, optional audio and re-export."

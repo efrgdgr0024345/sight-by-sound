@@ -37,6 +37,10 @@ def read_session(path, *, original=True):
                                 and (data.get("source") != "phone" or "recordingStartMs" not in data
                                      or data["recordingStartMs"] <= r["elapsedMs"] <= data["recordingEndMs"])),
                                key=lambda r: r["videoMs"])
+        markers = data.get("impacts", [])
+        if not isinstance(markers, list) or len(markers) > 500:
+            raise ValueError("Invalid impact markers")
+        data["impacts"] = [m for m in markers if type(m.get("videoMs")) is int and 0 <= m["videoMs"] < 86400000]
         if not data["tracking"]:
             raise ValueError("No time-aligned tracking samples")
         return data
@@ -45,7 +49,14 @@ def read_session(path, *, original=True):
 def summary(data):
     frames, taps = data["tracking"], data["tapping"]
     times = [x["videoMs"] for x in frames]
-    return dict(build=data["build"], source=data["source"], partial=data.get("truncated"),
+    impacts = []
+    for marker in data["impacts"]:
+        ms = marker["videoMs"]
+        impacts.append(dict(marker=marker,
+                            frames=[f for f in frames if ms-3000 <= f["videoMs"] <= ms],
+                            taps=[t for t in taps if ms-3000 <= t["videoMs"] <= ms]))
+    names = Counter(b["name"] for f in frames for b in f["boxes"] if isinstance(b.get("name"),str))
+    return dict(impacts=impacts,objectBoxCounts=names,build=data["build"], source=data["source"], partial=data.get("truncated"),
                 analysedFrames=len(frames), framesWithBoxes=sum(bool(f["boxes"]) for f in frames),
                 actualModes=sorted({f["mode"] for f in frames}), firstSampleMs=times[0], lastSampleMs=times[-1],
                 gapsOver500ms=[[a, b] for a,b in zip(times,times[1:]) if b-a > 500],
@@ -86,6 +97,10 @@ def render(args, original, report):
         times = set(args.at or [])
         if args.frames:
             times.update(range(0,min(limit,180000),2000))
+            for marker in original["impacts"][:30]:
+                if type(marker.get("displayedFrameMs")) is int:
+                    times.add(marker["displayedFrameMs"])
+                times.update(max(0,marker["videoMs"]+d) for d in (-3000,-1500,-500,0,300))
             for tap in original["tapping"][:30]:
                 times.update(max(0,tap["videoMs"]+d) for d in (-500,0,300))
         report["screenshots"] = []
@@ -129,7 +144,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive",type=Path)
     parser.add_argument("output",type=Path,help="New private output directory")
-    parser.add_argument("--frames",action="store_true",help="Capture quiet intervals and first 30 tap events")
+    parser.add_argument("--frames",action="store_true",help="Capture quiet intervals and the first 30 impact markers and tap events")
     parser.add_argument("--at",type=int,nargs="+",help="Additional clip times in milliseconds")
     parser.add_argument("--rerun",action="store_true",help="Run local code on the clip. Object mode downloads its runtime and model.")
     args = parser.parse_args()

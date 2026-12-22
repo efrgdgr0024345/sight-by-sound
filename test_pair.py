@@ -216,6 +216,12 @@ with sync_playwright() as pw:
     assert phone.evaluate('document.documentElement.scrollWidth<=innerWidth')
     print('Phone start confirmed by laptop')
     phone.evaluate('clip.play()')
+    phone.wait_for_function('clip.currentTime>3',timeout=10000)
+    phone.click('#phoneFrame',position={'x':35,'y':65})
+    phone.wait_for_function("document.querySelector('#phoneImpact').textContent.startsWith('Impact 1')")
+    phone.wait_for_function('clip.currentTime>6',timeout=10000)
+    laptop.click('#field',position={'x':100,'y':80})
+    assert 'Impact 2' in laptop.inner_text('#impactStatus')
     phone.wait_for_function('clip.currentTime>9', timeout=20000)
     print(laptop.inner_text('#transport'), laptop.inner_text('#processing'), laptop.inner_text('#stats'))
     print('Tap frequencies', laptop.evaluate('notes'))
@@ -248,6 +254,11 @@ with sync_playwright() as pw:
     with zipfile.ZipFile(io.BytesIO(Path(event.value.path()).read_bytes())) as z:
         assert z.testzip() is None and z.read('video.webm')==saved
         assert json.loads(z.read('session.json'))['reviewNote']=='Check the timing of the first approach.'
+        marks=json.loads(z.read('session.json'))['impacts']
+        assert [m['source'] for m in marks]==['phone','laptop']
+        assert 2500 < marks[0]['videoMs'] < marks[1]['videoMs']
+        assert marks[0]['point']['x']<.3 and marks[0]['frameMs']<=marks[0]['videoMs']
+        print('Impact markers',[(m['source'],m['videoMs'],m['side']) for m in marks])
         original = json.loads(z.read('tracking.json'))
         assert original==[r for r in live['tracking.json'] if r['videoMs'] is not None]
         assert all('marks' in r and 'sourceWidth' in r for r in original)

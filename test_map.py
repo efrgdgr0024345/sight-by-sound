@@ -1,0 +1,106 @@
+"""Exercise a measured room and a fixed, public camera fixture. Pairing is covered in test_pair.py."""
+import base64
+import json
+import shutil
+import sys
+import zipfile
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+with sync_playwright() as pw:
+    b=pw.chromium.launch(executable_path=shutil.which('chromium'))
+    p=b.new_page(viewport={'width':1200,'height':900})
+    errors=[]
+    p.on('pageerror',lambda e:errors.append(str(e)))
+    p.set_default_timeout(12000)
+    p.goto(sys.argv[1]+'?laboratory&v=22')
+    p.get_by_text('Build 22 · Current',exact=True).wait_for()
+    p.click('#mapLink')
+    for selector,value in [('roomName','Test room'),('roomWidth','5'),('roomLength','4')]:
+        p.fill('#'+selector,value)
+    p.click('#newRoom button')
+    p.select_option('#placeType','wall')
+    p.fill('#itemName','Kitchen wall')
+    for selector,value in [('itemX','0'),('itemY','1'),('wallX','4'),('wallY','1')]:
+        p.fill('#'+selector,value)
+    p.click('#placeItem button')
+    for name,x,detail in [('Keys','1','on the desk'),('Keys','3','in a bowl'),('TV remote','2','sofa')]:
+        p.fill('#itemName',name)
+        p.fill('#itemDetail',detail)
+        p.fill('#itemX',x)
+        p.fill('#itemY','3')
+        p.click('#placeItem button')
+    assert p.locator('#plan circle').count()==3
+    assert p.locator('#roomHistory li').count()==4
+    p.reload()
+    p.click('#mapLink')
+    for query,location in [('Where did I put the keys?','in a bowl'),('remote','sofa'),('wall','4, 1')]:
+        p.fill('#findItem',query)
+        p.click('#lookup button')
+        assert location in p.inner_text('#foundItem') and 'desk' not in p.inner_text('#foundItem')
+    print('Measured wall, placement history, persistence and item search passed')
+    p.set_viewport_size({'width':360,'height':740})
+    assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
+    p.set_viewport_size({'width':1200,'height':900})
+    if len(sys.argv)>2:
+        # Deliver a canvas stream through the same laptop UI, without a second physical device.
+        photo=base64.b64encode(Path(sys.argv[2]).read_bytes()).decode()
+        p.evaluate("""async url=>{
+          const img=new Image()
+          img.src=url
+          await img.decode()
+          const canvas=document.createElement('canvas')
+          canvas.width=640;canvas.height=480
+          const g=canvas.getContext('2d')
+          setInterval(()=>g.drawImage(img,0,0,640,480),60)
+          const stream=canvas.captureStream(15)
+          const append=document.head.append.bind(document.head)
+          document.head.append=node=>{
+            if(!node.src?.includes('/peerjs@'))return append(node)
+            window.Peer=class {
+              on(event,fn){
+                if(event==='open')fn()
+                if(event==='call')setTimeout(()=>{
+                  const pc=new EventTarget()
+                  pc.localDescription=pc.remoteDescription={sdp:'a=fingerprint:sha-256 AA:BB'}
+                  pc.connectionState='connected'
+                  fn({answer(){},close(){},peerConnection:pc,
+                      on(e,c){if(e==='stream')c(stream)}})
+                },100)
+              }
+              destroy(){}
+            }
+            node.onload()
+          }
+        }""",'data:image/jpeg;base64,'+photo)
+        p.click('#pairButton')
+        p.click('#labStart')
+        p.wait_for_selector('#recordClip:enabled',timeout=32000)
+        p.click('#recordClip')
+        p.check('#rememberItems')
+        p.click('#floorSetup summary')
+        p.click('#freezeFloor')
+        p.wait_for_selector('#floorPicture:visible')
+        rect=p.locator('#floorPicture').bounding_box()
+        for x,y in [(.01,.01),(.99,.01),(.99,.99),(.01,.99)]:
+            p.click('#floorPicture',position={'x':rect['width']*x,'y':rect['height']*y})
+        assert 'Aligned' in p.inner_text('#floorStatus')
+        p.wait_for_function("document.querySelector('#planList').textContent.includes('Estimate')",timeout=12000)
+        print('Detected',p.inner_text('#sightings')[:260])
+        p.uncheck('#rememberItems')
+        p.click('#sightings button')
+        p.fill('#itemName','Confirmed fixture')
+        p.click('#placeItem button')
+        assert 'Confirmed fixture' in p.inner_text('#planList')
+        p.click('#finishClip')
+        with p.expect_download() as event:
+            p.click('#saveReview')
+        with zipfile.ZipFile(event.value.path()) as z:
+            boxes=[box for row in json.loads(z.read('tracking.json')) for box in row['boxes']]
+            assert any(box.get('name') and box.get('confidence') for box in boxes)
+            assert all(b'Test room' not in z.read(f) for f in z.namelist() if f.endswith('.json'))
+        p.click('#stop')
+        assert 'No alignment' in p.inner_text('#floorStatus')
+        print('Object names, scores, calibrated estimate, separate map storage and alignment reset passed')
+    assert not errors,errors
+    b.close()

@@ -1,4 +1,4 @@
-export const motionBuild=21
+export const motionBuild=22
 // Track textured patches across a short baseline. Local expansion is
 // the fractional change in spacing between neighbouring tracks.
 export const W = 160, H = 120
@@ -345,4 +345,29 @@ export function boxState(box,target){
   if(target>=0 && box.rate>=.14 && Math.floor(box.x*3/W)===target)return 'approach'
   if(box.moving==null)return 'new'
   return box.moving || box.rate>0 ? 'moving' : 'still'
+}
+
+// Map an image quadrilateral onto a measured rectangular floor patch.
+// The four image points correspond to the plan's TL, TR, BR and BL corners.
+// Only valid while the camera pose stays fixed and the point lies on the floor.
+export function floorProjection(corners){
+  if(corners.length!==4)return null
+  const cross=corners.map(([x,y],i)=>{
+    const [u,v]=corners[(i+1)%4],[a,b]=corners[(i+2)%4]
+    return (u-x)*(b-y)-(v-y)*(a-x)
+  })
+  if(!cross.every(n=>n>.002))return null
+  const [[x0,y0],[x1,y1],[x2,y2],[x3,y3]]=corners
+  const a=x1-x2,b=x3-x2,c=x0-x1+x2-x3
+  const d=y1-y2,e=y3-y2,f=y0-y1+y2-y3
+  const g=(c*e-b*f)/(a*e-b*d),h=(a*f-c*d)/(a*e-b*d)
+  return (x,y)=>{
+    const u=x1-x0+g*(x1-x),v=x3-x0+h*(x3-x)
+    const r=y1-y0+g*(y1-y),s=y3-y0+h*(y3-y)
+    const det=u*s-v*r
+    if(Math.abs(det)<1e-9)return null
+    const X=((x-x0)*s-(y-y0)*v)/det,Y=(u*(y-y0)-r*(x-x0))/det
+    if(X<0 || X>1 || Y<0 || Y>1)return null
+    return [X,Y]
+  }
 }

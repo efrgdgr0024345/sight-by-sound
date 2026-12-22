@@ -1,4 +1,4 @@
-import {boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=21'
+import {floorProjection,boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=22'
 const $=s=>document.querySelector(s)
 const video=$('#field video'), status=$('#status'), volume=$('#volume'), growth=$('#growth')
 const zones=[...document.querySelectorAll('.zone')]
@@ -316,7 +316,7 @@ function objectBoxes(model,mirror){
   const sx=W/width,sy=H/height
   return model.detect(input).detections.map(({boundingBox:b,categories})=>{
     const x=(b.originX+b.width/2)*sx
-    return {kind:categories[0].categoryName,x:mirror?W-x:x,
+    return {kind:categories[0].categoryName,score:categories[0].score,x:mirror?W-x:x,
       y:(b.originY+b.height/2)*sy,w:b.width*sx,h:b.height*sy}
   })
 }
@@ -531,7 +531,7 @@ async function start(side,compare=false,replay=false){
         }
         updated=now;time=video.currentTime
         phoneFrame=null
-        const timestamp=studio?.timestamp()
+        const timestamp=studio?.timestamp(now)
         let points=[],boxes,decision
         if(objects){
           try{boxes=objectBoxes(model,mirror)}
@@ -736,7 +736,7 @@ function startDepth(){
     $('#depthState').textContent='Depth unavailable. Motion and edges still active.'
   }
   try{
-    worker=new Worker(new URL('./motion.js?v=21',import.meta.url),{type:'module'})
+    worker=new Worker(new URL('./motion.js?v=22',import.meta.url),{type:'module'})
     $('#depthState').textContent='Loading depth model and runtime…'
     watchdog=setTimeout(fail,90000)
     worker.onerror=fail
@@ -793,7 +793,16 @@ function draw(points,boxes,peak,target,objects){
     overlay.strokeStyle=boxColours[state]
     overlay.lineWidth=state==='approach'?1.6:.8
     overlay.strokeRect(left,top,b.w,b.h)
-    if(objects)continue
+    if(objects){
+      if(lab){
+        overlay.font='bold 5px monospace'
+        overlay.fillStyle='black'
+        overlay.fillText(b.kind,left+1,top+6)
+        overlay.fillStyle=overlay.strokeStyle
+        overlay.fillText(b.kind,left+.6,top+5.6)
+      }
+      continue
+    }
     overlay.font='bold 5px monospace'
     overlay.fillStyle='black'
     overlay.fillText('#'+b.id,left+1,top+6)
@@ -824,7 +833,7 @@ $('#clear').onclick=()=>$('#events').replaceChildren()
 
 // Compare the loaded modules with this page, then check the live HTML.
 // Leave any camera session running until the user chooses to reload.
-const appBuild=21
+const appBuild=22
 async function checkBuild(){
   const version=$('#version')
   if(String(appBuild)!==document.documentElement.dataset.build || appBuild!==motionBuild){
@@ -941,7 +950,19 @@ function phoneRecorder(){
     start:'Asking laptop to start…',
     stop:'Asking laptop to stop…'
   }
-  let latest,pending,serial=0,timer
+  const impact=$('#phoneImpact')
+  let latest,pending,serial=0,timer,received=0,rtt=0,markers=[],markerID=0,shownAt=null
+  impactTarget($('#phoneFrame'),point=>{
+    if(!latest || !['recording','ready','saved','occupied','failed'].includes(latest.state)){
+      impact.textContent='Marker unavailable. Check live analysis on the laptop.'
+      return
+    }
+    if(markers.length>=8){impact.textContent='Waiting for previous markers.';return}
+    // Estimate laptop capture time from its last reply without trusting the phone wall clock.
+    const sent=latest.issued+rtt/2+performance.now()-received
+    markers.push({id:++markerID,revision:latest.revision,sent,point,shownAt,rtt})
+    impact.textContent='Sending impact marker…'
+  })
   function display(state,time=''){
     start.disabled=state!=='ready' && state!=='failed'
     stop.disabled=state!=='recording'
@@ -952,6 +973,10 @@ function phoneRecorder(){
   function reset(state){
     clearTimeout(timer)
     latest=pending=null
+    if(markers.length)impact.textContent='Impact not confirmed. Check the laptop.'
+    if(!state)impact.textContent=''
+    markers=[]
+    shownAt=null
     panel.hidden=!state
     display(state||'offline')
   }
@@ -965,10 +990,21 @@ function phoneRecorder(){
   return {
     reset,
     command:()=>pending,
-    update(snapshot){
+    markers:()=>markers,
+    shown:value=>{shownAt=value},
+    update(snapshot,roundTrip){
       if(!snapshot || !Number.isFinite(snapshot.issued))return reset('outdated')
       clearTimeout(timer)
       timer=setTimeout(()=>reset('offline'),1800)
+      received=performance.now()
+      rtt=roundTrip
+      if(snapshot.markerAck && markers.length && snapshot.markerAck>=markers[0].id){
+        markers=markers.filter(m=>m.id>snapshot.markerAck)
+        impact.textContent=snapshot.marked||'Marker missed. Check the laptop.'
+      }else if(!markers.length && latest?.revision!==snapshot.revision){
+        impact.textContent=snapshot.state==='recording'?'Tap the video to mark an impact.':
+          snapshot.state==='ready'?'Start recording to save video with markers.':''
+      }
       latest=snapshot
       if(pending && snapshot.ack<pending.id)return
       pending=null
@@ -1152,22 +1188,29 @@ function setupLink(){
       }
       if(lab){
         // Polls may be repeated or arrive out of order. Apply each command at most once.
-        let ack=0
+        let ack=0,markerAck=0,marked
         channel.on('data',request=>{
           if(!active() || !Number.isFinite(request?.time))return
+          if(Array.isArray(request.markers)){
+            for(const m of request.markers.slice(0,8)){
+              if(!Number.isSafeInteger(m?.id) || m.id<=markerAck)continue
+              markerAck=m.id
+              marked=studio.mark(m)
+            }
+          }
           const cmd=request.command
           if(Number.isSafeInteger(cmd?.id) && cmd.id>ack){
             ack=cmd.id
             studio.command(cmd)
           }
-          const recording={...studio.recording(),ack}
+          const recording={...studio.recording(),ack,markerAck,marked}
           const frame=phoneFrame
           if(!frame || !cameraActive || replaying || video.srcObject?.getVideoTracks()[0]?.muted){
             send({time:request.time,recording,waiting:true})
             return
           }
           const {at,...tracking}=frame
-          send({...tracking,time:request.time,recording,age:performance.now()-at})
+          send({...tracking,time:request.time,recording,shownAt:at,age:performance.now()-at})
         })
       }else{
         let last=-1
@@ -1176,13 +1219,17 @@ function setupLink(){
           const elapsed=performance.now()-packet.time
           if(elapsed<0 || elapsed>600)return
           last=packet.time
-          controls.update(packet.recording)
+          controls.update(packet.recording,elapsed)
+          controls.shown(null)
           if(packet.waiting)return monitorUI.clear('Waiting for live laptop analysis.')
           // The phone clock measures the round trip. No clock synchronisation needed.
           const age=packet.age+elapsed
-          if(Number.isFinite(age) && age>=0 && age<600)monitorUI.draw(packet,600-age)
+          if(Number.isFinite(age) && age>=0 && age<600){
+            monitorUI.draw(packet,600-age)
+            controls.shown(packet.shownAt)
+          }
         })
-        const poll=()=>send({time:performance.now(),command:controls.command()})
+        const poll=()=>send({time:performance.now(),command:controls.command(),markers:controls.markers()})
         link.poll=setInterval(poll,150)
         monitorUI.clear('Waiting for laptop tracking…')
         poll()
@@ -1323,6 +1370,10 @@ function createStudio(){
   const review=$('#reviewClip'),saveReview=$('#saveReview'),openReview=$('#openReview')
   const reviewState=$('#reviewState'),note=$('#reviewNote')
   const history=createHistory()
+  const rooms=createRoomMap(download)
+  $('#mapLink').onclick=()=>{$('#roomMap').open=true}
+  const impactStatus=$('#impactStatus')
+  impactTarget(field,point=>mark({point},true))
   inputFile.type=openReview.type='file'
   const canRecord=typeof MediaRecorder!=='undefined'
   let clip=null,recorder=null,clock,run=null,active=false,ready=false,net=null,startTime=0
@@ -1350,6 +1401,35 @@ function createStudio(){
     const heap=performance.memory?.usedJSHeapSize
     $('#deviceStats').textContent='WebGPU API '+(capabilities.webGPUAPI?'available':'unavailable')+
       ' · Detector acceleration unverified'+(heap?' · JS heap '+Math.round(heap/1048576)+' MB':' · Heap size unavailable')
+  }
+  function mark(event,local=false){
+    if(!active || !ready || (!local && (replaying || event.revision!==revision)))return
+    const point=event.point
+    if(point!==null && ![point?.x,point?.y].every(v=>Number.isFinite(v) && v>=0 && v<=1))return
+    const now=performance.now()
+    const delay=local?0:Math.round(now-event.sent)
+    if(!Number.isFinite(delay) || delay>2000 || delay< -500)return
+    const time=at()
+    time.elapsedMs=Math.max(0,time.elapsedMs-Math.max(0,delay))
+    if(!replaying && time.videoMs!==null)time.videoMs=Math.max(0,time.elapsedMs-run.recordingStartMs)
+    const marker=makeImpact(run,time,local?(replaying?'reanalysis':'laptop'):'phone',point)
+    if(!local){
+      marker.receiptDelayMs=delay
+      marker.roundTripMs=Math.round(event.rtt)
+      if(Number.isFinite(event.shownAt) && event.sent-event.shownAt<600 && event.sent>=event.shownAt){
+        marker.displayedFrameElapsedMs=Math.round(event.shownAt-startTime)
+        const shown=run.tracking.findLast(f=>f.elapsedMs===marker.displayedFrameElapsedMs)
+        marker.displayedFrameMs=shown?.videoMs??null
+        marker.displayedSide=shown?.side??null
+      }
+    }
+    if(run.impacts.length>=500)return 'Marker limit reached.'
+    run.impacts.push(marker)
+    run.impacts.sort((a,b)=>a.elapsedMs-b.elapsedMs)
+    const text='Impact '+run.impacts.length+' · '+((time.videoMs??time.elapsedMs)/1000).toFixed(3)+' s'+
+      (time.videoMs==null?' · Log only, no video':'')
+    impactStatus.textContent=text
+    return text
   }
   function recording(){
     let state='idle'
@@ -1445,7 +1525,9 @@ function createStudio(){
         recorded.recordingEndMs??=elapsed()
         if(size){
           // Freeze only this clip. Subsequent live frames must never evict its evidence.
-          const snapshot={...recorded,clipId:sequence+1}
+          const snapshot={...recorded,clipId:sequence+1,
+            impacts:recorded.impacts.filter(m=>m.videoMs!==null && m.elapsedMs>=recorded.recordingStartMs)}
+          snapshot.impacts.sort((a,b)=>a.videoMs-b.videoMs)
           for(const key of ['tracking','performance','tapping','errors']){
             snapshot[key]=recorded[key].filter(item=>Number.isFinite(item.videoMs) && item.elapsedMs>=recorded.recordingStartMs)
           }
@@ -1468,7 +1550,9 @@ function createStudio(){
       for(const key of ['tracking','performance','tapping','errors']){
         for(const item of run[key])if(Number.isFinite(item.videoMs))item.videoMs=null
       }
+      for(const marker of run.impacts)marker.videoMs=null
       run.recordingStartMs=elapsed()
+      impactStatus.textContent='Click the video to mark an impact.'
       delete run.recordingEndMs
       run.recordingSettings=settings()
       flag.hidden=false
@@ -1589,14 +1673,14 @@ function createStudio(){
   if(!canRecord)info.textContent='Recording unavailable here. Open a local video to replay.'
   sync()
   return {
-    sync,recording,command,
-    timestamp:at,
+    sync,recording,command,mark,
+    timestamp:now=>({...at(),elapsedMs:Math.round(now-startTime)}),
     url:()=>clip.url,
     begin(replay){
       revision++
       recordFailed=false
       startTime=performance.now()
-      run={build:appBuild,started:new Date().toISOString(),source:replay?'replay':'phone',
+      run={build:appBuild,impacts:[],started:new Date().toISOString(),source:replay?'replay':'phone',
         clipId:replay?clip.id:null,requestedMode:mode.value,capabilities,
         initialSettings:settings(),
         coordinates:{width:W,height:H,origin:'top left',position:'box centre'},
@@ -1612,6 +1696,8 @@ function createStudio(){
     },
     ready(){
       ready=true
+      impactStatus.hidden=false
+      impactStatus.textContent=replaying?'Click to mark this reanalysis.':'Record to include video with impact markers.'
       if(replaying){
         replayBar.hidden=false
         pause.textContent='Pause'
@@ -1624,12 +1710,14 @@ function createStudio(){
       if(!viewer.classList.contains('expanded'))viewer.scrollIntoView({block:'nearest'})
     },
     end(message){
+      rooms.reset()
       revision++
       finishRecording()
       run.ended=new Date().toISOString()
       run.stopReason=message
       run.durationMs=elapsed()
       active=ready=false
+      impactStatus.hidden=true
       replayBar.hidden=true
       summary.textContent=message+' · '+run.tracking.length+' logged frames · '+run.tapping.length+' taps'
       if(!clip && !recorder && canRecord)info.textContent='Start phone analysis to record.'
@@ -1646,8 +1734,16 @@ function createStudio(){
     },
     frame(objects,points,boxes,decision,ms,timestamp){
       const side=directions[decision?.zone]||'Quiet'
-      const tracked=boxes.map(b=>({id:b.id,x:round(b.x),y:round(b.y),w:round(b.w),h:round(b.h),
+      const tracked=boxes.map(b=>({id:b.id,name:objects?b.kind:undefined,
+        confidence:objects?round(b.score):undefined,x:round(b.x),y:round(b.y),w:round(b.w),h:round(b.h),
         dx:round(b.dx||0),dy:round(b.dy||0),growthPerSecond:b.rate??null,state:boxState(b,decision?.zone??-1)}))
+      if(objects && !replaying){
+        try{rooms.observe(tracked)}
+        catch{
+          $('#rememberItems').checked=false
+          $('#mapStorage').textContent='Room memory stopped. Live detection is still running.'
+        }
+      }
       run.tracking.push({...timestamp,mode:mode.value,processingMs:round(ms),points:points.length,
         sourceWidth:video.videoWidth,sourceHeight:video.videoHeight,overlayShown:$('#show').checked,
         marks:timestamp.videoMs==null?undefined:points.map(p=>[round(p.x+p.dx),round(p.y+p.dy)]),
@@ -1773,6 +1869,9 @@ async function readReview(file){
     if(!sides.includes(t.side) || ![t.frequencyHz,t.durationMs,t.gain].every(Number.isFinite) ||
        t.frequencyHz<60 || t.frequencyHz>600 || t.durationMs<40 || t.durationMs>150 || t.gain<0 || t.gain>2)invalid()
   }
+  recorded.impacts??=[]
+  if(!Array.isArray(recorded.impacts) || recorded.impacts.length>500 || recorded.impacts.some(m=>
+    !Number.isSafeInteger(m?.videoMs) || m.videoMs<0 || !['phone','laptop','review','reanalysis'].includes(m.source)))invalid()
   if(!recorded.tracking.length)throw Error('No recorded tracking frames found in this ZIP.')
   return {blob:entries.get(videos[0]),recorded}
 }
@@ -1782,7 +1881,26 @@ function createHistory(){
   const ctx=$('#historyOverlay').getContext('2d'),play=$('#historyPlay'),hear=$('#historyAudio')
   const lanes=[...document.querySelectorAll('#historyZones span')],sides=['Left','Centre','Right']
   const warning=$('#historyWarning'),speed=$('#historyRate')
-  let frames=[],taps=[],clock,context,previous=0,duration=0
+  let frames=[],taps=[],clock,context,previous=0,duration=0,data
+  const list=$('#impactList')
+  function listMarkers(){
+    list.replaceChildren(...data.impacts.map((m,i)=>new Option((i+1)+' · '+format(m.videoMs)+' · '+m.source,i)))
+    $('#historyImpacts').hidden=!data.impacts.length
+  }
+  $('#goImpact').onclick=()=>seek(data.impacts[list.selectedIndex].videoMs)
+  $('#beforeImpact').onclick=()=>seek(data.impacts[list.selectedIndex].videoMs-3000)
+  impactTarget($('#historyImage'),point=>{
+    if(!data || data.impacts.length>=500)return
+    media.pause()
+    const videoMs=Math.round(media.currentTime*1000)
+    const marker=makeImpact(data,{videoMs,elapsedMs:(data.recordingStartMs||0)+videoMs},'review',point)
+    data.impacts.push(marker)
+    data.impacts.sort((a,b)=>a.videoMs-b.videoMs)
+    listMarkers()
+    list.selectedIndex=data.impacts.indexOf(marker)
+    render(videoMs)
+    warning.textContent='Review marker added. Save review ZIP on the laptop to keep it.'
+  })
   const format=ms=>(ms/1000).toFixed(3)+' s'
   ctx.scale(4,4)
   function indexAt(rows,time){
@@ -1844,6 +1962,15 @@ function createHistory(){
     // Leave a gap when tracking stalls instead of holding a stale warning indefinitely.
     const f=i>=0 && time-frames[i].videoMs<=500?frames[i]:null
     paint(f)
+    const impact=data.impacts.find(m=>time>=m.videoMs && time-m.videoMs<250)
+    $('#historyImpact').textContent=impact?'Impact marker · '+format(impact.videoMs)+' · '+impact.source+
+      ' · '+impact.tapCount+' taps in preceding 3 s'+(impact.displayedSide?' · Phone showed '+impact.displayedSide:''):''
+    if(impact?.point && [impact.point.x,impact.point.y].every(n=>Number.isFinite(n) && n>=0 && n<=1)){
+      ctx.strokeStyle='#ff79ff';ctx.lineWidth=1.5;ctx.beginPath()
+      ctx.arc(impact.point.x*W,impact.point.y*H,5,0,2*Math.PI);ctx.stroke()
+    }
+    $('#historyObjects').textContent=f?.boxes.filter(b=>typeof b.name==='string').map(b=>
+      b.name+' · '+(sides[Math.floor(b.x*3/W)]||'edge')+' · '+Math.round(b.confidence*100)+'%').join(' / ')||''
     scrub.value=time
     $('#historyTime').textContent=format(time)+' / '+format(duration)
     $('#historyDecision').textContent=f?f.side+' · '+f.boxes.length+(f.boxes.length===1?' box · ':' boxes · ')+format(f.videoMs):'No tracking sample here'
@@ -1921,10 +2048,11 @@ function createHistory(){
     frames=taps=[]
   }
   return {open(clip){
-    const data=clip.recorded
+    data=clip.recorded
+    listMarkers()
     frames=data.tracking
     taps=data.tapping
-    duration=Math.max(data.recordingEndMs-data.recordingStartMs||0,frames.at(-1)?.videoMs||0,taps.at(-1)?.videoMs||0,1)
+    duration=Math.max(data.recordingEndMs-data.recordingStartMs||0,data.impacts.at(-1)?.videoMs||0,frames.at(-1)?.videoMs||0,taps.at(-1)?.videoMs||0,1)
     scrub.max=duration
     speed.value='1'
     hear.checked=false
@@ -1938,4 +2066,301 @@ function createHistory(){
     media.playbackRate=1
     render(0)
   }}
+}
+
+function impactTarget(element,callback){
+  element.dataset.impact=''
+  element.tabIndex=0
+  element.setAttribute('role','button')
+  element.setAttribute('aria-label','Mark impact on video')
+  element.addEventListener('keydown',e=>{
+    if((e.key==='Enter'||e.key===' ') && !e.repeat){e.preventDefault();callback(null)}
+  })
+  element.addEventListener('click',e=>{
+    if(!e.detail)return callback(null)
+    const rect=element.getBoundingClientRect()
+    const normal=n=>Math.max(0,Math.min(1,Math.round(n*10000)/10000))
+    callback({x:normal((e.clientX-rect.left)/rect.width),y:normal((e.clientY-rect.top)/rect.height)})
+  })
+}
+
+function makeImpact(run,time,source,point){
+  const key=time.videoMs===null?'elapsedMs':'videoMs'
+  const near=row=>Number.isFinite(row[key]) && row[key]<=time[key] && row[key]>=time[key]-3000
+  const frame=run.tracking.findLast(near)
+  const taps=run.tapping.filter(near)
+  return {...time,source,point,markedAt:new Date().toISOString(),
+    leadInMs:3000,frameMs:frame?.[key]??null,side:frame?.side??null,reason:frame?.reason??null,
+    tapCount:taps.length,lastTapMs:taps.at(-1)?.[key]??null,lastTapSide:taps.at(-1)?.side??null}
+}
+
+
+// A room is explicitly selected. Never interpret a free-moving image as world coordinates.
+function createRoomMap(download){
+  const key='sbs.rooms.v1',editor=$('#mapEditor'),rooms=$('#rooms'),plan=$('#plan')
+  const remember=$('#rememberItems'),notice=$('#mapMessage'),storage=$('#mapStorage')
+  const picture=$('#floorPicture'),guide=$('#floorStatus'),brush=picture.getContext('2d')
+  const inputs=['#floorX','#floorY','#floorW','#floorH'].map($)
+  const seen=new Map()
+  const lower=s=>s.trim().toLowerCase()
+  const round=n=>Math.round(n*100)/100
+  const when=entry=>new Date(entry.time).toLocaleString()
+  const distance=entry=>entry.x==null?'':(' · '+entry.x+' m right, '+entry.y+' m down')
+  const option=entry=>entry.name+(entry.detail?' · '+entry.detail:'')+distance(entry)+
+    (entry.type==='wall'?' to ('+entry.endX+', '+entry.endY+') m':'')+' · '+when(entry)
+  let store=[],room,editing=null,alignment=null,corners=[],patch,lastUpdate=0
+  function save(){
+    try{localStorage.setItem(key,JSON.stringify(store));storage.textContent='Saved in this browser.'}
+    catch{storage.textContent='Browser storage unavailable or full. Download map JSON before leaving.'}
+  }
+  function reset(){
+    alignment=patch=null
+    corners=[]
+    picture.hidden=true
+    picture.width=1
+    guide.textContent='No alignment. Sightings use image positions only.'
+    seen.clear()
+    lastUpdate=0
+  }
+  function select(index){
+    room=store[index]
+    remember.checked=false
+    reset()
+    rooms.replaceChildren(...store.map((r,i)=>new Option(r.name,i)))
+    editor.hidden=!room
+    if(!room)return
+    rooms.value=String(index)
+    $('#placeItem').reset()
+    $('#placeType').onchange()
+    for(const el of ['#itemX','#wallX'])$(el).max=room.width
+    for(const el of ['#itemY','#wallY'])$(el).max=room.length
+    inputs.forEach((el,i)=>el.value=[0,0,room.width,room.length][i])
+    render()
+  }
+  function latest(){
+    const rows=store.flatMap(r=>r.placements.map(p=>({...p,room:r.name}))).sort((a,b)=>a.time-b.time)
+    const names=new Map()
+    for(const entry of rows){
+      const id=entry.type==='wall'?'wall/'+entry.room+'/':'item/'
+      names.set(id+lower(entry.name),entry)
+    }
+    return [...names.values()]
+  }
+  function list(node,items){
+    node.replaceChildren(...items.map(text=>{
+      const el=document.createElement('li')
+      el.textContent=text
+      return el
+    }))
+  }
+  function render(){
+    const {width:w,length:h}=room
+    $('#planTitle').textContent=room.name+' · '+w+' × '+h+' m'
+    plan.replaceChildren()
+    plan.setAttribute('viewBox',[-.05*w,-.05*h,w*1.1,h*1.1].join(' '))
+    plan.style.aspectRatio=w+' / '+h
+    function shape(type,attrs){
+      const el=document.createElementNS('http://www.w3.org/2000/svg',type)
+      for(const [name,v] of Object.entries(attrs))el.setAttribute(name,v)
+      plan.append(el)
+      return el
+    }
+    const size=Math.min(w,h)/25
+    shape('rect',{width:w,height:h,fill:'#fff',stroke:'#779b98','stroke-width':size/6})
+    for(let x=1;x<w;x++)shape('line',{x1:x,y1:0,x2:x,y2:h,stroke:'#e6edee','stroke-width':size/12})
+    for(let y=1;y<h;y++)shape('line',{x1:0,y1:y,x2:w,y2:y,stroke:'#e6edee','stroke-width':size/12})
+    const entries=latest().filter(p=>p.room===room.name)
+    const candidates=new Map()
+    for(const item of room.sightings)if(!item.corrected)candidates.set(item.name,item)
+    for(const item of candidates.values())if(item.x!=null)entries.push(item)
+    entries.forEach((entry,i)=>{
+      const {x,y}=entry
+      const wall=entry.type==='wall'
+      if(wall)shape('line',{x1:x,y1:y,x2:entry.endX,y2:entry.endY,stroke:'#102f32','stroke-width':size*.55})
+      const cx=wall?(x+entry.endX)/2:x,cy=wall?(y+entry.endY)/2:y
+      shape('circle',{cx,cy,r:size,fill:entry.type==='estimate'?'#af4904':'#16578e'})
+      shape('text',{x:cx,y:cy+size*.35,fill:'white','font-size':size,'text-anchor':'middle'}).textContent=i+1
+    })
+    list($('#planList'),entries.map(p=>(p.type==='estimate'?'Estimate · ':'')+option(p)))
+    list($('#roomHistory'),[...room.placements,...room.sightings].sort((a,b)=>b.time-a.time).map(p=>p.type+' · '+option(p)))
+    const rows=[...candidates.values()].sort((a,b)=>b.time-a.time).slice(0,6)
+    const feed=$('#sightings')
+    if(!feed.contains(document.activeElement)){
+      feed.replaceChildren()
+      if(!rows.length)feed.textContent='No unconfirmed camera sightings.'
+      for(const entry of rows){
+        const row=document.createElement('div'),edit=document.createElement('button')
+        row.className='mapLine'
+        const label=document.createElement('span')
+        label.textContent=option(entry)
+        edit.textContent='Check or correct'
+        edit.setAttribute('aria-label','Check or correct '+entry.name)
+        edit.onclick=()=>{
+          $('#placeType').value='item'
+          $('#placeType').onchange()
+          editing=entry
+          $('#itemName').value=entry.name
+          $('#itemDetail').value=''
+          $('#itemX').value=entry.x??''
+          $('#itemY').value=entry.y??''
+          $('#itemName').focus()
+          $('#itemName').select()
+        }
+        row.append(label,edit)
+        feed.append(row)
+      }
+    }
+    $('#undoPlace').disabled=!room.placements.length
+  }
+  $('#newRoom').onsubmit=e=>{
+    e.preventDefault()
+    const name=$('#roomName').value.trim()
+    if(!name || store.some(r=>lower(r.name)===lower(name))){notice.textContent='Enter a unique room name.';return}
+    store.push({name,width:Number($('#roomWidth').value),length:Number($('#roomLength').value),placements:[],sightings:[]})
+    select(store.length-1)
+    e.target.reset()
+    notice.textContent='Room added.'
+    save()
+  }
+  rooms.onchange=()=>{notice.textContent='';select(Number(rooms.value))}
+  $('#placeType').onchange=()=>{
+    editing=null
+    const wall=$('#placeType').value==='wall'
+    $('#wallEnd').hidden=$('#wallX').disabled=$('#wallY').disabled=!wall
+    for(const el of ['#itemX','#itemY','#wallX','#wallY'])$(el).value=''
+  }
+  plan.onclick=e=>{
+    const pos=new DOMPoint(e.clientX,e.clientY).matrixTransform(plan.getScreenCTM().inverse())
+    const end=$('#placeType').value==='wall' && $('#itemX').value && !$('#wallX').value
+    const target=end?'#wall':'#item'
+    $(target+'X').value=round(Math.max(0,Math.min(room.width,pos.x)))
+    $(target+'Y').value=round(Math.max(0,Math.min(room.length,pos.y)))
+    if(!end)$('#wallX').value=$('#wallY').value=''
+  }
+  $('#placeItem').onsubmit=e=>{
+    e.preventDefault()
+    const item={name:$('#itemName').value.trim(),detail:$('#itemDetail').value.trim(),
+      type:$('#placeType').value,x:Number($('#itemX').value),y:Number($('#itemY').value),time:Date.now()}
+    if(!item.name){notice.textContent='Enter an item or wall name.';return}
+    if(item.type==='wall'){
+      item.endX=Number($('#wallX').value);item.endY=Number($('#wallY').value)
+      if(item.x===item.endX && item.y===item.endY){notice.textContent='Enter two different wall endpoints.';return}
+    }
+    if(editing){
+      item.observation={name:editing.name,time:editing.time}
+      for(const entry of room.sightings)if(entry.name===editing.name && entry.time<=editing.time)entry.corrected=true
+    }
+    room.placements.push(item)
+    notice.textContent='Saved '+item.name+' in '+room.name+'.'
+    e.target.reset()
+    $('#placeType').onchange()
+    $('#foundItem').textContent=''
+    render();save()
+  }
+  $('#lookup').onsubmit=e=>{
+    e.preventDefault()
+    const query=lower($('#findItem').value).replace(/[^a-z0-9 ]/g,' ').split(/ +/)
+      .filter(w=>w && !['where','is','are','did','i','put','the','my','last','see','find','a','was','it'].includes(w))
+    const match=p=>query.length && query.every(w=>lower(p.name).includes(w))
+    const hits=latest().filter(match).sort((a,b)=>b.time-a.time)
+    const found=hits.map(p=>'Confirmed in '+p.room+' · '+option(p))
+    const guess=store.flatMap(r=>r.sightings.filter(p=>!p.corrected && match(p)).map(p=>({...p,room:r.name}))).sort((a,b)=>b.time-a.time)[0]
+    if(guess)found.push('Possible sighting in '+guess.room+' · '+option(guess)+' · Identity unverified.')
+    $('#foundItem').textContent=found.join('\n')||'No matching location recorded.'
+  }
+  $('#undoPlace').onclick=()=>{
+    const removed=room.placements.pop()
+    if(removed?.observation){
+      for(const entry of room.sightings)if(entry.name===removed.observation.name &&
+        entry.time===removed.observation.time)delete entry.corrected
+    }
+    $('#foundItem').textContent=notice.textContent=''
+    render();save()
+  }
+  $('#deleteRoom').onclick=()=>{
+    if(!confirm('Delete '+room.name+' and its entire history from this browser?'))return
+    store.splice(store.indexOf(room),1)
+    $('#foundItem').textContent=notice.textContent=''
+    select(0);save()
+  }
+  $('#exportMap').onclick=()=>download(new Blob([JSON.stringify({units:'metres',origin:'top left',rooms:store},null,2)],
+    {type:'application/json'}),'sight-by-sound-rooms.json')
+  remember.onchange=()=>seen.clear()
+  inputs.forEach(input=>input.oninput=reset)
+  $('#resetFloor').onclick=reset
+  const labels=['top left','top right','bottom right','bottom left']
+  $('#freezeFloor').onclick=()=>{
+    reset()
+    if(!cameraActive || replaying || !video.srcObject || video.readyState<2){
+      guide.textContent='Start the live phone feed on the laptop first.';return
+    }
+    const [x,y,w,h]=inputs.map(input=>input.valueAsNumber)
+    if(!inputs.every(input=>input.value!=='' && input.validity.valid) || x+w>room.width || y+h>room.length){
+      guide.textContent='Enter a measured rectangle inside this room.';return
+    }
+    patch={x,y,w,h,ratio:video.videoWidth/video.videoHeight}
+    picture.width=Math.min(900,video.videoWidth)
+    picture.height=Math.round(picture.width/patch.ratio)
+    brush.drawImage(video,0,0,picture.width,picture.height)
+    picture.hidden=false
+    guide.textContent='Click the '+labels[0]+' corner of the measured floor patch.'
+  }
+  picture.onclick=e=>{
+    if(!patch || corners.length===4)return
+    const box=picture.getBoundingClientRect()
+    const x=(e.clientX-box.left)/box.width,y=(e.clientY-box.top)/box.height
+    corners.push([x,y])
+    brush.fillStyle='#ffda33';brush.beginPath()
+    brush.arc(x*picture.width,y*picture.height,6,0,Math.PI*2);brush.fill()
+    if(corners.length<4){guide.textContent='Click the '+labels[corners.length]+' corner.';return}
+    alignment=floorProjection(corners)
+    if(!alignment){guide.textContent='Invalid corners. Capture the floor view and retry.';return}
+    lastUpdate=0
+    guide.textContent='Aligned for this view. Keep the phone fixed. Clear alignment before moving it.'
+    seen.clear()
+  }
+  function observe(boxes){
+    if(!room || !remember.checked || replaying)return
+    if(patch && Math.abs(video.videoWidth/video.videoHeight-patch.ratio)>.02)reset()
+    const now=Date.now()
+    let changed=false
+    for(const [id,sample] of seen)if(now-sample.last>3000)seen.delete(id)
+    for(const b of boxes){
+      if(!b.name || b.name==='person' || b.confidence<.5 || b.state==='new')continue
+      const old=seen.get(b.id)
+      const count=old && old.name===b.name && now-old.last<1000?old.count+1:1
+      const saved=count>1?old.saved:0
+      seen.set(b.id,{count,last:now,name:b.name,saved})
+      if(count<2 || now-saved<3000)continue
+      seen.get(b.id).saved=now
+      const where=['left','centre','right'][Math.max(0,Math.min(2,Math.floor(3*b.x/W)))]
+      const sighting={name:b.name,type:'sighting',time:now,confidence:b.confidence,
+        detail:where+' of camera view · '+Math.round(b.confidence*100)+'% score',
+        image:{x:round(b.x/W),y:round(b.y/H),w:round(b.w/W),h:round(b.h/H)}}
+      const bottom=(b.y+b.h/2)/H
+      const xy=alignment && bottom<.99 && alignment(b.x/W,bottom)
+      if(xy){
+        sighting.type='estimate'
+        sighting.x=round(patch.x+patch.w*xy[0])
+        sighting.y=round(patch.y+patch.h*xy[1])
+      }
+      const previous=room.sightings.findLast(p=>p.name===sighting.name)
+      if(previous && now-previous.time<30000 && previous.type===sighting.type &&
+         Math.hypot(previous.image.x-sighting.image.x,previous.image.y-sighting.image.y)<.06)continue
+      room.sightings.push(sighting)
+      changed=true
+    }
+    if(changed){
+      room.sightings=room.sightings.slice(-500)
+      save()
+      if(now-lastUpdate>500){render();lastUpdate=now}
+    }
+  }
+  try{
+    const saved=JSON.parse(localStorage.getItem(key)||'[]')
+    if(Array.isArray(saved))store=saved
+    select(0)
+  }catch{storage.textContent='Local map storage could not be read.'}
+  $('#roomMap').hidden=false
+  return {observe,reset}
 }
