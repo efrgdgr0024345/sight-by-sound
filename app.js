@@ -1,4 +1,4 @@
-import {boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=20'
+import {boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=21'
 const $=s=>document.querySelector(s)
 const video=$('#field video'), status=$('#status'), volume=$('#volume'), growth=$('#growth')
 const zones=[...document.querySelectorAll('.zone')]
@@ -736,7 +736,7 @@ function startDepth(){
     $('#depthState').textContent='Depth unavailable. Motion and edges still active.'
   }
   try{
-    worker=new Worker(new URL('./motion.js?v=20',import.meta.url),{type:'module'})
+    worker=new Worker(new URL('./motion.js?v=21',import.meta.url),{type:'module'})
     $('#depthState').textContent='Loading depth model and runtime…'
     watchdog=setTimeout(fail,90000)
     worker.onerror=fail
@@ -824,7 +824,7 @@ $('#clear').onclick=()=>$('#events').replaceChildren()
 
 // Compare the loaded modules with this page, then check the live HTML.
 // Leave any camera session running until the user chooses to reload.
-const appBuild=20
+const appBuild=21
 async function checkBuild(){
   const version=$('#version')
   if(String(appBuild)!==document.documentElement.dataset.build || appBuild!==motionBuild){
@@ -921,6 +921,62 @@ function phoneDisplay(preview){
   }
 }
 
+// The laptop owns the recorder. Only its replies can enable controls or show a timer.
+function phoneRecorder(){
+  const panel=$('#phoneRecorder'),start=$('#phoneStart'),stop=$('#phoneStop')
+  const status=$('#phoneRecState'),clock=$('#phoneClock')
+  const messages={
+    idle:'Start analysis on the laptop first.',
+    ready:'Ready · Up to 3 minutes on the laptop.',
+    recording:'● Recording on laptop',
+    finishing:'Finishing on laptop…',
+    saved:'Clip ready on laptop. Choose Save review ZIP, then Clear clip to record again.',
+    occupied:'Clear the current clip on the laptop to record.',
+    unsupported:'This laptop browser cannot record.',
+    failed:'Recording failed. Check the laptop and retry.',
+    busy:'Laptop busy. Please wait.',
+    offline:'Recording status unknown. Check the laptop.',
+    outdated:'Update both devices to control recording.',
+    connecting:'Waiting for laptop…',
+    start:'Asking laptop to start…',
+    stop:'Asking laptop to stop…'
+  }
+  let latest,pending,serial=0,timer
+  function display(state,time=''){
+    start.disabled=state!=='ready' && state!=='failed'
+    stop.disabled=state!=='recording'
+    panel.classList.toggle('recording',state==='recording')
+    if(status.textContent!==messages[state])status.textContent=messages[state]
+    clock.textContent=state==='recording'?time:''
+  }
+  function reset(state){
+    clearTimeout(timer)
+    latest=pending=null
+    panel.hidden=!state
+    display(state||'offline')
+  }
+  function ask(action){
+    if(!latest || pending)return
+    pending={action,id:++serial,revision:latest.revision,issued:latest.issued}
+    display(action)
+  }
+  start.onclick=()=>ask('start')
+  stop.onclick=()=>ask('stop')
+  return {
+    reset,
+    command:()=>pending,
+    update(snapshot){
+      if(!snapshot || !Number.isFinite(snapshot.issued))return reset('outdated')
+      clearTimeout(timer)
+      timer=setTimeout(()=>reset('offline'),1800)
+      latest=snapshot
+      if(pending && snapshot.ack<pending.id)return
+      pending=null
+      display(snapshot.state,snapshot.time)
+    }
+  }
+}
+
 function setupLink(){
   const pair=$('#pairButton'),leave=$('#unlink'),join=$('#joinCode'),quality=$('#quality')
   const state=$('#linkState'),code=$('#pairCode'),verify=$('#verify'),share=$('#sendVideo')
@@ -932,6 +988,7 @@ function setupLink(){
   if(sender)$('#phoneFrame').prepend(preview)
   else $('#previewSlot').append(preview)
   const monitorUI=sender?phoneDisplay(preview):null
+  const controls=sender?phoneRecorder():null
   $('#pair').hidden=false
   $('#hostSetup').hidden=!lab
   $('#phoneSetup').hidden=!sender
@@ -969,6 +1026,7 @@ function setupLink(){
     clearInterval(link.poll)
     clearTimeout(link.connectTimer)
     link.tracking?.close()
+    controls?.reset()
     monitorUI?.hide()
     if(link.callback!=null)preview.cancelVideoFrameCallback?.(link.callback)
     clearTimeout(link.deadline)
@@ -1052,10 +1110,14 @@ function setupLink(){
     verify.hidden=share.hidden=true
     state.textContent='Sharing rear camera · Keep this page visible.'
     $('#pair').classList.add('sharing')
+    controls.reset('connecting')
     monitorUI.clear('Connecting to laptop tracking…')
     $('#pair').scrollIntoView({block:'start'})
     const link=current
-    const unavailable=()=>monitorUI.clear('Tracking link unavailable. Reload both pages and pair again.')
+    const unavailable=()=>{
+      controls.reset('offline')
+      monitorUI.clear('Tracking link unavailable. Reload both pages and pair again.')
+    }
     link.connectTimer=setTimeout(unavailable,10000)
     try{
       attachTracking(link,link.peer.connect(link.call.peer,{label:'tracking-v1',serialization:'json'}))
@@ -1069,6 +1131,7 @@ function setupLink(){
       link.tracking=null
       clearInterval(link.poll)
       clearTimeout(link.connectTimer)
+      controls?.reset('offline')
       monitorUI?.clear('Tracking link unavailable. Reload both pages and pair again.')
     }
     channel.on('close',closed)
@@ -1088,15 +1151,23 @@ function setupLink(){
         try{channel.send(packet)}catch{closed()}
       }
       if(lab){
+        // Polls may be repeated or arrive out of order. Apply each command at most once.
+        let ack=0
         channel.on('data',request=>{
           if(!active() || !Number.isFinite(request?.time))return
+          const cmd=request.command
+          if(Number.isSafeInteger(cmd?.id) && cmd.id>ack){
+            ack=cmd.id
+            studio.command(cmd)
+          }
+          const recording={...studio.recording(),ack}
           const frame=phoneFrame
           if(!frame || !cameraActive || replaying || video.srcObject?.getVideoTracks()[0]?.muted){
-            send({time:request.time,waiting:true})
+            send({time:request.time,recording,waiting:true})
             return
           }
           const {at,...tracking}=frame
-          send({...tracking,time:request.time,age:performance.now()-at})
+          send({...tracking,time:request.time,recording,age:performance.now()-at})
         })
       }else{
         let last=-1
@@ -1105,12 +1176,13 @@ function setupLink(){
           const elapsed=performance.now()-packet.time
           if(elapsed<0 || elapsed>600)return
           last=packet.time
+          controls.update(packet.recording)
           if(packet.waiting)return monitorUI.clear('Waiting for live laptop analysis.')
           // The phone clock measures the round trip. No clock synchronisation needed.
           const age=packet.age+elapsed
           if(Number.isFinite(age) && age>=0 && age<600)monitorUI.draw(packet,600-age)
         })
-        const poll=()=>send({time:performance.now()})
+        const poll=()=>send({time:performance.now(),command:controls.command()})
         link.poll=setInterval(poll,150)
         monitorUI.clear('Waiting for laptop tracking…')
         poll()
@@ -1254,7 +1326,7 @@ function createStudio(){
   inputFile.type=openReview.type='file'
   const canRecord=typeof MediaRecorder!=='undefined'
   let clip=null,recorder=null,clock,run=null,active=false,ready=false,net=null,startTime=0
-  let sequence=0,latestErrors=[],exporting=false
+  let sequence=0,latestErrors=[],exporting=false,revision=0,recordFailed=false
   document.querySelector('main').classList.add('labPage')
   desk.hidden=false
   desk.append(document.querySelector('#workbench section'))
@@ -1278,6 +1350,23 @@ function createStudio(){
     const heap=performance.memory?.usedJSHeapSize
     $('#deviceStats').textContent='WebGPU API '+(capabilities.webGPUAPI?'available':'unavailable')+
       ' · Detector acceleration unverified'+(heap?' · JS heap '+Math.round(heap/1048576)+' MB':' · Heap size unavailable')
+  }
+  function recording(){
+    let state='idle'
+    if(recorder)state=recorder.state==='recording'?'recording':'finishing'
+    else if(exporting)state='busy'
+    else if(clip)state=clip.recorded?'saved':'occupied'
+    else if(!canRecord)state='unsupported'
+    else if(!recordButton.disabled)state=recordFailed?'failed':'ready'
+    return {state,revision,issued:performance.now(),
+      time:state==='recording'?stamp((elapsed()-run.recordingStartMs)/1000):''}
+  }
+  function command({action,revision:expected,issued}){
+    // Do not apply an old request to a new clip, run or recording.
+    const age=performance.now()-issued
+    if(expected!==revision || !Number.isFinite(age) || age<0 || age>2000)return
+    if(action==='start' && !recordButton.disabled)startRecording()
+    if(action==='stop' && !finish.disabled)finishRecording()
   }
   function sync(){
     const busy=!!recorder || exporting
@@ -1325,13 +1414,16 @@ function createStudio(){
     if(recorder?.state!=='recording')return
     clearInterval(clock)
     run.recordingEndMs=elapsed()
+    revision++
     recorder.stop()
     flag.hidden=true
     info.textContent='Finalising recording…'
     sync()
   }
-  recordButton.onclick=()=>{
+  function startRecording(){
     if(recordButton.disabled)return
+    recordFailed=false
+    revision++
     const chunks=[],recorded=run
     let size=0
     try{
@@ -1362,8 +1454,12 @@ function createStudio(){
           snapshot.ended=new Date().toISOString()
           recorded.clipId=snapshot.clipId
           attach(new Blob(chunks,{type:chunks[0].type || rec.mimeType}),snapshot)
+          reviewState.textContent='Clip ready. Choose Save review ZIP to keep the video and original logs.'
         }
-        else info.textContent='No video received. Check the phone feed and retry.'
+        else{
+          recordFailed=true
+          info.textContent='No video received. Check the phone feed and retry.'
+        }
         sync()
       }
       rec.start(1000)
@@ -1386,13 +1482,16 @@ function createStudio(){
       tick()
       sync()
     }catch(e){
+      recordFailed=true
       error('Recording unavailable',e.name)
       info.textContent='Cannot start recording. Try a current version of Edge or Chrome.'
     }
   }
+  recordButton.onclick=startRecording
   finish.onclick=finishRecording
   save.onclick=()=>download(clip.blob,'sight-by-sound.'+clip.ext)
   discard.onclick=()=>{
+    revision++
     URL.revokeObjectURL(clip.url)
     clip=null
     inputFile.value=openReview.value=note.value=reviewState.textContent=''
@@ -1490,10 +1589,12 @@ function createStudio(){
   if(!canRecord)info.textContent='Recording unavailable here. Open a local video to replay.'
   sync()
   return {
-    sync,
+    sync,recording,command,
     timestamp:at,
     url:()=>clip.url,
     begin(replay){
+      revision++
+      recordFailed=false
       startTime=performance.now()
       run={build:appBuild,started:new Date().toISOString(),source:replay?'replay':'phone',
         clipId:replay?clip.id:null,requestedMode:mode.value,capabilities,
@@ -1523,6 +1624,7 @@ function createStudio(){
       if(!viewer.classList.contains('expanded'))viewer.scrollIntoView({block:'nearest'})
     },
     end(message){
+      revision++
       finishRecording()
       run.ended=new Date().toISOString()
       run.stopReason=message

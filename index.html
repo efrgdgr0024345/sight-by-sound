@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-build="20">
+<html lang="en" data-build="21">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sight by Sound · Tapping lab</title>
@@ -119,6 +119,16 @@ body.expanded{overflow:hidden}
 #linkState{font-weight:700;margin-top:14px}
 #previewSlot{min-width:0}
 #pair.sharing #phoneSetup,#pair.sharing .note{display:none}
+#phoneRecorder{margin:0 0 12px}
+#phoneRecorder .row{margin:0;gap:8px;flex-wrap:nowrap}
+#phoneRecorder button{font-size:15px;min-height:52px;line-height:1.2;padding:10px 4px}
+#phoneStart{background:#102f32;color:white}
+#phoneStop{background:#ae1628;color:white}
+#phoneRecorder button:disabled{background:#edf2f1;color:#506465;opacity:1}
+#phoneRecorder .readout{display:flex;gap:6px;align-items:center;justify-content:space-between;margin-top:6px;font-size:14px;font-weight:650;line-height:1.35}
+#phoneRecorder.recording .readout{color:#a51b30}
+#phoneClock{font-variant-numeric:tabular-nums;white-space:nowrap}
+#pair.sharing #linkState{font-size:14px;margin:6px 0 10px}
 #phoneFrame{position:relative;margin:auto;isolation:isolate;width:min(100%,var(--phone-width,100%))}
 #phoneFrame #preview{max-height:none}
 #phoneOverlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
@@ -196,11 +206,11 @@ body.expanded{overflow:hidden}
 </style>
 <main>
 <header><a class="projectTab" href="./public.php">Project</a><span>◖))) Sight by Sound</span><small>SHOKZ S661</small></header>
-<div id="release"><span id="version" role="status">Build 20 · Loading…</span><a id="reload" href="./index.html?v=20">Reload latest</a></div>
+<div id="release"><span id="version" role="status">Build 21 · Loading…</span><a id="reload" href="./index.html?v=21">Reload latest</a></div>
 <nav id="links" aria-label="Setup">
-<a href="./index.html?v=20">Single device</a>
-<a href="./index.html?laboratory&amp;v=20">Laptop lab</a>
-<a href="./index.html?camera&amp;v=20">Phone camera</a>
+<a href="./index.html?v=21">Single device</a>
+<a href="./index.html?laboratory&amp;v=21">Laptop lab</a>
+<a href="./index.html?camera&amp;v=21">Phone camera</a>
 </nav>
 <div id="pair" hidden>
 <div id="hostSetup" hidden>
@@ -217,7 +227,7 @@ body.expanded{overflow:hidden}
 <label for="joinCode">Three-digit laptop code</label>
 <input type="text" id="joinCode" inputmode="numeric" autocomplete="off" maxlength="3" placeholder="000">
 </div>
-<p class="note">Pairing uses PeerJS Cloud for connection details, including network addresses. Video goes directly between browsers using encrypted WebRTC. No microphone or video relay. The laptop user can record the video locally.</p>
+<p class="note">Pairing uses PeerJS Cloud for connection details, including network addresses. Video goes directly between browsers using encrypted WebRTC. No microphone or video relay. Either device can start and stop recording. Video and review logs stay on the laptop.</p>
 <div class="row"><button class="primary" id="pairButton">Create code</button><button id="unlink" hidden>Disconnect</button></div>
 <p role="status" id="linkState">Ready to pair.</p>
 <div id="verify" hidden>
@@ -227,6 +237,13 @@ body.expanded{overflow:hidden}
 </div>
 <div id="previewSlot">
 <div id="phoneMonitor" hidden>
+<div id="phoneRecorder" hidden>
+<div class="row">
+<button id="phoneStart" disabled>Start recording</button>
+<button id="phoneStop" disabled>Stop recording</button>
+</div>
+<div class="readout"><span id="phoneRecState" role="status"></span><span id="phoneClock"></span></div>
+</div>
 <div id="phoneFrame"><canvas id="phoneOverlay" width="640" height="480" aria-hidden="true"></canvas></div>
 <div id="phoneZones"><div>Left<span>—</span></div><div>Centre<span>—</span></div><div>Right<span>—</span></div></div>
 <p id="phoneStatus" role="status"></p>
@@ -575,7 +592,7 @@ if(new URLSearchParams(location.search).has('project')){
   window.addEventListener('pagehide',stopFile)
   window.addEventListener('error',e=>{
     if(e.target===get('appModule')){
-      get('version').textContent='Build 20 · Code failed to load'
+      get('version').textContent='Build 21 · Code failed to load'
       trace('App module failed',{},new Error('Check network and JavaScript module loading'))
       get('status').textContent='Camera controls failed to load. Reload the page or try the file test.'
     }
@@ -585,5 +602,5 @@ if(new URLSearchParams(location.search).has('project')){
   get('downloadFile').href=URL.createObjectURL(tapFile())
 })()
 </script>
-<script id="appModule" type="module" src="./app.js?v=20"></script>
+<script id="appModule" type="module" src="./app.js?v=21"></script>
 </html>

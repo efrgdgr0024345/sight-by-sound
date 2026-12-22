@@ -55,6 +55,10 @@ A local Build 20 paired hallway test captured a person already in view at 4.0 s 
 
 The historical viewer also opened a Build 19 ZIP containing both original and replay data. It selected the original centre tap at 7.686 s. Archive the original data before changing settings or code. Use the review script to compare reruns against the original, including sections with no taps.
 
+## Confirm recording on the receiving laptop
+
+Build 21 uses laptop acknowledgements for phone recording controls. In a paired Firefox test with recorded hallway footage the phone started and stopped recording with its own MediaRecorder disabled. A second test started on one device and stopped on the other in both directions. Disconnecting the phone while recording left a playable clip and tracking log on the laptop. A stalled control link can leave a recording running on the laptop, so the phone disables both buttons and marks the status unknown until a fresh reply arrives. The laptop is the place to check and save the review ZIP.
+
 ## Reproduce the test
 
 The [replay script](test_video.py) uses Chromium and Python Playwright. It holds the opening frame during model loading, then plays the selected segment at normal speed through a canvas camera stream. The deployed detector and tapping code run unchanged. The script observes the overlay statistics and Web Audio starts. It does not measure Bluetooth latency. Use public footage on a trusted page only.

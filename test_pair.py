@@ -14,6 +14,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('url')
 parser.add_argument('clip', type=Path)
 parser.add_argument('--objects', action='store_true')
+parser.add_argument('--controls',action='store_true',help='Exercise mixed recording controls and disconnect recovery')
 parser.add_argument('--save-review', type=Path, help='Keep the review ZIP in a private location')
 parser.add_argument('--frame-check', choices=['portrait','landscape'],
                     help='Add coloured corner markers and check rendered pixels with Pillow')
@@ -119,6 +120,10 @@ with sync_playwright() as pw:
     assert len(phone.inner_text('#matchCode')) == 6
     assert phone.inner_text('#matchCode') == laptop.inner_text('#matchCode')
     assert phone.is_visible('#phoneMonitor')
+    assert phone.is_hidden('#phoneRecorder')
+    phone.evaluate('''()=>{window.MediaRecorder=class {
+        constructor(){throw Error('Phone must never record video')}
+    }}''')
     assert phone.locator('#phoneZones div').count()==3
     phone.evaluate("""()=>{
       // Hold back the phone's tracking requests to simulate a stalled return path.
@@ -146,6 +151,8 @@ with sync_playwright() as pw:
     if args.frame_check:
         check_frame(phone,'#preview')
         check_frame(laptop,'#preview')
+    phone.wait_for_function("document.querySelector('#phoneRecState').textContent.includes('Start analysis')", timeout=12000)
+    assert phone.is_disabled('#phoneStart') and phone.is_disabled('#phoneStop')
     laptop.select_option('#mode', 'objects' if args.objects else 'motion')
     laptop.click('#labStart')
     laptop.wait_for_function("document.querySelector('#processing').textContent.includes('ms/frame')", timeout=35000)
@@ -162,17 +169,62 @@ with sync_playwright() as pw:
     phone.wait_for_function("document.querySelector('#phoneStatus').textContent.includes('delayed')",timeout=3000)
     assert phone.evaluate("""()=>[...document.querySelectorAll('#phoneZones div')].every(d=>!d.dataset.state) &&
         !document.querySelector('#phoneOverlay').getContext('2d').getImageData(0,0,640,480).data.some(v=>v)""")
+    phone.wait_for_function("document.querySelector('#phoneRecState').textContent.includes('unknown')",timeout=4000)
+    assert phone.is_disabled('#phoneStart') and phone.is_disabled('#phoneStop')
     phone.evaluate('window.holdTracking=false')
     phone.wait_for_function(live_message,timeout=8000)
-    laptop.click('#recordClip')
-    assert laptop.is_visible('#captureFlag')
+    phone.wait_for_selector('#phoneStart:enabled')
+    if args.controls:
+        # Both devices control just one laptop recorder. Keep the existing clip until cleared there.
+        phone.evaluate('clip.play()')
+        for start_page, start_id, stop_page, stop_id in [
+                (laptop,'#recordClip',phone,'#phoneStop'), (phone,'#phoneStart',laptop,'#finishClip')]:
+            start_page.click(start_id)
+            phone.wait_for_selector('#phoneStop:enabled')
+            phone.wait_for_function("document.querySelector('#phoneClock').textContent>='0:01'",timeout=5000)
+            stop_page.click(stop_id)
+            laptop.wait_for_selector('#saveReview:enabled')
+            phone.wait_for_function("document.querySelector('#phoneRecState').textContent.includes('Save review ZIP')")
+            assert phone.is_disabled('#phoneStart') and phone.is_disabled('#phoneStop')
+            laptop.click('#discardClip')
+            phone.wait_for_selector('#phoneStart:enabled')
+        print('Both mixed start and stop combinations passed')
+        phone.click('#phoneStart')
+        phone.wait_for_selector('#phoneStop:enabled')
+        phone.wait_for_timeout(1600)
+        phone.click('#unlink')
+        laptop.wait_for_selector('#saveReview:enabled',timeout=12000)
+        assert phone.is_hidden('#phoneRecorder') and laptop.is_hidden('#captureFlag')
+        with laptop.expect_download() as event:
+            laptop.click('#saveReview')
+        with zipfile.ZipFile(event.value.path()) as z:
+            assert z.testzip() is None and len(z.read('video.webm'))>1000
+            assert json.loads(z.read('tracking.json'))
+        laptop.click('#reviewClip')
+        laptop.wait_for_selector('#historyPlay:enabled')
+        laptop.click('#historyPlay')
+        laptop.wait_for_function("document.querySelector('#history video').currentTime>0.2")
+        assert not errors, errors
+        print('Disconnect finalised a playable clip with tracking on laptop')
+        browser.close()
+        raise SystemExit(0)
+    phone.click('#phoneStart')
+    phone.wait_for_selector('#phoneStop:enabled')
+    assert phone.is_disabled('#phoneStart') and laptop.is_visible('#captureFlag')
+    assert laptop.is_enabled('#finishClip') and laptop.is_disabled('#recordClip')
+    phone.wait_for_function("document.querySelector('#phoneClock').textContent>='0:01'", timeout=5000)
+    assert phone.evaluate('document.documentElement.scrollWidth<=innerWidth')
+    print('Phone start confirmed by laptop')
     phone.evaluate('clip.play()')
     phone.wait_for_function('clip.currentTime>9', timeout=20000)
     print(laptop.inner_text('#transport'), laptop.inner_text('#processing'), laptop.inner_text('#stats'))
     print('Tap frequencies', laptop.evaluate('notes'))
     assert laptop.evaluate("document.querySelector('#field video').srcObject.active")
     assert phone.evaluate("!document.querySelector('#field video').srcObject")
-    laptop.click('#finishClip')
+    phone.click('#phoneStop')
+    phone.wait_for_function("document.querySelector('#phoneRecState').textContent.includes('Save review ZIP')")
+    assert phone.is_disabled('#phoneStart') and phone.is_disabled('#phoneStop')
+    assert laptop.is_hidden('#captureFlag') and laptop.is_enabled('#saveReview')
     laptop.wait_for_selector('#saveClip:enabled')
     with laptop.expect_download() as event:
         laptop.click('#saveClip')
