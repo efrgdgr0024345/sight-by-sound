@@ -24,8 +24,8 @@ with sync_playwright() as pw:
       const start=OscillatorNode.prototype.start
       OscillatorNode.prototype.start=function(t){notes.push(this.frequency.value);return start.call(this,t)}""")
     p.set_default_timeout(15000)
-    p.goto(args.url+'?laboratory&v=23')
-    p.get_by_text('Build 23 · Current',exact=True).wait_for()
+    p.goto(args.url+'?laboratory&v=28')
+    p.get_by_text('Build 28 · Current',exact=True).wait_for()
     p.set_input_files('#openReview',dict(name='broken.zip',mimeType='application/zip',buffer=b'broken'))
     p.get_by_text('Invalid review ZIP.', exact=False).wait_for()
     p.set_input_files('#openReview',args.archive)
@@ -59,6 +59,8 @@ with sync_playwright() as pw:
         assert 'Impact marker' in p.inner_text('#historyImpact')
     p.click('#historyImage')
     p.click('#closeHistory')
+    # The dialog queues its close event after the click. Wait for media teardown.
+    p.wait_for_selector('#history video:not([src])',state='attached',timeout=2000)
     assert p.eval_on_selector('#history video','v=>v.paused && !v.hasAttribute("src")')
     assert not downloads and not errors, (downloads,errors)
     with p.expect_download() as event:

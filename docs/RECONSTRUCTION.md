@@ -1,0 +1,79 @@
+# Laptop reconstruction · estimated scenes
+
+The lab starts from pixels. The first image defines the origin. No corner, floor plan, known room or fixed mount is required. With one ordinary camera, several differently sized scenes can produce the same image. The map therefore uses **relative scene units (u)**. It can improve with new perspectives and can also drift or make a bad match.
+
+## Data flow
+
+1. [Studio](../app.js) passes the aligned detector input canvas and boxes to [lab-map.js](../lab-map.js). A photo goes through the same detector. Motion mode supplies pixels without category labels. Phone transmission and the warning algorithm stay unchanged.
+2. The lab adapter samples at most once per 220 ms, with one frame in flight. It obtains a relative depth field for those same pixels from the existing [depth worker](../motion.js). A model failure falls back to a provisional plane. The UI identifies the fallback.
+3. [reconstruction.js](../reconstruction.js) owns feature matching, pose estimation, depth refinement and object hypotheses. Run it as a module worker or import createReconstruction in Node. Instantiate once per map.
+4. The adapter sends snapshots to its own [viewer](../point-map.html) iframe. The receiver checks parent and origin. [readEstimate](../point-map.js) validates display fields. The viewer uses separate units, shows a pink camera and its forward direction, renders objects in amber and brightens features with multiple useful views. Opening an estimate file is read-only.
+
+## Detector to mapper · sbs.observations/1
+
+Pass one structured-clone object per frame. Each frame is self-contained. Transport adapters in other repositories must reconstruct the typed arrays before calling the module. Use these fields.
+
+| Field | Type | Convention |
+|---|---|---|
+| schema | string | sbs.observations/1 |
+| source | string | live, replay or photo. Never mix sources within an instance |
+| seq, time | positive integers | Strictly increasing sequence per run and Unix milliseconds when the laptop sampled it. Replay uses processing time |
+| ratio | number | Unstretched source width divided by height, 0.2 to 5. Restart after an aspect change above 2.5% |
+| rgba | Uint8ClampedArray | 160 × 120 full-frame RGBA, top left first, 76,800 bytes. Same orientation and crop as boxes |
+| depth | optional Float32Array | 160 × 120 finite relative inverse-depth scores from this frame. Larger means nearer. No metric meaning |
+| boxes | array | Up to 24 entries. Each has label, score, x, y, w and h. Centre and extents are fractions of image width and height. Origin top left. Score and centre in [0,1]. Extents positive and at most 1.5 |
+
+For a smoke test with no browser, run this from the root. The empty image has no textured landmarks. The box alone produces a provisional object.
+
+```sh
+node --input-type=module <<'JS'
+import {createReconstruction,frameSchema} from './reconstruction.js'
+const update=createReconstruction()
+const estimate=update({schema:frameSchema,source:'photo',seq:1,time:Date.now(),
+  ratio:4/3,rgba:new Uint8ClampedArray(160*120*4),
+  boxes:[{label:'cup',score:.8,x:.5,y:.5,w:.1,h:.12}]})
+console.log(estimate.points)
+JS
+```
+
+## Mapper to viewer · sbs.estimate/1
+
+The snapshot contains schema, source, seq, time, accepted frame count, matched feature count, depth availability, state, pose, direction, points and hints. State is initial, tracking or lost. On loss the last geometry stays visible and pose and direction are null. The camera marker disappears. A weak first frame with fewer than ten landmarks may be replaced by the next view.
+
+The native pose maps first-camera coordinates to the current camera as `R * point + t`. R is a row-major 3 × 3 rotation, t a three-component translation. Native axes are right, down, forward. For display, transform (X,Y,Z) to (x,y,height) = (X,−Z,−Y). Height is relative to the first camera axis, without gravity or floor calibration. The camera point is the transformed optical centre and direction the transformed forward vector.
+
+Every displayed point carries source (feature, object or camera), id, name, x, y, height, time and views. Identify it by source and id within this instance. Views counts accepted geometric updates including the initial guess. It is not a probability. Objects add score, visible, clipped and the estimated apparent width and size (image height) in u, nullable. The camera point uses id 0. Previously visible items can move off screen. A familiar label does not confirm identity. Up to 96 object candidates and 900 visual landmarks are held. The oldest weak features are pruned. Old frames, appearance patches and pose history are excluded from downloads.
+
+A snapshot can be reopened in Point map for inspection. It cannot initialise a measured room or restore a tracking session. Stop mapping releases the workers and retains saved areas. Photo and replay estimates are temporary unless downloaded.
+
+## Live viewing and storage · Build 28
+
+The analysis browser calls feed for an active camera or verified shared preview. Confirmed sharing unlocks automatic analysis on the laptop. If tapping is stopped, the confirmed preview can keep supplying frames. Only one source supplies each live tracker. Replay is isolated. Hiding the sender or hiding the analysis page without a visible viewer stops the link. Browser background throttling can slow updates.
+
+[live-map.js](../live-map.js) uses BroadcastChannel under sbs.live/1, scoped by origin and site directory. A viewer sends find, the producer announces available with a random ID, and a per-producer channel accepts watch and leave messages with a watcher ID. A feed fragment pins the viewer. A request returns the current state. Map messages contain run, sent time in milliseconds, state and an optional sbs.estimate/1 scene. Loading starts a run. Frame carries geometry, optionally with a local area ID. Paused, resuming, ended and stale suppress the camera. Visible viewers renew every second. A 3.5 second timeout drops stale presence. There are no frames, audio, credentials or matching descriptors in viewer messages.
+
+[world-store.js](../world-store.js) keeps areas, points and anchors in a site-directory-specific sbs.world/1 IndexedDB database. Each accepted live frame updates geometry by area, source and stable ID. Retiring a feature from the active tracker leaves its point stored. One transaction saves metadata, changed points and the latest bounded matching checkpoint. The checkpoint contains sensitive normalised 7 × 7 descriptors, landmark rays, object hypotheses, poses and counters. No raw frames are stored. Only the private worker adapter handles checkpoint data. No automatic upload, recording inclusion or use in warnings. Storage failure or concurrent revision conflict leaves the last saved data intact and reports temporary updates.
+
+At startup, after an aspect change above 2.5% or after ten consecutive lost samples, try up to four recent compatible areas. A unique geometric fit with at least 16 inliers can resume an area. Repeated textures can still cause false matches. Without sufficient support, keep earlier areas separate. After tracking loss, stay frozen until the previous map matches again or enough texture supports another area. There is no GPS alignment or global coordinate system. The viewer pages older geometry separately from the current tracking snapshot.
+
+## Frame overlay
+
+Build 27 adds optional ratio (the image width divided by height) and matchedIds (an array of existing feature IDs matched in this sample) to sbs.estimate/1. The ordinary point viewer ignores them. Call projections(scene) on a trusted mapper result to get normalised top-left x and y, id, optional object label and refined flag. With no pose, loss of tracking or missing projection metadata it returns an empty list. It only includes matched features and current object hypotheses in front of the camera and inside the image. Do not project old files onto new scenes. The same approximate focal length is used in both directions, so visual overlap cannot independently establish position accuracy.
+
+The lab keeps a single in-flight copy of the detector image. It draws the matching sequence on its own processed preview. White means matched, green means triangulation has updated the feature and amber identifies a current object guess. Live marks expire one second after local mapping submission. The displayed processing time excludes capture, transport and detection. Pause, stop, expiry and the end of replay clear the preview. A photo remains for inspection up to Clear or replacement. A lost observation displays the analysed image without marks. No image enters the estimate JSON, room history, peer connection or review archive through this adapter.
+
+## What the estimates mean
+
+- The first pass uses an approximate pinhole focal length of 0.8 times the longer image side and a bounded relative shape from the depth model. The initial translation and orientation are arbitrary. Zoom, stabilisation, lens distortion and unknown camera calibration can all bias the result.
+- A textured patch descriptor is matched against projected landmarks. Detected people and several other moving categories are masked. A robust six-parameter reprojection fit needs at least ten inliers across three image quadrants and at least 52% agreement. On failure the worker tries earlier poses with appearance matches. This can recover a familiar view within a session. Repetitive rooms and moving objects can still mislead it.
+- New rays refine existing coordinates by triangulation after a sufficient baseline, positive depth and consistency checks. Stationary repeats and pure turns cannot supply translation parallax. New features use depth scaled against established matches. Repeated views do not guarantee convergence. There is no global bundle adjustment, loop closure, GPS or cross-session localisation.
+- Object association uses category, predicted image position and rough depth consistency. Unclear matches are skipped. Extents average recent eligible box projections. They represent visible spans, not full 3D dimensions. The detector threshold is 0.42. Below 0.50 the UI marks the label tentative and does not update its size.
+- A cup can supply a weak scale example. Require a cup score of at least 0.65, a box height of at least 6% of the image, a table score of at least 0.50, both uncropped, horizontal overlap, a cup base near the table's upper box and estimated depths within 30%. Compute the apparent table width divided by cup height in scene units. Multiply by an illustrative 0.065–0.14 m cup height range. Each hint includes the table id, contributing cup ids and low/high spans in metres. This assumption is deliberately explicit. The range is neither a confidence interval nor proof the cup rests on the table. It never rescales the world or supplies a measured distance.
+
+## Verify
+
+Run `node --test test_reconstruction.mjs`. With Chromium and Playwright, run `python3 test_lab_map.py URL photo.png clip.mp4` on a short public clip with a textured static background. Use `python3 test_map.py URL photo.jpg --map-feed` for the simulated phone connection. Serve the checkout and use a trailing slash. The object and depth runtimes need network access. The optional --model argument to test_lab_map.py accepts the exact pinned depth file for local testing.
+
+Run `python3 test_mapping_video.py URL xyz.mp4 desk.mp4 room.mp4` to count accepted and lost observations, refined features, object IDs and peak camera displacement in relative units. Pass local videos on a trusted test deployment. The optional --model argument works as above. Reanalysis samples in real time, so counts vary with hardware and model load. The script does not fit motion-capture ground truth or store pixels. See [video trial findings](../LESSONS_LEARNED.md#build-27-video-trials-and-measurement).
+
+Before physical use, compare independent measurements against estimated camera motion and object spans on a supervised route. Test changes of angle, lighting, repeated objects, occlusion, moving people, interruptions and revisits. Keep normal mobility aids in use. The experiment cannot establish a safe path.

@@ -41,7 +41,7 @@ with sync_playwright() as pw:
  assert .26<=notes[1][0]-notes[0][0]<.4
  p.click('#testStop')
  p.click('#reset')
- assert p.input_value('#frequency')=='330' and p.input_value('#duration')=='105'
+ assert p.input_value('#frequency')=='300' and p.input_value('#duration')=='105'
  assert p.evaluate('document.documentElement.scrollWidth<=320')
  assert p.is_checked('#strong') and p.input_value('#volume')=='100'
  p.uncheck('#strong')
@@ -54,7 +54,7 @@ with sync_playwright() as pw:
   assert p.evaluate('notes.map(n=>n[1])')==[hz]*3
   assert p.input_value('#volume')=='100' and p.is_checked('#strong')
  p.click('#reset')
- assert p.is_checked('#strong') and p.input_value('#frequency')=='330'
+ assert p.is_checked('#strong') and p.input_value('#frequency')=='300'
  assert not errors,errors
  p.evaluate('''HTMLMediaElement.prototype.play=()=>Promise.reject(new DOMException("Simulated file denial","NotAllowedError"))
  AudioContext.prototype.resume=()=>Promise.reject(new DOMException("Simulated context denial","NotAllowedError"));void 0''')

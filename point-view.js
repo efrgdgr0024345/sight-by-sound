@@ -1,0 +1,563 @@
+import {readEstimate,openMaps,readPoints,roomPoints,sources} from './point-map.js?v=28'
+
+const $=id=>document.getElementById(id)
+const canvas=$('plot'),ctx=canvas.getContext('2d')
+const embedded=window.parent!==window && new URLSearchParams(location.search).has('estimate')
+const isEstimate=data=>data?.schema==='sbs.estimate/1'
+const palette={
+  object:['Object estimates','#ffc975'],feature:['Visual features','#76edde'],camera:['Camera estimate','#ff86b7'],
+  depth:['Depth returns','#7ce6d2'],surface:['Surface hits','#66cfff'],
+  wall:['Wall observations','#ffc975'],item:['Survey items','#fa98cd'],
+  floor:['Floor estimates','#b6a1ff'],manual:['Manual plan','#e0ee9b']
+}
+let following=false,liveStream,liveRun,liveArea,liveSeq=0,history=new Map()
+const world=import('./world-store.js?v=28').catch(()=>null)
+let map,visible=[],hits=[],selected=0,view,zoom=1,bounds,yaw=32,pitch=30
+let rooms=[],scans=[],previews=[],volatile,loading=0,example=false
+const layers=new Map()
+const fmt=n=>Number(n.toFixed(2))+(isEstimate(map)?' u':' m')
+const clamp=(n,a,b)=>Math.max(a,Math.min(b,n))
+const report=text=>{$('message').textContent=text}
+const key='sbs.rooms.v1'
+
+for(const source of [...sources,'object','feature','camera']){
+  const row=document.createElement('label'), input=document.createElement('input')
+  input.type='checkbox'
+  input.checked=true
+  input.onchange=filter
+  const symbol=document.createElement('span'),num=document.createElement('span')
+  symbol.className='mark'
+  symbol.style.background=palette[source][1]
+  if(['manual','floor'].includes(source))symbol.style.borderRadius='2px'
+  row.append(input,symbol,palette[source][0],num)
+  $('layers').append(row)
+  layers.set(source,{input,num,row})
+}
+
+function extents(data){
+  let x0=0,x1=data.room?.width??0,y0=0,y1=data.room?.length??0,z0=0,z1=0
+  for(const p of data.points){
+    x0=Math.min(x0,p.x);x1=Math.max(x1,p.x)
+    y0=Math.min(y0,p.y);y1=Math.max(y1,p.y)
+    z0=Math.min(z0,p.height??0);z1=Math.max(z1,p.height??0)
+  }
+  if(isEstimate(data)){
+    x0=Math.floor(x0*4-.2)/4;x1=Math.ceil(x1*4+.2)/4
+    y0=Math.floor(y0*4-.2)/4;y1=Math.ceil(y1*4+.2)/4
+  }else if(!data.room){
+    x0=Math.floor(x0-.1);x1=Math.ceil(x1+.1)
+    y0=Math.floor(y0-.1);y1=Math.ceil(y1+.1)
+  }
+  return {x0,x1,y0,y1,z0,z1}
+}
+
+function draw(){
+  const w=canvas.clientWidth,h=canvas.clientHeight,dpr=Math.min(devicePixelRatio,2)
+  canvas.width=w*dpr;canvas.height=h*dpr
+  ctx.scale(dpr,dpr)
+  hits=[]
+  if(!map || !visible.length)return
+  const {x0,x1,y0,y1,z0,z1}=bounds
+  const a=yaw*Math.PI/180,b=pitch*Math.PI/180
+  const ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b)
+  const dx=x1-x0,dy=y1-y0,dz=z1-z0
+  const across=Math.abs(ca)*dx+Math.abs(sa)*dy
+  const tall=sb*(Math.abs(sa)*dx+Math.abs(ca)*dy)+cb*dz
+  const scale=zoom*Math.min((w-60)/Math.max(.5,across),(h-168)/Math.max(.5,tall))
+  const mid=zoom>1?visible[selected]:null
+  const cx=mid?.x??(x0+x1)/2,cy=mid?.y??(y0+y1)/2,cz=mid?(mid.height??0):(z0+z1)/2
+  function project(x,y,z){
+    const u=x-cx,v=y-cy
+    return [w/2+scale*(ca*u-sa*v),h/2+12+scale*(sb*(sa*u+ca*v)-cb*(z-cz))]
+  }
+  const step=isEstimate(map)?Math.max(.25,Math.ceil(Math.max(dx,dy)/5)/4):Math.max(1,Math.ceil(Math.max(dx,dy)/20))
+  function line(from,to,colour){
+    ctx.beginPath();ctx.moveTo(...from);ctx.lineTo(...to);ctx.strokeStyle=colour;ctx.stroke()
+  }
+  for(let x=x0;x<x1;x+=step)line(project(x,y0,0),project(x,y1,0),'#30515a')
+  for(let y=y0;y<y1;y+=step)line(project(x0,y,0),project(x1,y,0),'#30515a')
+  line(project(x1,y0,0),project(x1,y1,0),'#46676c')
+  line(project(x0,y1,0),project(x1,y1,0),'#46676c')
+  const origin=project(0,0,0)
+  ctx.font='bold 13px system-ui'
+  const axis=(p,label,colour)=>{
+    line(origin,p,colour);ctx.fillStyle=colour;ctx.fillText(label,p[0]+5,p[1]-5)
+  }
+  axis(project(x1,0,0),'X','#91dacc')
+  axis(project(0,y1,0),'Y','#a2ceff')
+  if(pitch<85 && z1>0)axis(project(0,0,z1),'H','#ffd591')
+  const radius=visible.length>3000?1.5:visible.length>200?2.5:5
+  visible.forEach((p,i)=>{
+    const [x,y]=project(p.x,p.y,p.height??0)
+    if(x<0 || x>w || y<0 || y>h)return
+    hits.push({x,y,i})
+    ctx.fillStyle=palette[p.source][1]
+    if(p.source==='camera' || p.source==='object'){
+      const r=p.source==='camera'?7:6
+      ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill()
+      if(p.source==='camera' && map.direction){
+        const d=map.direction
+        ctx.lineWidth=3
+        line([x,y],project(p.x+d.x*.22,p.y+d.y*.22,p.height+d.height*.22),'#ff86b7')
+        ctx.lineWidth=1
+      }else{
+        ctx.font='bold 13px system-ui'
+        ctx.fillText((p.score<.5?'? ':'')+p.name+' #'+p.id,x+9,y-8)
+      }
+    }else if(p.source==='feature'){
+      ctx.globalAlpha=p.views>1?1:.55
+      ctx.beginPath();ctx.arc(x,y,p.views>1?3:2,0,Math.PI*2);ctx.fill()
+      ctx.globalAlpha=1
+    }else if(p.height===null)ctx.fillRect(x-4,y-4,8,8)
+    else if(radius<2)ctx.fillRect(x-1,y-1,2,2)
+    else {ctx.beginPath();ctx.arc(x,y,radius,0,2*Math.PI);ctx.fill()}
+  })
+  const p=visible[selected]
+  const [x,y]=project(p.x,p.y,p.height??0)
+  if(p.height){
+    ctx.setLineDash([4,4]);line([x,y],project(p.x,p.y,0),'#ccffec');ctx.setLineDash([])
+  }
+  ctx.strokeStyle='white';ctx.lineWidth=2
+  ctx.beginPath();ctx.arc(x,y,10,0,2*Math.PI);ctx.stroke()
+  const label=p.name.slice(0,24),size=Math.min(w-24,ctx.measureText(label).width+22)
+  const left=clamp(x+14,10,w-10-size),top=y<112?y+16:y-38
+  ctx.fillStyle='#e2fff3';ctx.beginPath();ctx.roundRect(left,top,size,27,6);ctx.fill()
+  ctx.fillStyle='#132f32';ctx.fillText(label,left+11,top+18,size-20)
+  ctx.fillStyle='#aac4c8';ctx.font='12px system-ui'
+  ctx.fillText('Grid '+fmt(step)+' · '+(isEstimate(map)?'First camera axes':map.room?'Plan level':'Starting phone level'),20,h-49)
+}
+
+function inspect(i){
+  const p=visible[selected=i]
+  $('position').textContent=p?(i+1)+' / '+visible.length:''
+  $('prev').disabled=$('next').disabled=visible.length<2
+  const box=$('detail')
+  box.replaceChildren()
+  if(p){
+    const name=document.createElement('strong'),meta=document.createElement('small')
+    name.textContent=p.name+' · '+palette[p.source][0]
+    if(isEstimate(map)){
+      if(p.source==='object'){
+        name.textContent+=' #'+p.id+(p.visible?'':' · last seen')
+        if(p.score<.5)name.textContent='Tentative '+name.textContent
+      }
+      if(p.source!=='camera')name.textContent+=' · '+(p.views>1?p.views+' views':'provisional')
+      if(p.width && p.size)name.textContent+=' · '+fmt(p.width)+' × '+fmt(p.size)
+    }
+    meta.textContent=(p.survey && map.room?'Survey '+p.survey+' · ':'')+new Date(p.time).toLocaleString()
+    box.append(name,'X '+fmt(p.x)+' · Y '+fmt(p.y)+' · Height '+(p.height===null?'unknown':fmt(p.height)),meta)
+  }
+  draw()
+}
+function filter(keep){
+  if(!map)return
+  const before=keep===true?visible[selected]:null
+  const search=$('search').value.toLowerCase().trim()
+  const scope=Number($('scope').value)
+  const counts=new Map()
+  visible=map.points.filter(p=>{
+    if((scope && p.survey!==scope) || !p.name.toLowerCase().includes(search))return false
+    counts.set(p.source,(counts.get(p.source)??0)+1)
+    return layers.get(p.source).input.checked
+  })
+  for(const [source,{num,row}] of layers){
+    num.textContent=counts.get(source)??0
+    row.hidden=!map.points.some(p=>p.source===source)
+  }
+  $('count').textContent=visible.length.toLocaleString()+' of '+map.points.length.toLocaleString()+' points'
+  $('flatHint').hidden=!map.points.some(p=>p.height===null)
+  $('empty').hidden=!!visible.length
+  $('empty').textContent=map.points.length?'No matching points. Check layers or search.':'No measured points in this room yet.'
+  inspect(before?Math.max(0,visible.findIndex(p=>p.source===before.source && p.id===before.id)):0)
+}
+function all(){
+  $('search').value=''
+  $('scope').value=''
+  for(const layer of layers.values())layer.input.checked=true
+  filter()
+}
+$('all').onclick=all
+$('search').oninput=filter
+$('scope').onchange=filter
+$('prev').onclick=()=>inspect((selected+visible.length-1)%visible.length)
+$('next').onclick=()=>inspect((selected+1)%visible.length)
+
+function angles(type){
+  view=type
+  for(const id of ['orbit','top','front'])$(id).setAttribute('aria-pressed',id===type)
+}
+function reset(type='orbit'){
+  angles(type)
+  yaw=type==='orbit'?32:0
+  pitch=type==='top'?90:type==='front'?0:30
+  zoom=1
+  draw()
+}
+function rotate(dx,dy){
+  angles('orbit')
+  yaw+=dx;pitch=clamp(pitch+dy,0,90);draw()
+}
+for(const id of ['orbit','top','front'])$(id).onclick=()=>reset(id)
+$('reset').onclick=()=>reset()
+function magnify(factor){zoom=clamp(zoom*factor,.6,12);draw()}
+$('in').onclick=()=>magnify(1.3)
+$('out').onclick=()=>magnify(1/1.3)
+canvas.onkeydown=e=>{
+  const action={ArrowLeft:()=>rotate(-10,0),ArrowRight:()=>rotate(10,0),ArrowUp:()=>rotate(0,10),
+    ArrowDown:()=>rotate(0,-10),'+':()=>magnify(1.3),'-':()=>magnify(1/1.3),Home:()=>reset()}[e.key]
+  if(action){e.preventDefault();action()}
+}
+let drag
+canvas.onpointerdown=e=>{
+  canvas.setPointerCapture(e.pointerId)
+  drag={x:e.clientX,y:e.clientY,moved:false}
+}
+canvas.onpointermove=e=>{
+  if(!drag)return
+  const x=e.clientX-drag.x,y=e.clientY-drag.y
+  if(!drag.moved && Math.hypot(x,y)<4)return
+  drag={x:e.clientX,y:e.clientY,moved:true}
+  rotate(x*.45,-y*.4)
+}
+canvas.onpointercancel=()=>{drag=null}
+canvas.onpointerup=e=>{
+  if(drag && !drag.moved){
+    let best=18,i=-1
+    for(const hit of hits){
+      const d=Math.hypot(e.offsetX-hit.x,e.offsetY-hit.y)
+      if(d<best){best=d;i=hit.i}
+    }
+    if(i>=0)inspect(i)
+  }
+  drag=null
+}
+new ResizeObserver(draw).observe(canvas)
+
+// Scans are independent of the room editor's localStorage quota.
+function store(action){
+  return new Promise((resolve,reject)=>{
+    const request=indexedDB.open('sbs.point-maps',1)
+    request.onupgradeneeded=()=>request.result.createObjectStore('scans',{autoIncrement:true})
+    request.onerror=()=>reject(request.error)
+    request.onsuccess=()=>{
+      const db=request.result
+      const tx=db.transaction('scans',action?'readwrite':'readonly')
+      const table=tx.objectStore('scans')
+      const result=action?action(table):table.getAllKeys()
+      tx.oncomplete=()=>{db.close();resolve(result.result)}
+      tx.onabort=()=>{db.close();reject(tx.error)}
+    }
+  })
+}
+
+async function load(preferred){
+  const token=++loading
+  const pick=$('room')
+  let warning=''
+  try{
+    const data=JSON.parse(localStorage.getItem(key)||'[]')
+    if(!Array.isArray(data))throw Error()
+    rooms=data
+  }catch{rooms=[];warning='Cannot read local rooms.'}
+  let ids=[],areas=[],storage=await world
+  try{if(storage)areas=await storage.areas()}catch{warning+=' Saved world areas unavailable.'}
+  try{ids=await store()}catch{warning+=' Scan storage unavailable.'}
+  if(token!==loading)return
+  scans=ids.reverse()
+  pick.replaceChildren()
+  const add=(text,id)=>pick.add(new Option(text,id))
+  if(volatile)add('Unsaved scan','volatile')
+  previews.forEach((m,i)=>add('File · '+(m.room?.name??m.name),'file'+i))
+  for(const area of areas){
+    const pages=Math.max(1,Math.ceil(area.lastId/storage.pageSize))
+    for(let i=0;i<pages;i++){
+      const suffix=pages>1?' · Part '+(i+1)+' of '+pages:''
+      add('World area '+area.id.slice(0,6)+' · '+new Date(area.updated).toLocaleString()+' · '+area.count+' points'+suffix,
+        'area'+area.id+'/'+i)
+    }
+  }
+  rooms.forEach((r,i)=>add(r.name,'room'+i))
+  scans.forEach(id=>add('Handheld scan '+id,'scan'+id))
+  if(!pick.length)add('No saved maps','')
+  if(Array.from(pick.options).some(o=>o.value===preferred))pick.value=preferred
+  await choose()
+  if(warning)report(warning)
+}
+
+async function choose(){
+  const token=++loading
+  report('')
+  const id=$('room').value,idx=Number(id.slice(4))
+  const scan=id.startsWith('scan'),file=id.startsWith('file')
+  $('delete').hidden=!scan
+  $('local').hidden=!previews.length
+  $('notice').hidden=true
+  $('save').disabled=true
+  $('mode').textContent=$('roomSize').textContent=''
+  $('detail').replaceChildren()
+  $('position').textContent=$('count').textContent=''
+  $('prev').disabled=$('next').disabled=true
+  $('scope').hidden=true
+  for(const layer of layers.values())layer.row.hidden=true
+  $('flatHint').hidden=true
+  map=null;visible=[];reset()
+  $('empty').hidden=false
+  $('empty').textContent=id?'Loading points…':'No saved points yet. Start a handheld scan, open a survey file or add a room in the editor.'
+  try{
+    if(id.startsWith('area')){
+      const [key,page]=id.slice(4).split('/')
+      const scene=await (await world).savedArea(key,Number(page))
+      if(token!==loading)return
+      showEstimate(scene,true)
+      $('mode').textContent='Saved world area · relative units'
+      $('notice').textContent='Saved geometry only. Camera position unknown. Each area has its own origin and scale.'
+      return
+    }
+    const data=scan?await store(t=>t.get(idx)):file?previews[idx]:id==='volatile'?volatile:
+      id?roomPoints(rooms,idx):null
+    if(token!==loading || !data)return
+    if(isEstimate(data))return showEstimate(data)
+    map=readPoints(data)
+    bounds=extents(map)
+    $('save').disabled=!map.points.length || (file && example)
+    $('mode').textContent=file?'File preview':id==='volatile'?'Unsaved':scan?'Handheld · Local':'Room · Local'
+    $('roomSize').textContent=map.room?map.room.width+' × '+map.room.length+' m · Heights above plan':
+      map.name+' · Heights relative to starting phone'
+    if(!map.room || file){
+      $('notice').hidden=false
+      $('notice').textContent=(file?'File preview only. ':'')+(!map.room?
+        'This scan starts at the phone’s initial position. X runs right, Y runs toward you at the start and height runs up. Tracking can drift.':
+        'This file has not changed any saved rooms.')
+    }
+    if(map.frame==='local' && map.points.length===2){
+      const [a,b]=map.points
+      const distance=Math.hypot(a.x-b.x,a.y-b.y,a.height-b.height)
+      $('notice').textContent='Approximate straight-line distance '+distance.toFixed(2)+' m. '+$('notice').textContent
+    }
+    if(file && example){
+      $('notice').textContent='Synthetic demonstration. These points are generated for practice and are separate from your saved maps.'
+      $('mode').textContent='Synthetic example'
+    }
+    const nums=[...new Set(map.points.map(p=>p.survey).filter(Boolean))]
+    $('scope').replaceChildren(new Option('All observations',''),...nums.map(n=>new Option('Survey '+n,n)))
+    $('scope').hidden=!map.room || !nums.length
+    all()
+  }catch{
+    $('empty').textContent='Map unavailable. Select another map.'
+    report('Could not read these observations. Check the file format or browser storage.')
+  }
+}
+$('room').onchange=()=>{browse();choose()}
+$('local').onclick=()=>{previews=[];load()}
+$('delete').onclick=async()=>{
+  const id=$('room').value
+  if(!id.startsWith('scan') || !confirm('Delete this handheld scan from this browser?'))return
+  try{await store(t=>t.delete(Number(id.slice(4))));await load()}
+  catch{report('Could not delete this scan.')}
+}
+// Explicitly selected, deterministic demonstration. Never written to user storage.
+$('example').onclick=()=>{
+  const points=[]
+  function patch(name,source,origin,u,v){
+    const steps=axis=>Math.max(1,Math.ceil(Math.hypot(...axis)*10))
+    const nx=steps(u),ny=steps(v)
+    for(let i=0;i<=nx;i++)for(let j=0;j<=ny;j++){
+      const [x,y,height]=origin.map((a,k)=>a+i*u[k]/nx+j*v[k]/ny)
+      points.push({x,y,height,time:1700000000000,source,name,survey:1})
+    }
+  }
+  patch('Desk','surface',[1,1,.8],[2,0,0],[0,1,0])
+  for(const x of [1,3])for(const y of [1,2])patch('Desk leg','surface',[x,y,0],[0,0,.8],[0,0,0])
+  patch('Back wall','wall',[0,0,0],[6,0,0],[0,0,2.7])
+  patch('Side wall','wall',[0,0,0],[0,4,0],[0,0,2.7])
+  patch('Cabinet','depth',[4,.7,0],[1.6,0,0],[0,0,1.4])
+  patch('Cabinet top','surface',[4,0,1.4],[1.6,0,0],[0,.7,0])
+  browse()
+  example=true
+  previews=[{schema:'sbs.points/1',frame:'room',room:{name:'Synthetic studio',width:6,length:4},points}]
+  load('file0')
+}
+$('open').onclick=()=>$('file').click()
+$('file').onchange=async e=>{
+  const file=e.target.files[0]
+  e.target.value=''
+  if(!file)return
+  try{
+    if(file.size>24*1024*1024)throw Error('File exceeds 24 MiB.')
+    const documentData=JSON.parse(await file.text())
+    previews=isEstimate(documentData)?[readEstimate(documentData)]:openMaps(documentData)
+    browse()
+    example=false
+    await load('file0')
+  }catch(error){report(error instanceof SyntaxError?'Invalid JSON file.':error.message)}
+}
+$('save').onclick=()=>{
+  if(!map)return
+  const link=document.createElement('a')
+  link.download='sbs-points.json'
+  link.href=URL.createObjectURL(new Blob([JSON.stringify(map)],{type:'application/json'}))
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+}
+window.addEventListener('storage',event=>{
+  if(!following && !embedded && (event.key===key || event.key===null))load($('room').value)
+})
+const initial=location.hash.match(/^#room=(\d+)$/)
+function showEstimate(data,local=false){
+  const first=!isEstimate(map)
+  map=readEstimate(data,local?5200:1100)
+  const next=extents(map)
+  if(first)bounds=next
+  else for(const k of Object.keys(next))bounds[k]=(k.endsWith('0')?Math.min:Math.max)(bounds[k],next[k])
+  $('mode').textContent=map.state==='lost'?'Tracking lost':'Estimate · relative units'
+  $('notice').hidden=embedded
+  $('notice').textContent='Laptop estimate · Scene units (u) have no measured scale. Camera axes refer to the first image. Dim points are provisional.'
+  $('roomSize').textContent=map.name+' · u is a relative unit. Dim points need another angle.'
+  if(first)all()
+  else filter(true)
+}
+if(embedded){
+  document.body.classList.add('embedded')
+  $('scope').hidden=true
+  window.addEventListener('message',e=>{
+    if(e.source!==parent || e.origin!==location.origin || !isEstimate(e.data))return
+    try{showEstimate(e.data)}catch{report('Could not display this estimate.')}
+  })
+}else{
+  load(initial?'room'+initial[1]:undefined)
+  if(!initial)import('./live-map.js?v=28').then(({subscribe})=>{
+    liveStream=subscribe(onLive)
+    if(liveStream && location.hash.startsWith('#feed=') && !following){
+      $('liveBar').hidden=false
+      $('liveLabel').textContent='Waiting for live video'
+      $('liveStats').textContent='The map will appear here when the camera starts.'
+      $('liveToggle').textContent='Stay on saved maps'
+    }
+  }).catch(()=>report('Live updates unavailable. Saved maps are still available.'))
+}
+
+function browse(){
+  if(!liveStream)return
+  liveStream.pause()
+  following=false
+  document.body.classList.remove('following')
+  $('liveBar').hidden=false
+  $('liveBar').dataset.state='saved'
+  $('liveLabel').textContent='Browsing saved maps'
+  $('liveStats').textContent=''
+  $('liveToggle').textContent='Follow live map'
+  $('subtitle').textContent='Handheld scans and room surveys · For inspection only'
+  $('count').setAttribute('role','status')
+  $('detail').setAttribute('aria-live','polite')
+}
+$('liveToggle').onclick=()=>{
+  if(!following && $('liveToggle').textContent==='Stay on saved maps'){browse();return}
+  if(following){
+    browse()
+    load(liveArea?'area'+liveArea+'/0':undefined)
+  }else{
+    liveRun=null
+    onLive({state:'waiting'})
+    liveStream.resume()
+  }
+}
+function onLive({state,run,scene}){
+  if(!['waiting','loading','resuming','paused','stale','ended','frame'].includes(state))return
+  if(state==='frame' && (!isEstimate(scene) || scene.source!=='live' ||
+      !Number.isSafeInteger(scene.seq) || (liveRun===run && scene.seq<=liveSeq)))return
+  if(!following && state==='ended')return
+  if(!following || (run && liveRun!==run)){
+    following=true
+    liveRun=run
+    liveArea=null
+    history=new Map()
+    liveSeq=0
+    ++loading
+    document.body.classList.add('following')
+    $('subtitle').textContent='Live camera · Estimated positions in relative units · Never use for navigation'
+    $('liveBar').hidden=false
+    $('liveToggle').textContent='Saved maps & scans'
+    $('count').removeAttribute('role')
+    $('detail').setAttribute('aria-live','off')
+    $('scope').hidden=$('flatHint').hidden=$('notice').hidden=true
+    for(const layer of layers.values())layer.row.hidden=true
+    $('prev').disabled=$('next').disabled=$('save').disabled=true
+    $('detail').replaceChildren()
+    for(const key of ['position','count','mode','liveStats','message'])$(key).textContent=''
+    map=null;visible=[];reset()
+    $('empty').hidden=false
+  }
+  const labels={waiting:'Waiting for live video',loading:'Starting live map…',resuming:'Waiting for new points…',
+    paused:'Updates paused',stale:'Waiting for fresh camera data',ended:'Live feed ended',
+    initial:'Live · First view',tracking:'Live · Tracking',lost:'Tracking lost · Map frozen'}
+  if(state==='frame'){
+    try{
+      const current=readEstimate(scene)
+      const points=new Map(history)
+      for(const p of current.points)points.set(p.source+p.id,p)
+      showEstimate({...current,points:[...points.values()]},true)
+      if(!liveSeq && scene.area){
+        // Backfill retired landmarks for late joiners without reviving an old camera.
+        const prior=history
+        world.then(db=>db?.savedArea(scene.area)).then(saved=>{
+          for(const p of saved?.points??[]){
+            const key=p.source+p.id
+            if(!prior.has(key))prior.set(key,p)
+          }
+        }).catch(()=>{})
+      }
+      for(const p of current.points)if(p.source!=='camera')
+        history.set(p.source+p.id,p.source==='object'?{...p,visible:false}:p)
+      while(history.size>4096)history.delete(history.keys().next().value)
+    }catch{report('Invalid live estimate.');return}
+    liveArea=scene.area
+    liveSeq=scene.seq
+    state=map.state
+    const refined=map.points.filter(p=>p.source==='feature' && p.views>1).length
+    $('liveStats').textContent='Frame '+liveSeq+' · '+scene.matched+' matches · '+refined+' refined points'
+    $('notice').textContent='Pink marks the estimated camera. Bright features have multiple views. Amber labels are object estimates.'
+  }else if(map){
+    map.points=map.points.filter(p=>p.source!=='camera')
+    for(const p of map.points)if(p.source==='object')p.visible=false
+    map.direction=null
+    filter(true)
+    $('mode').textContent='Last estimate · relative units'
+    $('notice').textContent='Showing the last estimate. Current camera position unknown.'
+  }else{
+    $('empty').textContent=state==='waiting'?'Start a camera or share video with the laptop. The map will appear here automatically.':labels[state]
+  }
+  $('liveBar').dataset.state=state
+  if($('liveLabel').textContent!==labels[state])$('liveLabel').textContent=labels[state]
+}
+
+async function setup(){
+  if(!await navigator.xr?.isSessionSupported('immersive-ar'))throw Error()
+  const {walk}=await import('./handheld.js?v=28')
+  $('support').textContent='Scan without warning taps. Use a sighted helper. AR is available. The browser must also offer depth or surface tracking. Depth samples the whole view. Sparse mode measures the centre cross only.'
+  const button=$('scan')
+  button.disabled=false
+  button.onclick=async()=>{
+    report('')
+    button.disabled=true
+    browse()
+    try{
+      if(volatile && !confirm('There is a scan held in memory only. A second storage failure could replace it. Continue?'))return
+      const result=await walk($('walkOverlay'))
+      if(!result){report('Scan discarded.');return}
+      const data=readPoints(result)
+      try{
+        const id=await store(t=>t.add(data))
+        await load('scan'+id)
+      }catch{
+        volatile=data
+        await load('volatile')
+        report('Local storage failed. Download this scan before leaving.')
+      }
+    }catch(e){report(e.message||'Unable to start AR. Check camera permissions.')}
+    finally{button.disabled=false}
+  }
+}
+if(!embedded)setup().catch(()=>{
+  $('support').textContent='Handheld capture requires a compatible WebXR phone over HTTPS. You can inspect saved points and open JSON files here.'
+
+})

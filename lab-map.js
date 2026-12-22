@@ -1,0 +1,356 @@
+// The studio hands off one aligned image and its detection list at a time.
+// Optional workers never block the tap loop or write room or review data.
+import {frameSchema,projections} from './reconstruction.js?v=28'
+import {visit} from './world-store.js?v=28'
+import {publisher} from './live-map.js?v=28'
+const $=id=>document.getElementById(id)
+
+export function observation(source,boxes,ratio,seq,time,context,origin){
+  context.drawImage(source,0,0,160,120)
+  return {schema:frameSchema,source:origin,seq,time,ratio,rgba:context.getImageData(0,0,160,120).data,
+    boxes:boxes.map(b=>({label:b.name??b.kind,score:b.confidence??b.score,
+      x:b.x/160,y:b.y/120,w:b.w/160,h:b.h/120})).filter(b=>b.x>=0 && b.y>=0 && b.x<=1 && b.y<=1)}
+}
+
+export function createLabMap({photoBoxes,download}){
+  const panel=$('scenePanel'),viewer=$('sceneView'),status=$('mapProgress')
+  const canvas=document.createElement('canvas')
+  canvas.width=160;canvas.height=120
+  const context=canvas.getContext('2d',{willReadFrequently:true})
+  const preview=$('mapPreview'),info=$('previewInfo')
+  const buffer=document.createElement('canvas')
+  const link=$('pointLink'),live=publisher(link)
+  let active,latest,expiry,streaming=false,previewTimer,previewSource
+  function publish(state,data){
+    if(live)live.publish(state,data)
+    const label=state==='frame'?'Point map · Live ↗':state==='loading'?'Point map · Starting ↗':'Point map ↗'
+    if(link.textContent!==label)link.textContent=label
+  }
+  if(!live)link.onclick=event=>{
+    event.preventDefault()
+    panel.open=true
+    panel.scrollIntoView()
+  }
+  function clearPreview(message=''){
+    clearTimeout(expiry)
+    preview.hidden=true
+    preview.width=0
+    info.textContent=message
+  }
+  function showPreview(data){
+    const job=active,delay=Math.round(performance.now()-job.capture)
+    clearPreview()
+    if(!panel.open || !buffer.width || job.paused || job.skipPreview || data.seq!==job.seq || (data.source==='live' && delay>=1000)){
+      buffer.width=0
+      if(panel.open && !job.paused)info.textContent='Waiting for a fresh frame.'
+      return
+    }
+    preview.width=buffer.width
+    preview.height=buffer.height
+    const g=preview.getContext('2d')
+    g.drawImage(buffer,0,0)
+    buffer.width=0
+    g.lineWidth=2
+    g.strokeStyle='#061b25'
+    g.font='bold 15px sans-serif'
+    for(const mark of projections(data)){
+      const x=mark.x*preview.width,y=mark.y*preview.height
+      g.fillStyle=mark.label?'#ffcf65':mark.refined?'#6affc4':'white'
+      g.beginPath()
+      g.arc(x,y,mark.label?6:3,0,2*Math.PI)
+      g.fill()
+      g.stroke()
+      if(mark.label){
+        const text=mark.label+' #'+mark.id+'?'
+        const left=Math.max(2,Math.min(x+8,preview.width-g.measureText(text).width-2))
+        g.strokeText(text,left,Math.max(16,y-6))
+        g.fillText(text,left,Math.max(16,y-6))
+      }
+    }
+    preview.hidden=false
+    info.textContent='Processed frame '+data.seq+' · '+delay+' ms mapping time · '+
+      (data.state==='lost'?'Tracking lost. Overlay off.':
+       data.state==='initial'?'First view. Amber labels are object guesses.':
+       'White matches · Green matches refined by movement · Amber object guesses')
+    if(data.source==='live')expiry=setTimeout(()=>clearPreview('Waiting for a fresh frame.'),1000-delay)
+  }
+  panel.hidden=false
+  $('sceneLink').onclick=()=>{panel.open=true}
+  if(new URLSearchParams(location.search).has('laboratory'))$('mapImage').type='file'
+  else $('mapPhoto').hidden=true
+  function sync(){
+    $('mapStart').disabled=!!active
+    $('mapPhoto').disabled=!!active || streaming
+    $('mapStart').textContent=streaming?'Resume mapping':'Start mapping'
+    $('mapPause').disabled=!active || active.photo || !latest || latest.source!=='live'
+    $('mapPause').textContent=active?.paused?'Resume updates':'Pause updates'
+    $('mapStop').disabled=!active
+    $('mapSave').disabled=!latest?.points.length
+  }
+  function stop(text,keepPhoto=false){
+    if(!keepPhoto)clearPreview()
+    buffer.width=0
+    context.clearRect(0,0,160,120)
+    if(active){
+      if(active.live)publish('ended')
+      clearTimeout(active.timer)
+      active.depth?.terminate()
+      active.engine?.terminate()
+      active=null
+    }
+    status.textContent=text
+    sync()
+  }
+  function send(){
+    if(latest)viewer.contentWindow.postMessage(latest,location.origin)
+  }
+  viewer.onload=send
+  function renderViewer(){
+    if(!panel.open || !latest)return
+    if(viewer.hidden){
+      viewer.hidden=false
+      viewer.src='./point-map.html?v=28&estimate'
+    }else send()
+  }
+  panel.addEventListener('toggle',()=>{
+    if(panel.open)renderViewer()
+    else clearPreview()
+  })
+  function display(data,area){
+    showPreview(data)
+    latest=data
+    if(active.live && !active.paused)publish('frame',{...data,area})
+    renderViewer()
+    const refined=data.points.filter(p=>p.source==='feature' && p.views>1).length
+    const position=data.points.find(p=>p.source==='camera')
+    const pose=position?'Phone / camera (u) '+[position.x,position.y,position.height].map(n=>n.toFixed(2)).join(', '):
+      'Tracking lost · map frozen · return to a familiar view'
+    $('mapQuality').textContent=data.source+' · '+pose+' · '+data.matched+' matches · '+refined+' points with parallax · '+
+      data.accepted+' accepted frames · '+(data.depth?'relative depth':'flat initial depth assumption')
+    const items=data.points.filter(p=>p.source==='object' && p.visible)
+    const rows=items.map(p=>{
+      const dims=p.clipped?'cropped · full size unknown':p.width===null?'extent unknown':
+        'visible width × height '+p.width.toFixed(2)+' × '+p.size.toFixed(2)+' u'
+      return (p.score<.5?'Tentative ':'')+p.name+' #'+p.id+' · '+dims+' · '+Math.round(100*p.score)+'% detector score'
+    })
+    for(const hint of data.hints)rows.push('If cup '+hint.cups.map(id=>'#'+id).join(', ')+
+      ' is 6.5–14 cm tall and near the same depth, table #'+hint.id+' could span about '+
+      hint.low.toFixed(2)+'–'+hint.high.toFixed(2)+' m across the image. Support and true dimensions unknown.')
+    $('sceneSizes').replaceChildren(...rows.map(text=>{
+      const row=document.createElement('div')
+      row.textContent=text
+      return row
+    }))
+    sync()
+  }
+  function begin(photo){
+    stop('Preparing map…')
+    latest=null
+    $('mapQuality').textContent=$('sceneSizes').textContent=''
+    viewer.hidden=true
+    viewer.removeAttribute('src')
+    const job=active={photo,seq:0,last:-Infinity,live:streaming && !photo}
+    const storage=text=>{
+      const label=$('worldStorage')
+      if(active===job || !active){
+        label.textContent=text
+        label.hidden=false
+      }
+    }
+    job.visit=visit(storage)
+    job.misses=0
+    if(job.live)publish('loading')
+    sync()
+    const fail=message=>{if(active===job)stop(message)}
+    try{
+      job.engine=new Worker(new URL('./reconstruction.js?v=28',import.meta.url),{type:'module'})
+      job.engine.onerror=()=>fail('Mapping worker unavailable. Analysis can continue.')
+      job.engine.onmessage=async ({data})=>{
+        if(active!==job)return
+        clearTimeout(job.timer)
+        if(data.error)return fail(data.error)
+        const {checkpoint,...scene}=data
+        if(job.live){
+          if(scene.state==='lost')job.misses++
+          else job.misses=0
+          if(scene.rebased){
+            delete scene.rebased
+            job.visit=visit(storage)
+            publish('loading')
+            viewer.hidden=true
+          }
+          if(checkpoint)job.area=await job.visit.save(scene,checkpoint)
+        }
+        if(active!==job)return
+        job.busy=false
+        if(job.paused || job.skipPreview)return
+        display(scene,job.area)
+        if(photo)stop('Photo estimate · One view cannot resolve true depth or scale.'+(job.noObjects?' Detector unavailable.':''),true)
+        else if(!job.paused)status.textContent=data.state==='lost'?'Searching for known features…':
+          data.state==='initial'?'Provisional first view · move slowly to gather more evidence.':'Comparing views with the existing map.'
+      }
+      async function process(values){
+        clearTimeout(job.timer)
+        const packet=job.pending
+        if(!packet)return
+        job.pending=null
+        packet.depth=values
+        if(job.live){
+          packet.persist=true
+          if(packet.seq===1 || job.misses>=10){
+            packet.candidates=await job.visit.candidates(packet.ratio)
+            job.misses=0
+          }
+          if(active!==job)return
+        }
+        job.engine.postMessage(packet,[packet.rgba.buffer])
+        job.timer=setTimeout(()=>fail('Point matching timed out.'),8000)
+      }
+      function fallback(){
+        if(active!==job || !job.depth)return
+        job.depth.terminate()
+        job.depth=null
+        job.ready=true
+        status.textContent='Depth unavailable. Starting with an approximate flat view.'
+        process(null)
+      }
+      function request(){
+        if(!job.ready || !job.pending)return
+        if(!job.depth)return process(null)
+        job.depth.postMessage(job.pending.rgba)
+        job.timer=setTimeout(fallback,12000)
+      }
+      job.submit=(packet,image)=>{
+        job.capture=performance.now()
+        job.skipPreview=false
+        if(panel.open){
+          buffer.width=Math.round(640*Math.min(1,packet.ratio))
+          buffer.height=Math.round(buffer.width/packet.ratio)
+          buffer.getContext('2d').drawImage(image,0,0,buffer.width,buffer.height)
+        }
+        context.clearRect(0,0,160,120)
+        job.busy=true
+        job.pending=packet
+        request()
+      }
+      status.textContent='Loading depth model locally…'
+      job.depth=new Worker(new URL('./motion.js?v=28',import.meta.url),{type:'module'})
+      job.depth.onerror=fallback
+      job.depth.onmessage=({data})=>{
+        if(job!==active || !job.depth)return
+        clearTimeout(job.timer)
+        if(data==='error')return fallback()
+        if(data==='ready'){
+          job.ready=true
+          status.textContent=photo?'Estimating photo…':job.live?'Ready · waiting for live video.':'Ready · start video reanalysis.'
+          request()
+        }else process(data.values)
+      }
+      job.timer=setTimeout(fallback,60000)
+      job.depth.postMessage('init')
+      return job
+    }catch{fail('Mapping unavailable in this browser.')}
+  }
+  function pause(){
+    clearPreview()
+    buffer.width=0
+    active.skipPreview=true
+    active.paused=true
+    if(active.live)publish('paused')
+    sync()
+    status.textContent='Paused · last camera estimate only. Resume from a familiar view of the same scene or stop to release feature data.'
+  }
+  $('mapPause').onclick=()=>{
+    if(!active)return
+    if(!active.paused)return pause()
+    active.paused=false
+    if(active.live)publish('resuming')
+    status.textContent='Waiting for a matching live view…'
+    sync()
+  }
+  $('mapStart').onclick=()=>begin(false)
+  $('mapStop').onclick=()=>stop('Mapping stopped. Saved areas are retained.')
+  $('mapSave').onclick=()=>download(new Blob([JSON.stringify(latest)],{type:'application/json'}),'sbs-estimate.json')
+  $('mapPhoto').onclick=()=>$('mapImage').click()
+  $('mapImage').onchange=async event=>{
+    const file=event.target.files[0]
+    event.target.value=''
+    if(!file || active)return
+    const job=begin(true)
+    if(!job)return
+    try{
+      const bitmap=await createImageBitmap(file)
+      const image=document.createElement('canvas'),scale=480/Math.max(bitmap.width,bitmap.height)
+      image.width=Math.round(bitmap.width*scale)
+      image.height=Math.round(bitmap.height*scale)
+      image.getContext('2d').drawImage(bitmap,0,0,image.width,image.height)
+      bitmap.close()
+      let boxes=[]
+      try{boxes=await photoBoxes(image)}catch{job.noObjects=true}
+      if(job===active)job.submit(observation(image,boxes,image.width/image.height,++job.seq,Date.now(),context,'photo'),image)
+    }catch{if(job===active)stop('Unable to map this image. Try a different photo.')}
+  }
+  // A confirmed preview supplies frames even before audio analysis starts.
+  // Stop polling as soon as the main detector can supply its aligned input.
+  const sample=document.createElement('canvas')
+  let sampling=false
+  async function samplePreview(){
+    const source=previewSource,job=active
+    if(!source || !job?.live || !job.ready || job.paused || job.busy || sampling ||
+      source.readyState<2 || source.currentTime===job.previewTime || !source.videoWidth ||
+      source.srcObject?.getVideoTracks()[0]?.muted)return
+    job.previewTime=source.currentTime
+    sampling=true
+    try{
+      const ratio=source.videoWidth/source.videoHeight
+      sample.width=Math.round(480*Math.min(ratio,1))
+      sample.height=Math.round(sample.width/ratio)
+      sample.getContext('2d').drawImage(source,0,0,sample.width,sample.height)
+      let boxes=[]
+      if($('mode').value==='objects' && !job.noObjects){
+        try{boxes=await photoBoxes(sample)}catch{job.noObjects=true}
+      }
+      if(active===job && source===previewSource)offer(sample,boxes,ratio,'live')
+    }catch{
+      if(active===job)stop('Preview unavailable. Camera analysis can still be used.')
+    }finally{sample.width=0;sampling=false}
+  }
+  function offer(image,boxes,ratio,origin){
+    if(!active || active.paused || active.photo || active.busy || !active.ready || performance.now()-active.last<220)return
+    if(active.live!==(origin==='live'))return
+    try{
+      if(active.live && active.ratio && Math.abs(ratio/active.ratio-1)>.025){
+        begin(false)
+        return
+      }
+      active.ratio=ratio
+      active.last=performance.now()
+      active.submit(observation(image,boxes,ratio,++active.seq,Date.now(),context,origin),image)
+    }catch{stop('Frame unavailable. Camera analysis continues.')}
+  }
+  return {
+    offer,
+    watching:()=>!!live?.visible(),
+    feed(on,source){
+      if(source!==previewSource){
+        clearInterval(previewTimer)
+        previewSource=source
+        if(source)previewTimer=setInterval(samplePreview,240)
+      }
+      if(streaming===on)return
+      streaming=on
+      if(on){
+        if(active && !active.photo && !active.seq){
+          active.live=true
+          publish('loading')
+        }else begin(false)
+      }else{
+        if(active?.live)stop('Live feed ended. Saved areas are retained.')
+        sync()
+      }
+    },
+    end(){
+      if(active && !active.photo && !active.live)stop('Analysis ended. Mapping stopped.')
+    }
+  }
+}

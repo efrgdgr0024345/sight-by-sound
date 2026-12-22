@@ -1,4 +1,4 @@
-import {floorProjection,boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=23'
+import {floorProjection,boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=28'
 const $=s=>document.querySelector(s)
 const video=$('#field video'), status=$('#status'), volume=$('#volume'), growth=$('#growth')
 const zones=[...document.querySelectorAll('.zone')]
@@ -17,7 +17,30 @@ function trace(event,details,error){
 const params=new URLSearchParams(location.search)
 const lab=params.has('laboratory'),sender=!lab && params.has('camera')
 let remoteStream=null,studio=null,replaying=false,phoneFrame=null
-let comparing=false
+let mapper,analysisLive=false,sharedPreview=null
+// Preview and analysis are two views of the same confirmed phone stream.
+// Switching between them must not restart reconstruction.
+function syncMap(){
+  const preview=!replaying && sharedPreview?.srcObject?.active ? sharedPreview : null
+  mapper?.feed(analysisLive || !!preview,analysisLive?null:preview)
+}
+let comparing=false,primedAudio
+const mute=$('#muteTaps')
+function liveSettings(on){
+  for(const control of [frequency,volume,$('#low'),...tones])control.disabled=on
+  mute.hidden=!on
+  if(on){
+    frequency.value=300
+    volume.value=mute.getAttribute('aria-pressed')==='true'?0:volume.max
+    labels()
+  }
+}
+mute.onclick=()=>{
+  const muted=Number(volume.value)>0
+  mute.setAttribute('aria-pressed',String(muted))
+  mute.textContent=muted?'Unmute taps':'Mute taps'
+  liveSettings(true)
+}
 function modeLabel(){
   return frequency.value+' Hz · '+(strong.checked?'Sustained':'Original')
 }
@@ -122,6 +145,7 @@ function stop(message='Stopped'){
   clearTimeout(tapReset)
   clearTimeout(muteTimer)
   if(cameraActive){
+    analysisLive=false
     studio?.end(message)
     record('Camera session ended')
     cameraEvent('Stopped · '+message,false)
@@ -136,6 +160,7 @@ function stop(message='Stopped'){
   meters(-1,0)
   approachMeter.textContent="Approach 0%"
   liveTaps.hidden=true
+  liveSettings(false)
   $('#processing').hidden=true
   if(lab){
     $('#preview').hidden=!remoteStream
@@ -153,6 +178,7 @@ function stop(message='Stopped'){
     video.load()
     replaying=false
   }
+  syncMap()
   studio?.sync()
   video.srcObject?.getTracks().forEach(track=>track.stop())
   video.srcObject=null
@@ -307,18 +333,22 @@ function loadModel(){
 }
 const input=document.createElement('canvas')
 const inputCtx=input.getContext('2d',{alpha:false})
+function detectObjects(model,source,mirror=false){
+  const width=source.width,height=source.height
+  const sx=W/width,sy=H/height
+  return model.detect(source).detections.map(({boundingBox:b,categories})=>{
+    const x=(b.originX+b.width/2)*sx
+    return {kind:categories[0].categoryName,score:categories[0].score,x:mirror?W-x:x,
+      y:(b.originY+b.height/2)*sy,w:b.width*sx,h:b.height*sy}
+  })
+}
 function objectBoxes(model,mirror){
   // Bound inference textures even when a phone supplies a high-resolution feed.
   const scale=Math.min(1,480/Math.max(video.videoWidth,video.videoHeight))
   const width=Math.round(video.videoWidth*scale),height=Math.round(video.videoHeight*scale)
   if(input.width!==width || input.height!==height){input.width=width;input.height=height}
   inputCtx.drawImage(video,0,0,width,height)
-  const sx=W/width,sy=H/height
-  return model.detect(input).detections.map(({boundingBox:b,categories})=>{
-    const x=(b.originX+b.width/2)*sx
-    return {kind:categories[0].categoryName,score:categories[0].score,x:mirror?W-x:x,
-      y:(b.originY+b.height/2)*sy,w:b.width*sx,h:b.height*sy}
-  })
+  return detectObjects(model,input,mirror)
 }
 
 async function start(side,compare=false,replay=false){
@@ -328,6 +358,8 @@ async function start(side,compare=false,replay=false){
   const id=session
   cameraActive=side<0
   replaying=replay
+  if(cameraActive && !replay)liveSettings(true)
+  if(replay)syncMap()
   if(cameraActive)studio?.begin(replay)
   if(cameraActive)cameraEvent('Build '+appBuild+' · Starting '+mode.value+' · '+navigator.userAgent.slice(0,180))
   let stage='audio'
@@ -335,7 +367,9 @@ async function start(side,compare=false,replay=false){
     trace('Web Audio requested',{mode:cameraActive?'camera':tests[side].textContent,
       gesture:navigator.userActivation?.isActive,route:sink?'selected':'system',volume:volume.value})
     const Context=window.AudioContext || window.webkitAudioContext
-    audio=new Context()
+    const paired=lab && cameraActive && !replay
+    audio=paired && primedAudio || new Context()
+    if(paired)primedAudio=null
     const context=audio
     trace('Audio context created',{state:context.state,sampleRate:context.sampleRate,
       channels:context.destination.channelCount})
@@ -439,7 +473,11 @@ async function start(side,compare=false,replay=false){
     field.classList.add('live')
     fitCamera()
     expand.disabled=false
-    if(!replay)cameraEvent('Video playing '+video.videoWidth+'x'+video.videoHeight)
+    if(!replay){
+      cameraEvent('Video playing '+video.videoWidth+'x'+video.videoHeight)
+      // Warm the mapper in parallel with the object detector on a local camera.
+      if(!lab){analysisLive=true;syncMap()}
+    }
     let objects=mode.value==='objects'
     let model,slowFrames=0,target=-1,intensity=0
     function fallback(message,error){
@@ -495,6 +533,7 @@ async function start(side,compare=false,replay=false){
     }
     if(!objects)startDepth()
     fitCamera()
+    if(lab && !replay){analysisLive=true;syncMap()}
     studio?.ready()
     let detect=createDetector(),trackBoxes=createBoxTracker()
     let reason='',lastReason=''
@@ -570,6 +609,12 @@ async function start(side,compare=false,replay=false){
           }
           previous=frame;stamp=now
         }
+        // Keep the map optional. Never wait on workers in the warning loop.
+        if(!lab && mapper){
+          // Object boxes are mirrored for display, the detector image is not.
+          const aligned=objects && mirror?boxes.map(b=>({...b,x:W-b.x})):boxes
+          mapper.offer(objects?input:canvas,objects?aligned:[],video.videoWidth/video.videoHeight,'live')
+        }
         if(lab){
           const elapsed=performance.now()-now
           studio.frame(objects,points,boxes,decision,elapsed,timestamp)
@@ -633,7 +678,25 @@ async function start(side,compare=false,replay=false){
 tests.forEach((button,i)=>button.onclick=()=>start(i))
 $('#camera').onclick=()=>start(-1)
 $('#stop').onclick=()=>stop()
-document.onvisibilitychange=()=>{if(document.hidden)stop('Page hidden. Test stopped.')}
+// Switching to Point map can hide this tab. Allow a short window for the
+// visible viewer to identify itself, then stop if it goes away or is hidden.
+let hiddenCheck,closeHiddenLink
+function checkHidden(){
+  if(!document.hidden)return
+  if(!sender && !replaying && (cameraActive || sharedPreview) && mapper?.watching()){
+    hiddenCheck=setTimeout(checkHidden,1000)
+    return
+  }
+  stop('Page hidden. Test stopped.')
+  closeHiddenLink?.()
+}
+document.onvisibilitychange=()=>{
+  clearTimeout(hiddenCheck)
+  if(!document.hidden)return
+  if(!sender && !replaying && (cameraActive || sharedPreview))
+    hiddenCheck=setTimeout(checkHidden,2200)
+  else checkHidden()
+}
 window.onpagehide=()=>stop()
 
 const source=$('#source'), output=$('#output'), confirmAudio=$('#confirm')
@@ -737,7 +800,7 @@ function startDepth(){
     $('#depthState').textContent='Depth unavailable. Motion and edges still active.'
   }
   try{
-    worker=new Worker(new URL('./motion.js?v=23',import.meta.url),{type:'module'})
+    worker=new Worker(new URL('./motion.js?v=28',import.meta.url),{type:'module'})
     $('#depthState').textContent='Loading depth model and runtime…'
     watchdog=setTimeout(fail,90000)
     worker.onerror=fail
@@ -834,7 +897,7 @@ $('#clear').onclick=()=>$('#events').replaceChildren()
 
 // Compare the loaded modules with this page, then check the live HTML.
 // Leave any camera session running until the user chooses to reload.
-const appBuild=23
+const appBuild=28
 async function checkBuild(){
   const version=$('#version')
   if(String(appBuild)!==document.documentElement.dataset.build || appBuild!==motionBuild){
@@ -857,6 +920,38 @@ async function checkBuild(){
 if(!params.has('review') && !document.querySelector('main').hidden){
   window.addEventListener('pageshow',checkBuild)
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkBuild()})
+}
+
+function download(blob,name){
+  const anchor=document.createElement('a')
+  anchor.href=URL.createObjectURL(blob)
+  anchor.download=name
+  anchor.click()
+  setTimeout(()=>URL.revokeObjectURL(anchor.href),60000)
+}
+// Optional map code must never block the camera, tapping or review routes.
+let rooms
+if(!sender && !params.has('project') && !params.has('review')){
+  import('./lab-map.js?v=28').then(({createLabMap})=>{
+    mapper=createLabMap({photoBoxes:async image=>detectObjects(await loadModel(),image),download})
+    syncMap()
+  }).catch(()=>{$('#sceneLink').textContent='Live map unavailable'})
+  import('./room-map.js?v=28').then(({createRoomMap})=>{
+    rooms=createRoomMap({download,video,W,H,floorProjection,lab,
+      live:()=>cameraActive && !replaying,stop})
+    for(const link of [$('#mapLink'),$('#surveyLink')]){
+      link.onclick=()=>{$('#roomMap').open=true}
+    }
+    $('#surveyLink').hidden=lab
+    if(location.hash==="#roomMap"){
+      $("#roomMap").open=true
+      $("#roomMap").scrollIntoView()
+    }
+  }).catch(()=>{
+    $('#mapStorage').textContent='Map unavailable. Check that all Build 28 files are installed.'
+    $('#roomMap').hidden=false
+    $('#newRoom').hidden=$('#lookup').hidden=true
+  })
 }
 
 // The two-device experiment shares the original installer and analysis pipeline.
@@ -938,7 +1033,7 @@ function phoneRecorder(){
   const panel=$('#phoneRecorder'),start=$('#phoneStart'),stop=$('#phoneStop')
   const status=$('#phoneRecState'),clock=$('#phoneClock')
   const messages={
-    idle:'Start analysis on the laptop first.',
+    idle:'Analysis paused. Resume on the laptop.',
     ready:'Ready · Up to 3 minutes on the laptop.',
     recording:'● Recording on laptop',
     finishing:'Finishing on laptop…',
@@ -1037,7 +1132,7 @@ function setupLink(){
   document.title=(lab?'Laptop lab':'Phone camera')+' · Sight by Sound'
   if(lab){
     $('#aim').textContent='Aim the phone’s rear camera at the test area. Stop pauses analysis. Disconnect ends sharing.'
-    $('#privacy').textContent='The phone sends video directly to this browser for processing. Keep both pages visible.'
+    $('#privacy').textContent='Sharing video starts mapping on this laptop automatically. Keep the phone and either this page or Point map visible.'
     source.hidden=$('label[for=source]').hidden=true
     $('#camera').textContent='Analyse phone'
     $('#camera').disabled=true
@@ -1069,7 +1164,11 @@ function setupLink(){
     monitorUI?.hide()
     if(link.callback!=null)preview.cancelVideoFrameCallback?.(link.callback)
     clearTimeout(link.deadline)
+    primedAudio?.close().catch(()=>{})
+    primedAudio=null
     remoteStream=null
+    sharedPreview=null
+    syncMap()
     if(lab && cameraActive && !replaying){
       studio.error('Link closed',message)
       stop('Phone disconnected. Analysis stopped.')
@@ -1088,9 +1187,17 @@ function setupLink(){
   }
   leave.onclick=()=>disconnect('Disconnected. Create a new code to reconnect.')
   window.addEventListener('pagehide',()=>disconnect('Disconnected.'))
-  document.addEventListener('visibilitychange',()=>{
-    if(document.hidden)disconnect('Page hidden. Pair again to resume.')
-  })
+  closeHiddenLink=()=>disconnect('Page hidden. Pair again to resume.')
+  function startShared(link){
+    if(current!==link || !link.shared || !remoteStream?.active || link.started)return
+    link.started=true
+    sharedPreview=preview
+    syncMap()
+    state.textContent='Video shared · Mapping and warning taps start automatically.'
+    verify.hidden=true
+    if(!replaying && !cameraActive)start(-1)
+    studio.sync()
+  }
   analyse.onclick=()=>{
     state.textContent='Direct connection · Disconnect here to end video sharing.'
     verify.hidden=true
@@ -1111,10 +1218,10 @@ function setupLink(){
     $('#matchCode').textContent=String(digits).padStart(6,'0')
     verify.hidden=false
     share.hidden=!sender
-    state.textContent=lab?'Connected. Confirm the digits on your phone, then start analysis when video appears.':
+    state.textContent=lab?'Confirm the digits on your phone. Sharing starts mapping and warning taps.':
       'Preview only. Check the digits before sharing.'
     if(lab){
-      analyse.hidden=!remoteStream
+      analyse.hidden=true
       studio.sync()
       clearTimeout(link.deadline)
     }else deadline(link,300000,'Confirmation expired. Pair again.')
@@ -1190,6 +1297,9 @@ function setupLink(){
         try{channel.send(packet)}catch{closed()}
       }
       if(lab){
+        // The phone opens this verified return link only after Share video.
+        link.shared=true
+        startShared(link)
         // Polls may be repeated or arrive out of order. Apply each command at most once.
         let ack=0,markerAck=0,marked
         channel.on('data',request=>{
@@ -1265,7 +1375,7 @@ function setupLink(){
         link.callback=preview.requestVideoFrameCallback(sample)
       }
       stream.getVideoTracks()[0].addEventListener('ended',end)
-      if(!verify.hidden){analyse.hidden=false;studio.sync()}
+      startShared(link)
     })
     function change(){
       if(current!==link)return
@@ -1291,6 +1401,11 @@ function setupLink(){
       return
     }
     const link=current={}
+    // Unlock audio on the existing laptop gesture. Nothing plays during pairing.
+    if(lab)try{
+      primedAudio=new (window.AudioContext || window.webkitAudioContext)()
+      primedAudio.resume().catch(()=>{})
+    }catch{} // The normal start path reports unavailable audio.
     pair.hidden=quality.disabled=join.disabled=true
     leave.hidden=false
     state.textContent='Contacting pairing service…'
@@ -1373,8 +1488,6 @@ function createStudio(){
   const review=$('#reviewClip'),saveReview=$('#saveReview'),openReview=$('#openReview')
   const reviewState=$('#reviewState'),note=$('#reviewNote')
   const history=createHistory()
-  const rooms=createRoomMap(download)
-  $('#mapLink').onclick=()=>{$('#roomMap').open=true}
   const impactStatus=$('#impactStatus')
   impactTarget(field,point=>mark({point},true))
   inputFile.type=openReview.type='file'
@@ -1463,8 +1576,9 @@ function createStudio(){
     include.disabled=!clip || clip.id!==run?.clipId || busy
     if(!clip || clip.id!==run?.clipId)include.checked=false
     exportButton.disabled=busy || !run
-    $('#labStart').disabled=active || busy
-    $('#camera').disabled=busy || !remoteStream?.active || replaying
+    $('#labStart').hidden=active || !sharedPreview
+    $('#labStart').disabled=active || busy || !sharedPreview
+    $('#camera').disabled=busy || !sharedPreview || !remoteStream?.active || replaying
     mode.disabled=busy || replaying
     $('#runType').textContent=active?(replaying?'Replay':'Live'):run?'Last run':'Idle'
   }
@@ -1488,13 +1602,6 @@ function createStudio(){
     }
     info.textContent=(recorded?'Recorded':'Loaded')+' · '+(blob.size/1048576).toFixed(2)+' MB · Clear to replace'
     sync()
-  }
-  function download(blob,name){
-    const anchor=document.createElement('a')
-    anchor.href=URL.createObjectURL(blob)
-    anchor.download=name
-    anchor.click()
-    setTimeout(()=>URL.revokeObjectURL(anchor.href),60000)
   }
   function finishRecording(){
     if(recorder?.state!=='recording')return
@@ -1665,6 +1772,7 @@ function createStudio(){
         files.push(['video.'+selected.ext,selected.blob])
         if(selected.recorded && current.source==='replay' && !original)addLogs(selected.recorded,'original/')
       }
+      const {diagnosticZip}=await import('./review-zip.js?v=28')
       const zip=await diagnosticZip(files)
       if(upload){
         output.textContent='Review prepared for Admin.'
@@ -1726,7 +1834,8 @@ function createStudio(){
       if(!viewer.classList.contains('expanded'))viewer.scrollIntoView({block:'nearest'})
     },
     end(message){
-      rooms.reset()
+      if(replaying)mapper?.end()
+      rooms?.reset()
       revision++
       finishRecording()
       run.ended=new Date().toISOString()
@@ -1754,12 +1863,14 @@ function createStudio(){
         confidence:objects?round(b.score):undefined,x:round(b.x),y:round(b.y),w:round(b.w),h:round(b.h),
         dx:round(b.dx||0),dy:round(b.dy||0),growthPerSecond:b.rate??null,state:boxState(b,decision?.zone??-1)}))
       if(objects && !replaying){
-        try{rooms.observe(tracked)}
+        try{rooms?.observe(tracked)}
         catch{
           $('#rememberItems').checked=false
           $('#mapStorage').textContent='Room memory stopped. Live detection is still running.'
         }
       }
+      // Use the exact pixels sent to object detection, including on replay.
+      mapper?.offer(objects?input:canvas,objects?tracked:[],video.videoWidth/video.videoHeight,replaying?'replay':'live')
       run.tracking.push({...timestamp,mode:mode.value,processingMs:round(ms),points:points.length,
         sourceWidth:video.videoWidth,sourceHeight:video.videoHeight,overlayShown:$('#show').checked,
         marks:timestamp.videoMs==null?undefined:points.map(p=>[round(p.x+p.dx),round(p.y+p.dy)]),
@@ -1779,117 +1890,9 @@ function createStudio(){
   }
 }
 
-// Uncompressed ZIP entries avoid recompressing video or loading it all into JS memory.
-async function diagnosticZip(files){
-  const parts=[],directory=[]
-  let offset=0,size=0
-  for(const [name,blob] of files){
-    const crc=await zipChecksum(blob)
-    const path=new TextEncoder().encode(name)
-    const local=new DataView(new ArrayBuffer(30))
-    local.setUint32(0,0x04034b50,true)
-    local.setUint16(4,20,true)
-    local.setUint16(12,33,true)
-    local.setUint32(14,crc,true)
-    local.setUint32(18,blob.size,true)
-    local.setUint32(22,blob.size,true)
-    local.setUint16(26,path.length,true)
-    const central=new DataView(new ArrayBuffer(46))
-    central.setUint32(0,0x02014b50,true)
-    central.setUint16(4,20,true)
-    new Uint8Array(central.buffer,6,26).set(new Uint8Array(local.buffer,4))
-    central.setUint32(42,offset,true)
-    parts.push(local,path,blob)
-    directory.push(central,path)
-    offset+=30+path.length+blob.size
-    size+=46+path.length
-  }
-  const end=new DataView(new ArrayBuffer(22))
-  end.setUint32(0,0x06054b50,true)
-  end.setUint16(8,files.length,true)
-  end.setUint16(10,files.length,true)
-  end.setUint32(12,size,true)
-  end.setUint32(16,offset,true)
-  return new Blob([...parts,...directory,end],{type:'application/zip'})
-}
-
-async function zipChecksum(blob){
-  const table=Uint32Array.from({length:256},(_,n)=>{
-    for(let i=0;i<8;i++)n=(n>>>1)^((n&1)?0xedb88320:0)
-    return n
-  })
-  let crc=0xffffffff
-  const reader=blob.stream().getReader()
-  for(;;){
-    const {done,value}=await reader.read()
-    if(done)break
-    for(let i=0;i<value.length;i++)crc=(crc>>>8)^table[(crc^value[i])&255]
-  }
-  return ~crc>>>0
-}
-
-// Accept the app's stored ZIP format only. Read bounded entries without extracting paths.
 async function readReview(file){
-  const invalid=()=>{throw Error('Invalid review ZIP. Choose an unmodified Sight by Sound export.')}
-  if(file.size>180*1048576 || file.size<22)invalid()
-  const entries=new Map(),decoder=new TextDecoder()
-  let offset=0
-  while(offset+30<=file.size){
-    const h=new DataView(await file.slice(offset,offset+30).arrayBuffer())
-    if(h.getUint32(0,true)===0x02014b50)break
-    if(h.getUint32(0,true)!==0x04034b50 || h.getUint32(6,true)!==0 || entries.size>=11)invalid()
-    const size=h.getUint32(18,true),length=h.getUint16(26,true)
-    if(size!==h.getUint32(22,true) || length>64 || h.getUint16(28,true))invalid()
-    offset+=30
-    const name=decoder.decode(await file.slice(offset,offset+length).arrayBuffer())
-    offset+=length
-    if(entries.has(name) || offset+size>file.size ||
-       !/^(video\.(webm|mp4|video)|(original\/)?(session|tracking|tapping|performance|errors)\.json)$/.test(name))invalid()
-    const media=name.startsWith('video.')
-    if(size>(media?128:32)*1048576)invalid()
-    const blob=file.slice(offset,offset+size,media?'video/'+name.split('.')[1]:'application/json')
-    if(await zipChecksum(blob)!==h.getUint32(14,true))invalid()
-    entries.set(name,blob)
-    offset+=size
-  }
-  const end=new DataView(await file.slice(-22).arrayBuffer())
-  if(end.getUint32(0,true)!==0x06054b50 || end.getUint16(10,true)!==entries.size || end.getUint32(16,true)!==offset)invalid()
-  const videos=[...entries.keys()].filter(k=>k.startsWith('video.'))
-  if(!videos.length)throw Error('Logs only. Choose a review ZIP containing video.')
-  if(videos.length!==1)invalid()
-  const prefix=entries.has('original/session.json')?'original/':''
-  async function read(name){
-    const entry=entries.get(prefix+name+'.json')
-    if(!entry)invalid()
-    try{return JSON.parse(await entry.text())}catch{invalid()}
-  }
-  const recorded=await read('session')
-  if(!Number.isInteger(recorded?.build) || !['phone','replay'].includes(recorded.source) ||
-     recorded.coordinates?.width!==W || recorded.coordinates.height!==H)invalid()
-  for(const key of ['tracking','tapping','performance','errors']){
-    const rows=await read(key)
-    if(!Array.isArray(rows) || rows.length>2400)invalid()
-    recorded[key]=rows.filter(r=>Number.isSafeInteger(r?.videoMs) && r.videoMs>=0 &&
-      (recorded.source!=='phone' || !Number.isFinite(recorded.recordingStartMs) ||
-       (r.elapsedMs>=recorded.recordingStartMs && r.elapsedMs<=recorded.recordingEndMs)))
-      .sort((a,b)=>a.videoMs-b.videoMs)
-  }
-  const sides=['Left','Centre','Right']
-  for(const f of recorded.tracking){
-    if(!Array.isArray(f.boxes) || f.boxes.length>24 || ![...sides,'Quiet'].includes(f.side) ||
-       typeof f.reason!=='string' || f.boxes.some(b=>!b || ![b.x,b.y,b.w,b.h].every(Number.isFinite) ||
-       !Object.hasOwn(boxColours,b.state)) || (f.marks && (!Array.isArray(f.marks) || f.marks.length>1000 ||
-       f.marks.some(m=>!Array.isArray(m) || m.length!==2 || !m.every(Number.isFinite)))))invalid()
-  }
-  for(const t of recorded.tapping){
-    if(!sides.includes(t.side) || ![t.frequencyHz,t.durationMs,t.gain].every(Number.isFinite) ||
-       t.frequencyHz<60 || t.frequencyHz>600 || t.durationMs<40 || t.durationMs>150 || t.gain<0 || t.gain>2)invalid()
-  }
-  recorded.impacts??=[]
-  if(!Array.isArray(recorded.impacts) || recorded.impacts.length>500 || recorded.impacts.some(m=>
-    !Number.isSafeInteger(m?.videoMs) || m.videoMs<0 || !['phone','laptop','review','reanalysis'].includes(m.source)))invalid()
-  if(!recorded.tracking.length)throw Error('No recorded tracking frames found in this ZIP.')
-  return {blob:entries.get(videos[0]),recorded}
+  const archive=await import('./review-zip.js?v=28')
+  return archive.readReview(file,{W,H,boxColours})
 }
 
 function createHistory(){
@@ -2120,276 +2123,6 @@ function makeImpact(run,time,source,point){
     tapCount:taps.length,lastTapMs:taps.at(-1)?.[key]??null,lastTapSide:taps.at(-1)?.side??null}
 }
 
-
-// A room is explicitly selected. Never interpret a free-moving image as world coordinates.
-function createRoomMap(download){
-  const key='sbs.rooms.v1',editor=$('#mapEditor'),rooms=$('#rooms'),plan=$('#plan')
-  const remember=$('#rememberItems'),notice=$('#mapMessage'),storage=$('#mapStorage')
-  const picture=$('#floorPicture'),guide=$('#floorStatus'),brush=picture.getContext('2d')
-  const inputs=['#floorX','#floorY','#floorW','#floorH'].map($)
-  const seen=new Map()
-  const lower=s=>s.trim().toLowerCase()
-  const round=n=>Math.round(n*100)/100
-  const when=entry=>new Date(entry.time).toLocaleString()
-  const distance=entry=>entry.x==null?'':(' · '+entry.x+' m right, '+entry.y+' m down')
-  const option=entry=>entry.name+(entry.detail?' · '+entry.detail:'')+distance(entry)+
-    (entry.type==='wall'?' to ('+entry.endX+', '+entry.endY+') m':'')+' · '+when(entry)
-  let store=[],room,editing=null,alignment=null,corners=[],patch,lastUpdate=0
-  function save(){
-    try{localStorage.setItem(key,JSON.stringify(store));storage.textContent='Saved in this browser.'}
-    catch{storage.textContent='Browser storage unavailable or full. Download map JSON before leaving.'}
-  }
-  function reset(){
-    alignment=patch=null
-    corners=[]
-    picture.hidden=true
-    picture.width=1
-    guide.textContent='No alignment. Sightings use image positions only.'
-    seen.clear()
-    lastUpdate=0
-  }
-  function select(index){
-    room=store[index]
-    remember.checked=false
-    reset()
-    rooms.replaceChildren(...store.map((r,i)=>new Option(r.name,i)))
-    editor.hidden=!room
-    if(!room)return
-    rooms.value=String(index)
-    $('#placeItem').reset()
-    $('#placeType').onchange()
-    for(const el of ['#itemX','#wallX'])$(el).max=room.width
-    for(const el of ['#itemY','#wallY'])$(el).max=room.length
-    inputs.forEach((el,i)=>el.value=[0,0,room.width,room.length][i])
-    render()
-  }
-  function latest(){
-    const rows=store.flatMap(r=>r.placements.map(p=>({...p,room:r.name}))).sort((a,b)=>a.time-b.time)
-    const names=new Map()
-    for(const entry of rows){
-      const id=entry.type==='wall'?'wall/'+entry.room+'/':'item/'
-      names.set(id+lower(entry.name),entry)
-    }
-    return [...names.values()]
-  }
-  function list(node,items){
-    node.replaceChildren(...items.map(text=>{
-      const el=document.createElement('li')
-      el.textContent=text
-      return el
-    }))
-  }
-  function render(){
-    const {width:w,length:h}=room
-    $('#planTitle').textContent=room.name+' · '+w+' × '+h+' m'
-    plan.replaceChildren()
-    plan.setAttribute('viewBox',[-.05*w,-.05*h,w*1.1,h*1.1].join(' '))
-    plan.style.aspectRatio=w+' / '+h
-    function shape(type,attrs){
-      const el=document.createElementNS('http://www.w3.org/2000/svg',type)
-      for(const [name,v] of Object.entries(attrs))el.setAttribute(name,v)
-      plan.append(el)
-      return el
-    }
-    const size=Math.min(w,h)/25
-    shape('rect',{width:w,height:h,fill:'#fff',stroke:'#779b98','stroke-width':size/6})
-    for(let x=1;x<w;x++)shape('line',{x1:x,y1:0,x2:x,y2:h,stroke:'#e6edee','stroke-width':size/12})
-    for(let y=1;y<h;y++)shape('line',{x1:0,y1:y,x2:w,y2:y,stroke:'#e6edee','stroke-width':size/12})
-    const entries=latest().filter(p=>p.room===room.name)
-    const candidates=new Map()
-    for(const item of room.sightings)if(!item.corrected)candidates.set(item.name,item)
-    for(const item of candidates.values())if(item.x!=null)entries.push(item)
-    entries.forEach((entry,i)=>{
-      const {x,y}=entry
-      const wall=entry.type==='wall'
-      if(wall)shape('line',{x1:x,y1:y,x2:entry.endX,y2:entry.endY,stroke:'#102f32','stroke-width':size*.55})
-      const cx=wall?(x+entry.endX)/2:x,cy=wall?(y+entry.endY)/2:y
-      shape('circle',{cx,cy,r:size,fill:entry.type==='estimate'?'#af4904':'#16578e'})
-      shape('text',{x:cx,y:cy+size*.35,fill:'white','font-size':size,'text-anchor':'middle'}).textContent=i+1
-    })
-    list($('#planList'),entries.map(p=>(p.type==='estimate'?'Estimate · ':'')+option(p)))
-    list($('#roomHistory'),[...room.placements,...room.sightings].sort((a,b)=>b.time-a.time).map(p=>p.type+' · '+option(p)))
-    const rows=[...candidates.values()].sort((a,b)=>b.time-a.time).slice(0,6)
-    const feed=$('#sightings')
-    if(!feed.contains(document.activeElement)){
-      feed.replaceChildren()
-      if(!rows.length)feed.textContent='No unconfirmed camera sightings.'
-      for(const entry of rows){
-        const row=document.createElement('div'),edit=document.createElement('button')
-        row.className='mapLine'
-        const label=document.createElement('span')
-        label.textContent=option(entry)
-        edit.textContent='Check or correct'
-        edit.setAttribute('aria-label','Check or correct '+entry.name)
-        edit.onclick=()=>{
-          $('#placeType').value='item'
-          $('#placeType').onchange()
-          editing=entry
-          $('#itemName').value=entry.name
-          $('#itemDetail').value=''
-          $('#itemX').value=entry.x??''
-          $('#itemY').value=entry.y??''
-          $('#itemName').focus()
-          $('#itemName').select()
-        }
-        row.append(label,edit)
-        feed.append(row)
-      }
-    }
-    $('#undoPlace').disabled=!room.placements.length
-  }
-  $('#newRoom').onsubmit=e=>{
-    e.preventDefault()
-    const name=$('#roomName').value.trim()
-    if(!name || store.some(r=>lower(r.name)===lower(name))){notice.textContent='Enter a unique room name.';return}
-    store.push({name,width:Number($('#roomWidth').value),length:Number($('#roomLength').value),placements:[],sightings:[]})
-    select(store.length-1)
-    e.target.reset()
-    notice.textContent='Room added.'
-    save()
-  }
-  rooms.onchange=()=>{notice.textContent='';select(Number(rooms.value))}
-  $('#placeType').onchange=()=>{
-    editing=null
-    const wall=$('#placeType').value==='wall'
-    $('#wallEnd').hidden=$('#wallX').disabled=$('#wallY').disabled=!wall
-    for(const el of ['#itemX','#itemY','#wallX','#wallY'])$(el).value=''
-  }
-  plan.onclick=e=>{
-    const pos=new DOMPoint(e.clientX,e.clientY).matrixTransform(plan.getScreenCTM().inverse())
-    const end=$('#placeType').value==='wall' && $('#itemX').value && !$('#wallX').value
-    const target=end?'#wall':'#item'
-    $(target+'X').value=round(Math.max(0,Math.min(room.width,pos.x)))
-    $(target+'Y').value=round(Math.max(0,Math.min(room.length,pos.y)))
-    if(!end)$('#wallX').value=$('#wallY').value=''
-  }
-  $('#placeItem').onsubmit=e=>{
-    e.preventDefault()
-    const item={name:$('#itemName').value.trim(),detail:$('#itemDetail').value.trim(),
-      type:$('#placeType').value,x:Number($('#itemX').value),y:Number($('#itemY').value),time:Date.now()}
-    if(!item.name){notice.textContent='Enter an item or wall name.';return}
-    if(item.type==='wall'){
-      item.endX=Number($('#wallX').value);item.endY=Number($('#wallY').value)
-      if(item.x===item.endX && item.y===item.endY){notice.textContent='Enter two different wall endpoints.';return}
-    }
-    if(editing){
-      item.observation={name:editing.name,time:editing.time}
-      for(const entry of room.sightings)if(entry.name===editing.name && entry.time<=editing.time)entry.corrected=true
-    }
-    room.placements.push(item)
-    notice.textContent='Saved '+item.name+' in '+room.name+'.'
-    e.target.reset()
-    $('#placeType').onchange()
-    $('#foundItem').textContent=''
-    render();save()
-  }
-  $('#lookup').onsubmit=e=>{
-    e.preventDefault()
-    const query=lower($('#findItem').value).replace(/[^a-z0-9 ]/g,' ').split(/ +/)
-      .filter(w=>w && !['where','is','are','did','i','put','the','my','last','see','find','a','was','it'].includes(w))
-    const match=p=>query.length && query.every(w=>lower(p.name).includes(w))
-    const hits=latest().filter(match).sort((a,b)=>b.time-a.time)
-    const found=hits.map(p=>'Confirmed in '+p.room+' · '+option(p))
-    const guess=store.flatMap(r=>r.sightings.filter(p=>!p.corrected && match(p)).map(p=>({...p,room:r.name}))).sort((a,b)=>b.time-a.time)[0]
-    if(guess)found.push('Possible sighting in '+guess.room+' · '+option(guess)+' · Identity unverified.')
-    $('#foundItem').textContent=found.join('\n')||'No matching location recorded.'
-  }
-  $('#undoPlace').onclick=()=>{
-    const removed=room.placements.pop()
-    if(removed?.observation){
-      for(const entry of room.sightings)if(entry.name===removed.observation.name &&
-        entry.time===removed.observation.time)delete entry.corrected
-    }
-    $('#foundItem').textContent=notice.textContent=''
-    render();save()
-  }
-  $('#deleteRoom').onclick=()=>{
-    if(!confirm('Delete '+room.name+' and its entire history from this browser?'))return
-    store.splice(store.indexOf(room),1)
-    $('#foundItem').textContent=notice.textContent=''
-    select(0);save()
-  }
-  $('#exportMap').onclick=()=>download(new Blob([JSON.stringify({units:'metres',origin:'top left',rooms:store},null,2)],
-    {type:'application/json'}),'sight-by-sound-rooms.json')
-  remember.onchange=()=>seen.clear()
-  inputs.forEach(input=>input.oninput=reset)
-  $('#resetFloor').onclick=reset
-  const labels=['top left','top right','bottom right','bottom left']
-  $('#freezeFloor').onclick=()=>{
-    reset()
-    if(!cameraActive || replaying || !video.srcObject || video.readyState<2){
-      guide.textContent='Start the live phone feed on the laptop first.';return
-    }
-    const [x,y,w,h]=inputs.map(input=>input.valueAsNumber)
-    if(!inputs.every(input=>input.value!=='' && input.validity.valid) || x+w>room.width || y+h>room.length){
-      guide.textContent='Enter a measured rectangle inside this room.';return
-    }
-    patch={x,y,w,h,ratio:video.videoWidth/video.videoHeight}
-    picture.width=Math.min(900,video.videoWidth)
-    picture.height=Math.round(picture.width/patch.ratio)
-    brush.drawImage(video,0,0,picture.width,picture.height)
-    picture.hidden=false
-    guide.textContent='Click the '+labels[0]+' corner of the measured floor patch.'
-  }
-  picture.onclick=e=>{
-    if(!patch || corners.length===4)return
-    const box=picture.getBoundingClientRect()
-    const x=(e.clientX-box.left)/box.width,y=(e.clientY-box.top)/box.height
-    corners.push([x,y])
-    brush.fillStyle='#ffda33';brush.beginPath()
-    brush.arc(x*picture.width,y*picture.height,6,0,Math.PI*2);brush.fill()
-    if(corners.length<4){guide.textContent='Click the '+labels[corners.length]+' corner.';return}
-    alignment=floorProjection(corners)
-    if(!alignment){guide.textContent='Invalid corners. Capture the floor view and retry.';return}
-    lastUpdate=0
-    guide.textContent='Aligned for this view. Keep the phone fixed. Clear alignment before moving it.'
-    seen.clear()
-  }
-  function observe(boxes){
-    if(!room || !remember.checked || replaying)return
-    if(patch && Math.abs(video.videoWidth/video.videoHeight-patch.ratio)>.02)reset()
-    const now=Date.now()
-    let changed=false
-    for(const [id,sample] of seen)if(now-sample.last>3000)seen.delete(id)
-    for(const b of boxes){
-      if(!b.name || b.name==='person' || b.confidence<.5 || b.state==='new')continue
-      const old=seen.get(b.id)
-      const count=old && old.name===b.name && now-old.last<1000?old.count+1:1
-      const saved=count>1?old.saved:0
-      seen.set(b.id,{count,last:now,name:b.name,saved})
-      if(count<2 || now-saved<3000)continue
-      seen.get(b.id).saved=now
-      const where=['left','centre','right'][Math.max(0,Math.min(2,Math.floor(3*b.x/W)))]
-      const sighting={name:b.name,type:'sighting',time:now,confidence:b.confidence,
-        detail:where+' of camera view · '+Math.round(b.confidence*100)+'% score',
-        image:{x:round(b.x/W),y:round(b.y/H),w:round(b.w/W),h:round(b.h/H)}}
-      const bottom=(b.y+b.h/2)/H
-      const xy=alignment && bottom<.99 && alignment(b.x/W,bottom)
-      if(xy){
-        sighting.type='estimate'
-        sighting.x=round(patch.x+patch.w*xy[0])
-        sighting.y=round(patch.y+patch.h*xy[1])
-      }
-      const previous=room.sightings.findLast(p=>p.name===sighting.name)
-      if(previous && now-previous.time<30000 && previous.type===sighting.type &&
-         Math.hypot(previous.image.x-sighting.image.x,previous.image.y-sighting.image.y)<.06)continue
-      room.sightings.push(sighting)
-      changed=true
-    }
-    if(changed){
-      room.sightings=room.sightings.slice(-500)
-      save()
-      if(now-lastUpdate>500){render();lastUpdate=now}
-    }
-  }
-  try{
-    const saved=JSON.parse(localStorage.getItem(key)||'[]')
-    if(Array.isArray(saved))store=saved
-    select(0)
-  }catch{storage.textContent='Local map storage could not be read.'}
-  $('#roomMap').hidden=false
-  return {observe,reset}
-}
 
 // The admin session and a single-recording link use separate credentials.
 async function reviewRequest(op,query={},headers={},body){

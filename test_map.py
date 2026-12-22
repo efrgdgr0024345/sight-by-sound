@@ -10,11 +10,16 @@ from playwright.sync_api import sync_playwright
 with sync_playwright() as pw:
     b=pw.chromium.launch(executable_path=shutil.which('chromium'))
     p=b.new_page(viewport={'width':1200,'height':900})
+    mapping='--map-feed' in sys.argv
     errors=[]
     p.on('pageerror',lambda e:errors.append(str(e)))
     p.set_default_timeout(12000)
-    p.goto(sys.argv[1]+'?laboratory&v=23')
-    p.get_by_text('Build 23 · Current',exact=True).wait_for()
+    if '--model' in sys.argv:
+        model=Path(sys.argv[sys.argv.index('--model')+1])
+        p.route('https://huggingface.co/**',lambda route:route.fulfill(path=model,
+            headers={'access-control-allow-origin':'*'}))
+    p.goto(sys.argv[1]+'?laboratory&v=28')
+    p.get_by_text('Build 28 · Current',exact=True).wait_for()
     p.click('#mapLink')
     for selector,value in [('roomName','Test room'),('roomWidth','5'),('roomLength','4')]:
         p.fill('#'+selector,value)
@@ -60,11 +65,16 @@ with sync_playwright() as pw:
             window.Peer=class {
               on(event,fn){
                 if(event==='open')fn()
+                if(event==='connection')this.attach=fn
                 if(event==='call')setTimeout(()=>{
                   const pc=new EventTarget()
                   pc.localDescription=pc.remoteDescription={sdp:'a=fingerprint:sha-256 AA:BB'}
                   pc.connectionState='connected'
-                  fn({answer(){},close(){},peerConnection:pc,
+                  window.confirmSharing=()=>this.attach({
+                    peer:'test-phone',label:'tracking-v1',serialization:'json',open:true,
+                    peerConnection:pc,close(){},on(type,cb){if(type==='open')cb()}
+                  })
+                  fn({peer:'test-phone',answer(){},close(){},peerConnection:pc,
                       on(e,c){if(e==='stream')c(stream)}})
                 },100)
               }
@@ -74,8 +84,35 @@ with sync_playwright() as pw:
           }
         }""",'data:image/jpeg;base64,'+photo)
         p.click('#pairButton')
-        p.click('#labStart')
+        p.wait_for_function('typeof window.confirmSharing==="function"')
+        assert p.is_hidden('#labStart') and p.is_disabled('#camera')
+        if mapping: assert p.is_disabled('#mapStop')
+        p.evaluate('confirmSharing()')
         p.wait_for_selector('#recordClip:enabled',timeout=32000)
+        assert p.input_value('#frequency')=='300' and p.input_value('#volume')=='100'
+        if mapping:
+            p.wait_for_function("mapQuality.textContent.includes('live ·')",timeout=80000)
+            assert not p.evaluate("scenePanel.open") and p.inner_text('#runType')=='Live'
+            with p.expect_popup() as popup:
+                p.click('#pointLink')
+            viewer=popup.value
+            viewer.wait_for_function("liveStats.textContent.includes('Frame')")
+            start=int(viewer.inner_text('#liveStats').split(' ')[1])
+            print('Confirmed sharing automatically started analysis, tapping and mapping',viewer.inner_text('#liveStats'))
+            p.click('#sceneLink')
+        p.wait_for_selector('#recordClip:enabled',timeout=32000)
+        if mapping:
+            p.wait_for_function("document.querySelector('#mapQuality').textContent.includes('live ·')",timeout=30000)
+            p.wait_for_function("document.querySelector('#mapProgress').textContent.includes('Comparing views')")
+            p.wait_for_function("!mapPreview.hidden && previewInfo.textContent.includes('White matches')")
+            viewer.wait_for_function("n=>parseInt(liveStats.textContent.split(' ')[1])>n",arg=start)
+            p.click('#mapPause')
+            viewer.wait_for_function("liveBar.dataset.state==='paused'")
+            assert 'Paused' in p.inner_text('#mapProgress')
+            assert p.is_hidden("#mapPreview")
+            p.click('#mapPause')
+            p.wait_for_function("document.querySelector('#mapProgress').textContent.includes('Comparing views')")
+            print('Live map, pause and same-view recovery passed',p.inner_text('#mapQuality'))
         p.click('#recordClip')
         p.check('#rememberItems')
         p.click('#floorSetup summary')
@@ -98,8 +135,31 @@ with sync_playwright() as pw:
         with zipfile.ZipFile(event.value.path()) as z:
             boxes=[box for row in json.loads(z.read('tracking.json')) for box in row['boxes']]
             assert any(box.get('name') and box.get('confidence') for box in boxes)
+            assert all(b'sbs.estimate' not in z.read(f) for f in z.namelist() if f.endswith('.json'))
             assert all(b'Test room' not in z.read(f) for f in z.namelist() if f.endswith('.json'))
         p.click('#stop')
+        if mapping:
+            # The confirmed preview is still shared when only tapping stops.
+            n=int(viewer.inner_text('#liveStats').split(' ')[1])
+            viewer.wait_for_function("n=>parseInt(liveStats.textContent.split(' ')[1])>n",arg=n)
+            assert 'Saved on this browser' in p.inner_text('#worldStorage')
+            p.click('#unlink')
+            viewer.wait_for_function("liveBar.dataset.state==='ended'")
+            viewer.click('#liveToggle')
+            viewer.wait_for_function("mode.textContent.includes('Saved world area')")
+            saved=viewer.evaluate("document.querySelector('#room').value")
+            p.click('#pairButton')
+            p.wait_for_function("!document.querySelector('#verify').hidden")
+            p.evaluate("confirmSharing()")
+            p.wait_for_function("worldStorage.textContent.includes('Recognised area')", timeout=70000)
+            p.click('#unlink')
+            viewer.reload()
+            viewer.wait_for_function("mode.textContent.includes('Saved world area')")
+            assert viewer.evaluate("document.querySelector('#room').value")==saved
+            assert viewer.locator('#room option[value^=area]').count()==1
+            print('Re-pairing recognised and extended the saved world area')
+            assert p.is_hidden('#mapPreview') and p.is_disabled('#mapStop')
+            viewer.close()
         assert 'No alignment' in p.inner_text('#floorStatus')
         print('Object names, scores, calibrated estimate, separate map storage and alignment reset passed')
     assert not errors,errors

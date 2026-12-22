@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-build="23">
+<html lang="en" data-build="28">
 <meta charset="utf-8">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -211,6 +211,16 @@ body.expanded{overflow:hidden}
 #historyImpact{color:#8b2727;font-weight:700}
 #roomMap{margin:18px auto;background:white;padding:18px;border:1px solid #afc4c0;border-radius:18px;overflow-wrap:anywhere}
 #roomMap summary{font-weight:750;cursor:pointer;padding:10px 0}
+#scenePanel{margin:18px auto;padding:18px;background:white;border:1px solid #afc4c0;border-radius:18px;overflow-wrap:anywhere}
+#scenePanel summary{font-size:21px;font-weight:bold;cursor:pointer}
+#scenePanel p,#scenePanel button{font-size:15px}
+#scenePanel button{padding:10px;min-height:44px}
+#scenePanel #mapStart{background:#102f32;color:white}
+#mapPreview{width:min(100%,640px);max-height:50vh;object-fit:contain;background:#0e282b;border-radius:12px}
+#sceneView{border:0;width:100%;height:740px;display:block}
+#mapProgress{color:#075d48;font-weight:bold}
+#sceneSizes{font-size:15px;max-height:220px;overflow:auto}
+@media(max-width:990px){#sceneView{height:1150px}}
 #roomMap>summary{font-size:21px}
 #roomMap p,#roomMap li,#sightings{font-size:15px}
 #roomMap input:not([type=checkbox]){min-height:44px;font:inherit;border:1px solid #83a39d;border-radius:8px;padding:6px}
@@ -247,15 +257,26 @@ body.expanded{overflow:hidden}
 #sharedView #shareMessage{white-space:pre-line;overflow-wrap:anywhere}
 #sharedActions button{margin:5px}
 #uploadReview{margin-top:8px;width:100%;background:#d9f3e7}
+#xrOverlay{position:fixed;inset:0;color:white;font-size:16px}
+#xrOverlay>div{position:absolute;left:0;right:0;padding:10px;background:#102f32ed;max-height:45%;overflow:auto}
+#xrTargets{top:0}
+#xrActions{bottom:0}
+#xrOverlay input,#xrOverlay select,#xrOverlay button{font:inherit;min-height:44px;padding:6px}
+#xrOverlay input[type=checkbox]{width:22px;vertical-align:middle}
+#xrOverlay::before{content:"+";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font:bold 44px monospace;text-shadow:0 0 4px black}
+#xrStatus,#surveyStatus{font-weight:bold}
+#surveyPanel #importSurvey{max-width:100%;height:auto}
 </style>
 <main>
 <header><a class="projectTab" href="./public.php">Project</a><span>◖))) Sight by Sound</span><small>SHOKZ S661</small></header>
-<div id="release"><span id="version" role="status">Build 23 · Loading…</span><a id="reload" href="./index.html?v=23">Reload latest</a></div>
+<div id="release"><span id="version" role="status">Build 28 · Loading…</span><a id="reload" href="./index.html?v=28">Reload latest</a></div>
 <nav id="links" aria-label="Setup">
-<a href="./index.html?v=23">Single device</a>
-<a href="./index.html?laboratory&amp;v=23">Laptop lab</a>
-<a href="./index.html?camera&amp;v=23">Phone camera</a>
-<a id="adminTab" href="./index.html?laboratory&amp;admin&amp;v=23">Admin</a>
+<a href="./index.html?v=28">Single device</a>
+<a href="./index.html?laboratory&amp;v=28">Laptop lab</a>
+<a href="./index.html?camera&amp;v=28">Phone camera</a>
+<a id="adminTab" href="./index.html?laboratory&amp;admin&amp;v=28">Admin</a>
+<a id="surveyLink" href="#roomMap" hidden>Room map</a>
+<a id="pointLink" href="./point-map.html?v=28" target="_blank" rel="noopener">Point map ↗</a>
 </nav>
 <section id="library" hidden aria-labelledby="libraryTitle">
 <div class="row"><h2 id="libraryTitle" tabindex="-1">Recording admin</h2><button id="closeLibrary">Close</button></div>
@@ -289,7 +310,7 @@ body.expanded{overflow:hidden}
 <div id="pair" hidden>
 <div id="hostSetup" hidden>
 <h1>Laptop lab</h1>
-<p>Connect the laptop to your phone’s hotspot. Pair the Shokz with the laptop and start at low media volume. Keep both pages visible.</p>
+<p>Connect the laptop to your phone’s hotspot. Pair the Shokz with the laptop and start at low media volume. Sharing starts 300 Hz warning taps at full app volume. Keep the phone camera page visible.</p>
 <p>Create a three-digit test code here. On the phone, open Sight by Sound → <b>Phone camera</b> and enter it within five minutes.</p>
 <output id="pairCode" aria-label="Pairing code" hidden></output>
 </div>
@@ -301,7 +322,7 @@ body.expanded{overflow:hidden}
 <label for="joinCode">Three-digit laptop code</label>
 <input type="text" id="joinCode" inputmode="numeric" autocomplete="off" maxlength="3" placeholder="000">
 </div>
-<p class="note">Pairing uses PeerJS Cloud for connection details, including network addresses. Video goes directly between browsers using encrypted WebRTC. No microphone or video relay. Either device can start and stop recording. The laptop saves the clip and can upload it to a private review library.</p>
+<p class="note">Sharing starts 300 Hz warning taps at full app volume on the laptop. Lower its device volume first. The laptop automatically saves map points and visual features in its browser. Pairing uses PeerJS Cloud for connection details, including network addresses. Video goes directly between browsers using encrypted WebRTC. No microphone or video relay. Either device can start and stop recording. The laptop saves the clip and can upload it to a private review library.</p>
 <div class="row"><button class="primary" id="pairButton">Create code</button><button id="unlink" hidden>Disconnect</button></div>
 <p role="status" id="linkState">Ready to pair.</p>
 <div id="verify" hidden>
@@ -326,17 +347,17 @@ body.expanded{overflow:hidden}
 </div>
 </div>
 <div id="transport" hidden></div>
-<button id="labStart" hidden>Start analysis and tapping</button>
+<button id="labStart" hidden>Resume analysis and tapping</button>
 </div>
 <div id="localInfo">
 <h1>Directional tapping</h1>
 <p>Side taps are spaced further apart. Front taps reach both ears with shorter gaps. Faster growth makes tapping stronger and quicker.</p>
 </div>
 <div id="workbench">
-<aside><strong>Stationary testing only.</strong> This prototype can miss smooth, small or stationary hazards. Silence never means the path is clear. Start with low headphone volume.</aside>
+<aside><strong>Stationary testing only.</strong> This prototype can miss smooth, small or stationary hazards. Silence never means the path is clear. Live taps start automatically at 300 Hz and full app volume. Lower device volume first.</aside>
 <div id="desk" hidden>
 <div id="studio">
-<a href="#roomMap" id="mapLink">Room map &amp; item history ↓</a>
+<a href="#scenePanel" id="sceneLink">Map controls ↓</a> · <a href="#roomMap" id="mapLink">Room map &amp; item history ↓</a>
 <div class="row"><h2>Session diagnostics</h2><span id="runType">Idle</span></div>
 <dl id="readings">
 <div><dt>Received FPS</dt><dd id="inFPS">—</dd></div>
@@ -346,12 +367,12 @@ body.expanded{overflow:hidden}
 <div><dt>Frames dropped</dt><dd id="lost">—</dd></div>
 <div><dt>Taps scheduled</dt><dd id="notesCount">0</dd></div>
 </dl>
-<p id="diagSummary">Start analysis or choose a video to replay.</p>
+<p id="diagSummary">Share video or choose a clip to replay.</p>
 <p id="deviceStats" class="hint"></p>
 <p class="hint">RTT measures a network round trip. Bluetooth delay is unknown. A dash means no reading.</p>
 <div class="bar">
 <div class="row"><button id="recordClip" class="strong" disabled>Start recording</button><button id="finishClip" class="stopRec" disabled>Stop recording</button></div>
-<p id="clipInfo" role="status">Pair a phone and start analysis to record.</p>
+<p id="clipInfo" role="status">Share phone video to enable recording.</p>
 <p class="hint">Records the received video without sound or overlays. Up to 3 minutes per clip. Save before leaving this page.</p>
 <div class="row"><button id="saveClip" disabled>Save video only</button><button id="discardClip" disabled>Clear clip</button></div>
 </div>
@@ -378,9 +399,27 @@ body.expanded{overflow:hidden}
 </div>
 </div>
 </div>
+<details id="scenePanel" hidden>
+<summary>Live point map · Automatic</summary>
+<p>A live camera builds the map automatically. Open Point map in this browser to watch. The model downloads here and processes images locally. Points and visual feature descriptors are saved on this browser so a familiar view can extend an area. Unmatched views stay separate. Browser data loss can remove saved areas.</p>
+<div class="mapLine">
+<button id="mapStart">Start mapping</button>
+<button id="mapPhoto">Open photo</button><input hidden id="mapImage" type="hidden" accept="image/jpeg,image/png,image/webp">
+<button id="mapPause" disabled>Pause updates</button>
+<button id="mapStop" disabled>Stop mapping</button>
+<button id="mapSave" disabled>Download estimate</button>
+</div>
+<p id="mapProgress" role="status">Waiting for live video. For a saved clip, select Start mapping before reanalysis.</p>
+<p id="mapQuality"></p>
+<canvas id="mapPreview" hidden aria-label="Matching map features on the latest processed image"></canvas>
+<p id="previewInfo"></p>
+<p class="hint">Distances use arbitrary scene units (u). The first view is the origin. A detected cup may suggest scale, but identity, size and support are uncertain. No navigation or tapping decisions use these estimates.</p>
+<div id="sceneSizes"></div>
+<iframe id="sceneView" title="Estimated scene in relative units" hidden></iframe>
+</details>
 <details id="roomMap" hidden>
 <summary>Room map &amp; item history</summary>
-<p>Build a measured plan on this laptop. Use a distinct name for each item, such as “TV remote”. Last seen locations can be wrong or out of date. Never use this map for navigation.</p>
+<p>Build a measured plan in this browser. Use a distinct name for each item, such as “TV remote”. Last seen locations can be wrong or out of date. Never use this map for navigation.</p>
 <form id="lookup" class="mapLine">
 <label>Find an item<input id="findItem" placeholder="Where did I put the keys?" maxlength="120"></label>
 <button>Find</button>
@@ -395,6 +434,20 @@ body.expanded{overflow:hidden}
 <p id="mapMessage" role="status"></p>
 <div id="mapEditor" hidden>
 <label for="rooms">Selected room</label><select id="rooms"></select>
+<details id="surveyPanel">
+<summary>World map · AR survey and import</summary>
+<p>Use the same two floor corners every time. Aim the centre cross at the plan’s top left, then top right. Mark a named item or both ends of a wall. Repeat a name only for the same physical feature.</p>
+<p id="scanSupport">AR capture needs Single device on a compatible WebXR phone over HTTPS. You can still import a survey or enter measurements by hand.</p>
+<label class="toggle"><input id="sweep" type="checkbox" autocomplete="off"> Collect surface points as I aim</label>
+<p id="sweepInfo">After alignment, slowly sweep the cross over stationary surfaces, including upper corners. Avoid people. Save at least one named feature or possible wall. Up to 1,000 extra points stay with this survey.</p>
+<button id="scanRoom" disabled>Start AR survey</button>
+<p>Vertical surfaces can include furniture. Check estimates against real measurements. Scans stay in this browser. Only share a survey file if you intend to disclose the room layout and timestamps.</p>
+<label>Import survey JSON for this room<input id="importSurvey" type="hidden" accept=".json,application/json"></label>
+<div class="mapLine"><button id="exportSurvey">Download latest survey</button><button id="undoSurvey">Remove latest survey</button></div>
+<p id="surveyTotal"></p>
+<p id="surveyStatus" role="status"></p>
+</details>
+<p><a id="viewPoints" target="_blank" rel="noopener" href="./point-map.html?v=28">Open this room’s 3D point map in a new tab ↗</a></p>
 <div class="planGrid">
 <div>
 <h3 id="planTitle">Floor plan</h3>
@@ -421,6 +474,7 @@ body.expanded{overflow:hidden}
 <p>Save the same item name again to update its location and keep its history. Add keys manually. This detector has no keys or wall category.</p>
 </div>
 </div>
+<div id="cameraSightings">
 <h3>Camera sightings</h3>
 <label class="toggle"><input type="checkbox" autocomplete="off" id="rememberItems">Remember object sightings in this room</label>
 <p>Uses live Object boxes mode. The app saves repeated detections and their position in the picture. People are excluded from room history. A category can describe multiple different items.</p>
@@ -437,6 +491,7 @@ body.expanded{overflow:hidden}
 <p id="floorStatus" role="status"></p>
 <canvas id="floorPicture" hidden></canvas>
 </details>
+</div>
 <details><summary>Room history and storage</summary>
 <p>Saved in this browser only. The room plan is separate from review ZIPs. Clearing browser data removes it. The most recent 500 camera sightings per room are kept.</p>
 <ol id="roomHistory"></ol>
@@ -469,7 +524,7 @@ body.expanded{overflow:hidden}
 <p>App volume starts at maximum. Lower your phone’s media volume before testing.</p>
 <label for="volume">Tap volume <output id="vol"></output></label>
 <input id="volume" type="range" min="0" max="100" value="100" autocomplete="off">
-<p>Choose a frequency to preview three taps on both sides. With the camera running, changes apply to the next approach without playing a preview.</p>
+<p>Choose a frequency to preview three taps on both sides. Live warnings use 300 Hz and full app volume. Use Mute taps to silence them.</p>
 <div id="tones"><button>300 Hz</button><button>330 Hz</button></div>
 <p id="toneState" role="status">Ready</p>
 <button id="compareStop">Stop tapping</button>
@@ -509,14 +564,16 @@ body.expanded{overflow:hidden}
 <div id="key"><span>Still</span><span>Moving</span><span>Approach</span></div>
 </div>
 <p>Colours show changes in the image. Red indicates an approach warning. A collision is uncertain.</p>
-<p id="reportInfo">Camera diagnostics stay on this device. No images or audio are saved.</p>
+<p id="reportInfo">Camera diagnostics stay on this device. No footage or audio is saved automatically. Live mapping saves geometry and visual features on this browser.</p>
 <details id="cameraReport"><summary>Camera diagnostics</summary>
 <p>Last 24 events, including browser, startup stages and errors. Copy to share with support.</p>
 <textarea id="cameraLog" rows="7" readonly aria-label="Camera report" style="width:100%"></textarea>
 <div class="row"><button id="copyCamera">Copy report</button><button id="clearCamera">Clear report</button></div>
 <p id="reportState" role="status"></p>
 </details>
+<button id="muteTaps" hidden aria-pressed="false">Mute taps</button>
 <p id="liveTaps" hidden></p>
+<p id="worldStorage" hidden></p>
 <p id="actual" role="status">Camera off</p>
 <div id="meters"><span>Left 0%</span><span>Approach 0%</span><span>Right 0%</span></div>
 <label class="toggle"><input type="checkbox" id="show" checked>Show tracking overlay</label>
@@ -538,7 +595,7 @@ body.expanded{overflow:hidden}
 <p>Stay seated. Start at low volume. Compare the original 330 Hz tone with other frequencies to find what you can feel on each side. Stop if uncomfortable.</p>
 <div class="row"><button id="low">Try 120 Hz</button><button id="reset">Reset settings</button></div>
 <label for="frequency">Frequency <output id="hz"></output></label>
-<input type="range" id="frequency" min="60" max="600" step="5" value="330" autocomplete="off">
+<input type="range" id="frequency" min="60" max="600" step="5" value="300" autocomplete="off">
 <label for="duration">Tap length <output id="lengthValue"></output></label>
 <input type="range" id="duration" min="40" max="125" step="5" value="105">
 <label for="spacing">Gap scale <output id="gapValue"></output></label>
@@ -556,6 +613,21 @@ body.expanded{overflow:hidden}
 <p id="privacy">Camera frames stay on this device. The front camera is mirrored for seated tests. Keep this page visible.</p>
 </div>
 </main>
+<div id="xrOverlay" hidden>
+<div id="xrTargets">
+<div id="xrStatus" role="status">Aim at the top left floor corner.</div>
+<div id="xrCount"></div>
+<div id="xrFields" hidden>
+<label>Feature<select id="xrKind"><option value="item">Item</option><option value="wall">Wall</option></select></label>
+<label>Distinct name<input id="xrName" maxlength="60" autocomplete="off"></label>
+</div>
+</div>
+<div id="xrActions">
+<label><input id="xrPlanes" type="checkbox" checked> Include possible walls if supported</label>
+<div class="mapLine"><button id="xrCapture">Mark top left</button><button id="xrUndo">Undo</button>
+<button id="xrFinish">Save survey</button><button id="xrCancel">Discard</button></div>
+</div>
+</div>
 <dialog id="history" aria-labelledby="historyTitle">
 <div class="row"><h2 id="historyTitle">Recorded decisions</h2><button id="closeHistory" aria-label="Close review">×</button></div>
 <p id="historyInfo"></p>
@@ -754,7 +826,7 @@ if(new URLSearchParams(location.search).has('review')){
   window.addEventListener('pagehide',stopFile)
   window.addEventListener('error',e=>{
     if(e.target===get('appModule')){
-      get('version').textContent='Build 23 · Code failed to load'
+      get('version').textContent='Build 28 · Code failed to load'
       trace('App module failed',{},new Error('Check network and JavaScript module loading'))
       get('status').textContent='Camera controls failed to load. Reload the page or try the file test.'
     }
@@ -764,5 +836,5 @@ if(new URLSearchParams(location.search).has('review')){
   get('downloadFile').href=URL.createObjectURL(tapFile())
 })()
 </script>
-<script id="appModule" type="module" src="./app.js?v=23"></script>
+<script id="appModule" type="module" src="./app.js?v=28"></script>
 </html>

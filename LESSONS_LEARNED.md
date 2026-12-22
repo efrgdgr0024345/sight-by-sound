@@ -71,6 +71,41 @@ The detector assigned a cat label with a score of 0.84 to a still photograph of 
 
 A signed-in admin session can hide broken sharing permissions. In a local Build 23 test, a signed-out mobile-sized browser opened a recorded hallway clip, reconstructed the overlay and stepped to the original scheduled tap. The review tool retrieved the same video bytes and matching tracking, tapping, performance, error and impact entries. Replacing and revoking links each blocked the previous URL. A recipient who already downloaded the video can still keep it.
 
+## Build 25 handheld coordinates and camera regression
+
+Local Chromium 156 replayed both public Intel clips through the camera input. In the 27-second hallway run (181 detector updates), centre taps arrived at 7.76 and 8.78 s for the first approach. The early warning miss persists. The empty interval was quiet. For the pair, eight taps from 21.26 to 24.86 s switched between centre, right and left. The overhead retreat from 12 to 22 s produced no taps in 67 updates. No false taps were observed during those empty and retreat intervals.
+
+These clips have no synchronised phone poses or metric depth. The point page runs separately from warning taps. Synthetic camera poses and depth returns exercised handheld projection, tracking loss, sparse hits, session reset and persistence. Physical accuracy, heading changes during walking, outdoor range and drift remain unverified. Use seated, supervised tests first.
+
+## Build 26 laptop estimates
+
+The public [scikit-image coffee photograph](https://github.com/scikit-image/scikit-image/blob/v0.22.0/skimage/data/coffee.png) produced a cropped dining table (0.61) and cup (0.48). Dropping every score below 0.50 hid the cup. The lab now marks this label tentative. It supplied no table scale because of the low score and missing edges. A two-plane synthetic translation test changed existing point coordinates, while repeated stationary views did not earn parallax credit. These are software checks, not evidence of physical accuracy.
+
+A 61-second local reanalysis of the Intel hallway video accepted 161 of 173 sampled mapping frames in one run. A simulated paired stream with a stationary photograph recovered the same view after pause and resume. Neither test measured a walking phone trajectory. The separate warning regression on Chromium 156 scheduled centre taps at 6.27, 7.79 and 8.85 s in the first approach. The empty interval was quiet. Seven taps from 22.05 to 24.88 s switched between centre, right and left for the pair. The 12–22 s retreat clip produced no taps. The late first warning remains unresolved. A mapping match says nothing about a safe route.
+
+## Build 27 video trials and measurement
+
+Five public clips ran through the laptop lab in Chromium 156 with object detection and relative depth. The instrumented runs replayed the same Build 26 observations through Build 27. Every sample kept the same tracking state, match count and acceptance count. The first image counts as accepted. Reanalysis is asynchronous, so independent runs sample different images. These figures describe one captured set.
+
+- [TUM RGB-D Freiburg 1](https://cvg.cit.tum.de/data/datasets/rgbd-dataset/download) colour videos were transcoded to H.264. XYZ accepted 46/67 samples, with 78 features updated by parallax still present at the end. Six TV IDs accumulated. Object counts and persistent identity are unreliable.
+- Desk accepted 1/47 and the first 28 seconds of room accepted 2/71. The room estimate last updated around 3.16 s. In an earlier run both tracked only their first frame. The displayed clouds stayed frozen through most of the motion.
+- A separate Build 27 desk replay stretched fivefold accepted 94/253. More overlap helped, but 159 sampled images still failed. Collecting a denser stream of tracked poses and synchronised sensor data is a priority.
+- Intel fixed-camera controls accepted 56/61 samples in the first 27 s of the hallway and 22/22 in the 12–22 s retreat excerpt. No features earned parallax credit at the end. Peak false displacement was 0.0335 and 0.0038 scene units respectively. Static success does not validate handheld performance.
+
+The TUM motion-capture data was reserved for evaluation. Matching timestamped RGB frames to the AVI and interpolating times gave approximate reference poses. After fitting one global scale, rotation and translation to accepted positions on the same run, camera position RMS differences were about 5 cm for XYZ and 26 cm for slow desk. These optimistic figures exclude all lost samples and include clock uncertainty. They do not estimate object or distance accuracy. A trial displacement filter raised XYZ acceptance to 64/67 while RMS difference rose to 13 cm on that different accepted set. It was left out.
+
+Separate camera replay on Chromium 156 scheduled centre taps at 6.39, 7.75 and 8.80 s on approach. The empty interval was quiet. Six requests from 22.08 to 24.70 s included centre, right and left for the approaching pair. No taps occurred in the 12–22 s retreat excerpt. The first warning remains late. No headphones or walking user were tested.
+
+Simulated WebXR depth and surface measurements returned 1.25 m and 0.75 m. A synthetic two-endpoint file supplied a 1.30 m check. The native iPhone source and Xcode project received structural checks only. Physical distance, phone tracking, spoken feedback and navigation remain unverified.
+
+## Build 28 automatic live mapping and taps
+
+Chromium 156 used the recorded hallway clip through the camera path with automatic mapping enabled. Across 27 seconds the detector processed 180 updates. Centre taps began at 6.39, 7.74 and 8.77 seconds. The empty interval stayed quiet. Seven more requests from 21.24 to 24.67 seconds included centre, right and left. The second group began earlier than in Build 27. The 12–22 second retreat excerpt produced no taps in 67 updates. All requests used 300 Hz. The late first warning, changing direction for the pair and lack of precise collision ground truth remain limitations. No additional false tap was apparent in the quiet or retreat intervals. The synthetic stereo test sampled the intended output channels at full app volume. These tests cannot establish physical delivery, headphone latency or safety.
+
+Two Firefox contexts sent a public WebM fixture over direct WebRTC with a virtual audio sink. Confirming sharing started analysis without the laptop start button. The run logged two 300 Hz requests and 91 tracking updates. Stopping and disconnecting, mixed phone and laptop recording controls, replay and export passed. The fixed-image reconnect test resumed a saved area. One Chromium XYZ run reopened 2,688 and 181 points in two separate areas. Counts include speculative and possibly duplicated visual features. They do not establish coverage or accuracy.
+
+Run `python3 test_live_map.py URL clip.mp4` on a public video and `python3 test_map.py URL scene.jpg --map-feed` on a textured public image. Both take an optional `--model path/to/depth.onnx`. The first exercises early and late viewers, hiding tabs, stop and restart. The second simulates a confirmed peer for deterministic recognition and verifies that map data stays out of review ZIPs. Real phone sensor alignment and blind-user testing remain outstanding.
+
 ## Reproduce the test
 
 The [replay script](test_video.py) uses Chromium and Python Playwright. It holds the opening frame during model loading, then plays the selected segment at normal speed through a canvas camera stream. The deployed detector and tapping code run unchanged. The script observes the overlay statistics and Web Audio starts. It does not measure Bluetooth latency. Use public footage on a trusted page only.

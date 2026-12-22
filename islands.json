@@ -1,0 +1,134 @@
+{
+  "schema": "sbs.islands/1",
+  "repository": "efrgdgr0024345/sight-by-sound",
+  "rules": "docs/INTERFACES.md",
+  "website": ["app.js", "handheld.js", "index.html", "lab-map.js", "live-map.js", "world-store.js", "motion.js", "point-map.html", "point-map.js", "point-view.js", "public.php", "reconstruction.js", "review-zip.js", "reviews.php", "room-map.js", "world-map.js", "xr-survey.js"],
+  "islands": {
+    "runtime": {
+      "files": ["index.html", "app.js", "test_camera_recovery.py"],
+      "entry": "app.js start, stop, checkBuild and draw. index.html owns the controls and fallback audio.",
+      "consult": "Routes, permissions, camera ownership, interruption, optional module loading or build identity.",
+      "uses": ["tracking", "tapping", "pairing", "studio", "rooms", "points", "lab-map"],
+      "rule": "Release tracks on stop. A missing optional feature must leave core tests usable."
+    },
+    "tracking": {
+      "files": ["motion.js", "app.js", "test.mjs", "test_objects.py", "test_video.py"],
+      "entry": "motion.js tracks, createDetector, createBoxTracker, boxState and depth worker. app.js objectBoxes.",
+      "consult": "Frame geometry, model, confidence, orientation, image motion, depth, overlay or risk decisions.",
+      "uses": [],
+      "rule": "Emit image evidence, zone and urgency. Never turn relative depth or growth into physical distance."
+    },
+    "tapping": {
+      "files": ["motion.js", "app.js", "index.html", "test_calibration.py", "test_live_tapping.py", "test.mjs"],
+      "entry": "motion.js cue. app.js signal, scheduleTap and tapCue. index.html standalone WAV.",
+      "consult": "Stereo mapping, frequency, timing, audio routing, calibration or playback evidence.",
+      "uses": ["tracking"],
+      "rule": "Keep left, both and right consistent. A scheduled tap cannot prove physical delivery."
+    },
+    "pairing": {
+      "files": ["app.js", "test_pair.py"],
+      "entry": "setupLink, attachTracking, phoneDisplay and phoneRecorder",
+      "consult": "Peer identity, verification, video transport, remote control, marker or overlay messages.",
+      "uses": ["tracking", "studio"],
+      "rule": "Keep video disabled until confirmation. Drop stale overlays. Never send maps on tracking-v1."
+    },
+    "studio": {
+      "files": ["app.js", "test_pair.py", "test_review.py"],
+      "entry": "createStudio, createHistory, impactTarget and makeImpact",
+      "consult": "Capture, timestamps, retention, annotations, reanalysis, saved playback or export.",
+      "uses": ["tracking", "tapping", "archive", "library", "rooms", "lab-map"],
+      "rule": "Keep original evidence separate. Replay must never write live sightings. Exclude maps from archives."
+    },
+    "archive": {
+      "files": ["review-zip.js", "review_session.py", "test_review.py", "test_library.py", "test_archive.mjs"],
+      "entry": "review-zip.js diagnosticZip and readReview. review_session.py read_session.",
+      "consult": "Review file names, validation, media, log schema, coordinates or compatibility.",
+      "uses": [],
+      "rule": "Bound input, validate before playback and preserve older recordings. Treat imported text as data."
+    },
+    "library": {
+      "files": ["reviews.php", "app.js", "test_library.py"],
+      "entry": "reviews.php, reviewRequest, createLibrary and openSharedReview",
+      "consult": "Upload, deletion, link lifetime, authorization, storage or shared viewer changes.",
+      "uses": ["archive", "release"],
+      "rule": "Upload only by explicit action. Separate admin access from single-recording access."
+    },
+    "rooms": {
+      "files": ["room-map.js", "docs/ROOMS.md", "index.html", "test_map.py", "test_survey.py"],
+      "entry": "createRoomMap, observe, reset, accept and estimates. See docs/ROOMS.md.",
+      "consult": "Item identity, manual edits, camera sightings, search, room coordinates, persistence or survey import.",
+      "uses": ["tracking", "world", "xr"],
+      "rule": "Keep confirmed placements, survey estimates and image sightings distinct. Store locally."
+    },
+    "xr": {
+      "files": ["xr-survey.js", "index.html", "test_survey.py"],
+      "entry": "scanRoom and surfaceSegment. See docs/WORLD_MAP.md.",
+      "consult": "Phone pose, sensor access, XR session lifetime, coordinate conversion, anchors or plane capture.",
+      "uses": ["world"],
+      "rule": "Use tracked metric poses only. Discard a reset coordinate frame. Never persist raw camera frames."
+    },
+    "world": {
+      "files": ["world-map.js", "docs/WORLD_MAP.md", "examples/survey.json", "test_world.mjs"],
+      "entry": "alignment, readSurvey and buildMap. Contract sbs.survey/1.",
+      "consult": "Metric geometry, fusion, uncertainty, observations, external sensor providers or schema versions.",
+      "uses": [],
+      "rule": "Stay independent of DOM, sensors, storage, tracking and navigation. Reject incompatible measurements."
+    },
+    "reconstruction": {
+      "files": ["reconstruction.js", "docs/RECONSTRUCTION.md", "test_reconstruction.mjs"],
+      "entry": "createReconstruction, validateFrame, locate, triangulate, projections and sizeHints. Contracts sbs.observations/1 and sbs.estimate/1.",
+      "consult": "Detector inputs, feature matching, pose, relative depth, identity, physical size priors or map refinement.",
+      "uses": [],
+      "rule": "Keep relative coordinates outside measured rooms. Only revise geometry on sufficient evidence. Report lost pose."
+    },
+    "lab-map": {
+      "files": ["lab-map.js", "test_live_map.py", "index.html", "docs/RECONSTRUCTION.md", "test_lab_map.py", "test_mapping_video.py", "test_map.py"],
+      "entry": "createLabMap, observation and scenePanel for local or paired feeds",
+      "consult": "Photo, feed and replay sampling, depth worker, lifetime, display, exports or session boundaries.",
+      "uses": ["tracking", "reconstruction", "points", "live-map"],
+      "rule": "Keep one aligned frame in flight. Never feed estimated locations into warning or room history."
+    },
+    "live-map": {
+      "files": ["live-map.js", "world-store.js", "test_live_map.py", "test_map.py", "docs/RECONSTRUCTION.md"],
+      "entry": "publisher and subscribe for sbs.live/1, visit, areas and savedArea for local persistence",
+      "consult": "Viewer discovery, feed visibility, retained geometry, matching checkpoints or recovery across visits.",
+      "uses": ["reconstruction"],
+      "rule": "Keep footage out of storage and matching data off the viewer channel. Preserve earlier areas on failed joins."
+    },
+    "points": {
+      "files": ["point-map.html", "point-map.js", "point-view.js", "docs/POINTS.md", "test_points.mjs", "test_points.py"],
+      "entry": "point-map.html, roomPoints, openMaps and readPoints. Contract sbs.points/1.",
+      "consult": "Point snapshots, frame identity, display, file exchange, scan storage or provenance.",
+      "uses": ["world", "rooms", "handheld", "reconstruction", "iphone", "live-map"],
+      "rule": "Preserve unknown heights, isolate scans by frame, never infer missing geometry or drive warnings."
+    },
+    "handheld": {
+      "files": ["handheld.js", "docs/POINTS.md", "test_points.mjs", "test_points.py"],
+      "entry": "walk, unproject, collector and ruler",
+      "consult": "Handheld tracking, depth sampling, pose changes, XR permissions, session resets and scan limits.",
+      "uses": [],
+      "rule": "Use a single local reference and tracked metric observations. Stop on reference reset. Retain no images."
+    },
+    "iphone": {
+      "files": ["ios/SightMeasure.swift", "ios/SightMeasure.xcodeproj/project.pbxproj", "ios/README.md", "ios/example.json"],
+      "entry": "Open SightMeasure.xcodeproj. MeasureModel.mark and Snapshot. Read ios/README.md before testing.",
+      "consult": "Native ARKit plane hits, iPhone permissions, endpoint measurement, signing or point export.",
+      "uses": [],
+      "rule": "Keep both endpoints in one tracked session. Export points only by user action. Do not share camera frames or infer a route."
+    },
+    "release": {
+      "files": ["loader.php", "public.php", "test_loader.py", "site-release.json", "build_release.py", "project.json", "build_project.py", "README.md", "LESSONS_LEARNED.md", ".gitignore"],
+      "entry": "loader.php, build_release.py and site-release.json, build_project.py build, public.php",
+      "consult": "New runtime file, installer, shared build, public documentation or deployment.",
+      "uses": ["runtime"],
+      "rule": "Ship matching files, review generated public text and keep private evidence out of Git."
+    },
+    "architecture": {
+      "files": ["READ_FIRST.md", "AGENTS.md", "PROJECT_RULES.md", "docs/INTERFACES.md", "docs/ROOMS.md", "islands.json", "islands.py"],
+      "entry": "READ_FIRST.md and islands.py",
+      "consult": "New island, external repository, dependencies, shared safety rules or a change of data ownership.",
+      "uses": [],
+      "rule": "Read both ends of every affected contract. Register new files and document any migration."
+    }
+  }
+}

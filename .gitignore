@@ -1,2 +1,9 @@
 __pycache__/
 sight-by-sound-*.zip
+room-survey*.json
+sight-by-sound-rooms*.json
+sbs-points*.json
+sbs-estimate*.json
+ios/**/xcuserdata/
+ios/**/*.xcworkspace/
+ios/DerivedData/
