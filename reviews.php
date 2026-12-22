@@ -1,0 +1,224 @@
+<?php
+/**
+ * Sight by Sound private review library. Install beside loader.php.
+ * Uses the existing installer PIN hash, with a separate, expiring admin session.
+ */
+declare(strict_types=1);
+ini_set('display_errors','0');
+umask(0077);
+header('Cache-Control: private, no-store, max-age=0');
+header('Referrer-Policy: no-referrer');
+header('X-Content-Type-Options: nosniff');
+header('X-Robots-Tag: noindex, nofollow, noarchive');
+header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox");
+header('Content-Type: application/json; charset=utf-8');
+const LIMIT = 180 * 1048576;
+const TOTAL = 1024 * 1048576;
+const LINK_SECONDS = 7 * 86400;
+
+function respond(array $data, int $status=200): never {
+    http_response_code($status);
+    echo json_encode($data, JSON_THROW_ON_ERROR);
+    exit;
+}
+function reject(string $why, int $status=400): never {
+    respond(['error'=>$why],$status);
+}
+function readMeta(string $file): array {
+    return json_decode(file_get_contents($file),true,12,JSON_THROW_ON_ERROR);
+}
+function writeMeta(string $file, array $row): void {
+    $json=json_encode($row, JSON_THROW_ON_ERROR);
+    $tmp=$file.'.tmp';
+    if(file_put_contents($tmp,$json,LOCK_EX)!==strlen($json) || !rename($tmp,$file)){
+        @unlink($tmp);
+        reject('Cannot save library details.',500);
+    }
+}
+function listing(string $dir): array {
+    $rows=[];
+    foreach(glob($dir.'/*.json') as $file){
+        $row=readMeta($file);
+        unset($row['linkHash']);
+        $rows[]=$row;
+    }
+    usort($rows,fn($a,$b)=>$b['saved']<=>$a['saved']);
+    return $rows;
+}
+function inspectArchive(string $path): array {
+    $zip=new ZipArchive();
+    if ($zip->open($path,ZipArchive::RDONLY)!==true || $zip->numFiles!==6) reject('Expected a native review ZIP.');
+    $seen=[];
+    for($i=0;$i<6;$i++){
+        $s=$zip->statIndex($i);
+        $name=$s['name'];
+        if(!preg_match('/^(?:(session|tracking|performance|tapping|errors)\.json|video\.(webm|mp4))$/D',$name)
+            || isset($seen[$name]) || $s['comp_method']!==ZipArchive::CM_STORE || $s['size']<1 ||
+            $s['size']>(str_starts_with($name,'video.')?128:32)*1048576) reject('Unsupported review entry.');
+        $seen[$name]=true;
+    }
+    if(isset($seen['video.webm'])===isset($seen['video.mp4']))reject('Expected one recorded video.');
+    $webm=isset($seen['video.webm']);
+    $head=$zip->getFromName($webm?'video.webm':'video.mp4',12);
+    if(!$head || ($webm ? substr($head,0,4)!=="\x1a\x45\xdf\xa3" : substr($head,4,4)!=='ftyp'))reject('Invalid video.');
+    $raw=$zip->getFromName('session.json');
+    if(!$raw || strlen($raw)>1048576) reject('Session metadata missing or too large.');
+    $s=json_decode($raw,true,32);
+    if(!is_int($s['build']??null) || !in_array($s['source']??'', ['phone','replay'], true) ||
+        !is_array($s['impacts']??[]) || count($s['impacts']??[])>500 ||
+        ($s['coordinates']['width']??0)!==160 || ($s['coordinates']['height']??0)!==120)reject('Invalid session metadata.');
+    $zip->close();
+    return ['build'=>$s['build'],'impacts'=>count($s['impacts']??[]),'source'=>$s['source']];
+}
+function streamArchive(string $path,$lock): never {
+    $fp=fopen($path,'rb');
+    if(!$fp)reject('Recording unavailable.',404);
+    $size=fstat($fp)['size'];
+    flock($lock,LOCK_UN);
+    header('Content-Type: application/zip');
+    header('Content-Disposition: attachment; filename="sight-by-sound-review.zip"');
+    header('Content-Length: '.$size);
+    fpassthru($fp);
+    exit;
+}
+
+try {
+    $local=PHP_SAPI==='cli-server' && in_array($_SERVER['REMOTE_ADDR']??'', ['127.0.0.1','::1'],true);
+    if(!$local && (empty($_SERVER['HTTPS']) || $_SERVER['HTTPS']==='off') &&
+        ($_SERVER['HTTP_X_FORWARDED_PROTO']??'')!=='https')reject('HTTPS required.',403);
+    $root=realpath($_SERVER['DOCUMENT_ROOT']??'');
+    if(!$root || $root==='/')reject('Private storage unavailable.',503);
+    $base=dirname($root).'/sight-by-sound-'.substr(hash('sha256',__DIR__),0,12);
+    $pinFile=$base.'/loader_pin.php';
+    if(is_link($base) || !is_file($pinFile) || is_link($pinFile))reject('Set the installer PIN first.',503);
+    if(!class_exists('ZipArchive'))reject('The PHP ZIP extension is required.',503);
+    $dir=$base.'/reviews';
+    if(is_link($dir) || (!is_dir($dir) && !mkdir($dir,0700) && !is_dir($dir)))reject('Private storage unavailable.',503);
+    $op=$_GET['op']??'status';
+    $post=$_SERVER['REQUEST_METHOD']==='POST';
+    if(!$post && ($op!=='status' || $_SERVER['REQUEST_METHOD']!=='GET'))reject('POST required.',405);
+    if(($_SERVER['HTTP_SEC_FETCH_SITE']??'')==='cross-site')reject('Same-site requests only.',403);
+    $id=$_GET['id']??'';
+    if(!is_string($id) || ($id!=='' && !preg_match('/^[a-f0-9]{32}$/D',$id)))reject('Invalid recording.');
+    $name=$dir.'/'.$id;
+    if($op!=='shared'){
+        $sessions=$base.'/review-sessions';
+        if(is_link($sessions) || (!is_dir($sessions) && !mkdir($sessions,0700) && !is_dir($sessions)))
+            reject('Session storage unavailable.',503);
+        session_save_path($sessions);
+        ini_set('session.save_handler','files');
+        ini_set('session.gc_probability','1');
+        ini_set('session.gc_divisor','100');
+        ini_set('session.gc_maxlifetime','1800');
+        session_name('SBSREVIEWS');
+        ini_set('session.use_strict_mode','1');
+        session_set_cookie_params(['path'=>rtrim(dirname($_SERVER['SCRIPT_NAME']),'/').'/',
+            'httponly'=>true,'secure'=>!$local,'samesite'=>'Strict']);
+        if(!session_start())reject('Cannot create a private session.',503);
+        $pin=include $pinFile;
+        if(empty($pin['hash']))reject('Installer PIN unavailable.',503);
+        if(($_SESSION['seen']??0)<time()-1800 || ($_SESSION['version']??'')!==$pin['hash']){
+            $_SESSION=['csrf'=>bin2hex(random_bytes(24)),'version'=>$pin['hash']];
+        }
+        $_SESSION['seen']=time();
+        if($post && !hash_equals($_SESSION['csrf'],$_SERVER['HTTP_X_SBS_CSRF']??''))reject('Session expired. Reopen Admin.',403);
+        if($op==='logout'){
+            $_SESSION=[];
+            session_destroy();
+            respond(['signedIn'=>false]);
+        }
+        if($op==='login'){
+            $guard=fopen($base.'/update.lock','c');
+            if(!$guard || !flock($guard,LOCK_EX))reject('Login unavailable.',503);
+            $rate=$base.'/review-attempts.json';
+            $tries=is_file($rate)?readMeta($rate):[];
+            $tries=array_values(array_filter($tries,fn($t)=>$t>time()-900));
+            if(count($tries)>=8 || ($pin['locked_until']??0)>time())reject('Too many attempts. Try later.',429);
+            $given=$_POST['pin']??'';
+            if(!is_string($given) || !preg_match('/^[0-9]{6,12}$/D',$given) || !password_verify($given,$pin['hash'])){
+                $tries[]=time();
+                writeMeta($rate,$tries);
+                reject('Incorrect PIN.',401);
+            }
+            writeMeta($rate,[]);
+            flock($guard,LOCK_UN);
+            session_regenerate_id(true);
+            $_SESSION['signedIn']=true;
+            $_SESSION['csrf']=bin2hex(random_bytes(24));
+        }
+        $signed=!empty($_SESSION['signedIn']);
+        $csrf=$_SESSION['csrf'];
+        session_write_close();
+        if(!$signed && $op==='status')respond(['signedIn'=>false,'csrf'=>$csrf]);
+        if(!$signed)reject('Sign in to Admin first.',401);
+    }
+
+    $lock=fopen($dir.'/library.lock','c');
+    if(!$lock || !flock($lock,LOCK_EX))reject('Library unavailable.',503);
+    if($op==='status' || $op==='login')respond(['signedIn'=>true,'csrf'=>$csrf,'reviews'=>listing($dir)]);
+    if($op==='begin'){
+        $size=filter_input(INPUT_GET,'size',FILTER_VALIDATE_INT);
+        if(!$size || $size<1 || $size>LIMIT)reject('Review too large.',413);
+        $used=0;
+        foreach(glob($dir.'/*.zip') as $file)$used+=filesize($file);
+        foreach(glob($dir.'/*.part') as $file){
+            if(filemtime($file)<time()-3600){@unlink($file);@unlink($file.'.size');}
+            else $used+=(int)file_get_contents($file.'.size');
+        }
+        if($used+$size>TOTAL)reject('Library full. Delete old recordings before saving more.',507);
+        $id=bin2hex(random_bytes(16));
+        $part=$dir.'/'.$id.'.part';
+        if(!touch($part) || !file_put_contents($part.'.size',(string)$size))reject('Cannot start upload.',500);
+        respond(['id'=>$id]);
+    }
+    if(!$id)reject('Missing recording.');
+    $part=$name.'.part';
+    if($op==='cancel'){
+        @unlink($part);@unlink($part.'.size');
+        respond(['ok'=>true]);
+    }
+    if($op==='chunk' || $op==='finish'){
+        if(!is_file($part))reject('Upload expired. Try again.',409);
+        $offset=filesize($part);
+        $limit=(int)file_get_contents($part.'.size');
+        if($op==='chunk'){
+            if((string)$offset!==($_GET['offset']??''))reject('Upload out of sequence.',409);
+            $data=file_get_contents('php://input',false,null,0,1048577);
+            $length=strlen($data);
+            if(!$length || $length>1048576 || $offset+$length>$limit)reject('Invalid upload size.',413);
+            if(file_put_contents($part,$data,FILE_APPEND)!==$length)reject('Upload failed.',500);
+            respond(['offset'=>$offset+$length]);
+        }
+        if($offset!==$limit)reject('Upload incomplete.',409);
+        $row=inspectArchive($part);
+        $row+=['id'=>$id,'size'=>$limit,'saved'=>time(),'expires'=>0];
+        if(!rename($part,$name.'.zip'))reject('Cannot save recording.',500);
+        @unlink($part.'.size');
+        writeMeta($name.'.json',$row);
+        respond(['review'=>$row]);
+    }
+    $meta=$name.'.json';
+    if(!is_file($meta) || !is_file($name.'.zip'))reject('Recording unavailable or link expired.',404);
+    $row=readMeta($meta);
+    if($op==='shared'){
+        $token=$_SERVER['HTTP_X_SBS_LINK']??'';
+        if($row['expires']<=time() || !hash_equals($row['linkHash']??'',hash('sha256',$token)))
+            reject('Recording unavailable or link expired.',404);
+        streamArchive($name.'.zip',$lock);
+    }
+    if($op==='download')streamArchive($name.'.zip',$lock);
+    if($op==='delete'){
+        if(!unlink($name.'.zip') || !unlink($meta))reject('Cannot delete recording.',500);
+        respond(['ok'=>true]);
+    }
+    if($op==='share' || $op==='revoke'){
+        $token=$op==='share'?bin2hex(random_bytes(32)):'';
+        $row['expires']=$token?time()+LINK_SECONDS:0;
+        $row['linkHash']=$token?hash('sha256',$token):'';
+        writeMeta($meta,$row);
+        respond(['token'=>$token,'expires'=>$row['expires']]);
+    }
+    reject('Unknown action.');
+} catch(Throwable $error) {
+    reject('Library operation failed. Check server storage and PHP configuration.',500);
+}
