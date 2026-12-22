@@ -145,9 +145,25 @@
         "Local Chromium 156 replayed both public Intel clips through the camera input. In the 27-second hallway run (181 detector updates), centre taps arrived at 7.76 and 8.78 s for the first approach. The early warning miss persists. The empty interval was quiet. For the pair, eight taps from 21.26 to 24.86 s switched between centre, right and left. The overhead retreat from 12 to 22 s produced no taps in 67 updates. No false taps were observed during those empty and retreat intervals.",
         "These clips have no synchronised phone poses or metric depth. The point page runs separately from warning taps. Synthetic camera poses and depth returns exercised handheld projection, tracking loss, sparse hits, session reset and persistence. Physical accuracy, heading changes during walking, outdoor range and drift remain unverified. Use seated, supervised tests first."
       ]
+    },
+    {
+      "heading": "Build 26 laptop estimates",
+      "items": [
+        "The public scikit-image coffee photograph produced a cropped dining table (0.61) and cup (0.48). Dropping every score below 0.50 hid the cup. The lab now marks this label tentative. It supplied no table scale because of the low score and missing edges. A two-plane synthetic translation test changed existing point coordinates, while repeated stationary views did not earn parallax credit. These are software checks, not evidence of physical accuracy.",
+        "A 61-second local reanalysis of the Intel hallway video accepted 161 of 173 sampled mapping frames in one run. A simulated paired stream with a stationary photograph recovered the same view after pause and resume. Neither test measured a walking phone trajectory. The separate warning regression on Chromium 156 scheduled centre taps at 6.27, 7.79 and 8.85 s in the first approach. The empty interval was quiet. Seven taps from 22.05 to 24.88 s switched between centre, right and left for the pair. The 12–22 s retreat clip produced no taps. The late first warning remains unresolved. A mapping match says nothing about a safe route."
+      ]
     }
   ],
   "implementation": [
+    {
+      "heading": "Live laptop mapping",
+      "items": [
+        "In Laptop lab → Live point map, choose Open photo for a first estimate from a JPEG, PNG or WebP. For a paired phone choose Map analysis feed, wait for the depth worker and start analysis. You can also start mapping during analysis or before Reanalyse video. Use Object boxes mode to include labels. Hold the phone naturally. No corner marks, room dimensions or tripod are required.",
+        "The laptop uses the first view as its origin. It tries to estimate the camera position by matching visual features in later views. Dim points are provisional. A different viewing angle with enough sideways movement can revise their 3D positions. A lost match freezes the map. Return to a familiar view. A turn in place cannot determine true distances.",
+        "The map uses relative units (u). A likely cup near a table may produce a conditional span estimate using an assumed cup height range. Object identity, table contact and true dimensions remain uncertain. The estimate never changes the tap logic. Keep tests supervised and seated.",
+        "Use Pause updates to keep the current live map in memory, Stop mapping to release the tracking data and Download estimate to inspect a snapshot later in Point map. Clear removes the page's copy. Download before starting a new map. Snapshots stay separate from recordings and measured plans. See detector and mapping contracts."
+      ]
+    },
     {
       "heading": "Handheld point map",
       "items": [
@@ -187,7 +203,7 @@
       "items": [
         "After stopping a recording on either device, use Save to Admin or share by link on the laptop. Sign in with the site installer PIN. Save privately stores one copy in the library. Save & create link also grants read access to that recording. Select Copy link and paste the full URL into a private chat. Never send the PIN. The link opens the recorded decisions and lets the recipient download the original video, tracking, tapping, error and performance logs, session details, note and impact markers. The room map stays in its own browser.",
         "Open Admin to review, download or delete recordings. Stop live analysis before watching. Anyone with a link can access that recording for seven days. The link is shown when created. Replace link invalidates the previous URL. Revoke link makes the recording private again. These actions cannot recall copies already downloaded. Sign out when finished. Sessions expire after 30 minutes of inactivity.",
-        "The site owner installs reviews.php once beside loader.php over HTTPS on PHP 8.1+ with ZipArchive, after setting the installer PIN. The installer only updates the eleven browser files. The endpoint saves recordings outside the document root and keeps them until the admin deletes them. The library limit is 1 GiB, including space reserved for pending uploads. The next upload cleans up partial uploads idle for more than an hour. Each review can contain up to 128 MiB of video in a 180 MiB package. Use a strong unique PIN and restrict access to the installer. Keep the storage folder and server backups private."
+        "The site owner installs reviews.php once beside loader.php over HTTPS on PHP 8.1+ with ZipArchive, after setting the installer PIN. The installer only updates the thirteen browser files. The endpoint saves recordings outside the document root and keeps them until the admin deletes them. The library limit is 1 GiB, including space reserved for pending uploads. The next upload cleans up partial uploads idle for more than an hour. Each review can contain up to 128 MiB of video in a 180 MiB package. Use a strong unique PIN and restrict access to the installer. Keep the storage folder and server backups private."
       ]
     },
     {
@@ -230,7 +246,7 @@
     {
       "heading": "Browser prototype",
       "items": [
-        "Run python3 -m http.server 3000 --bind 127.0.0.1 from the checkout and open http://localhost:3000 on that computer. For a phone, serve index.html, app.js, motion.js, room-map.js, world-map.js, xr-survey.js, review-zip.js, handheld.js, point-map.html, point-map.js and point-view.js over HTTPS with JavaScript MIME types for .js. Motion, tapping and edge tracking need no downloads beyond the site files. Run node --test *.mjs for synthetic checks.",
+        "Run python3 -m http.server 3000 --bind 127.0.0.1 from the checkout and open http://localhost:3000 on that computer. For a phone, serve index.html, app.js, motion.js, room-map.js, world-map.js, xr-survey.js, review-zip.js, handheld.js, point-map.html, point-map.js, point-view.js, lab-map.js and reconstruction.js over HTTPS with JavaScript MIME types for .js. Motion, tapping and edge tracking need no downloads beyond the site files. Run node --test *.mjs for synthetic checks.",
         "Stay seated. Hold the back camera about 45° below horizontal and aim at the floor ahead. The app assumes this orientation and does not measure tilt. Pair stereo headphones, disable mono mixing, start at low volume and test each direction. Move the simulated growth slider during a test. Stop ends playback and releases the camera. For camera testing, hold the phone steady facing a helper moving a familiar object such as a backpack toward the rear camera. Leave the page visible.",
         "The default diagnostic display includes a fixed guide and a live decision reason. Open Overlay key and decision log to inspect the last 100 changes and requested taps, even after Stop. These local entries are cleared on reload. IDs follow nearby outlines and can change or swap. After starting the camera, choose Full screen to enlarge the preview. The app preserves the whole frame and uses the browser viewport when native full screen is unavailable. Select the top-right × to stop the camera and return to setup.",
         "White boxes are new. Green means little change in the image, yellow means movement or a size change, and thick red boxes indicate growth in the selected warning zone. Camera movement can affect every colour. Red cannot confirm a collision. Run python test_video.py URL path/to/video.mp4 --fullscreen to check alignment during a recorded replay."
@@ -284,6 +300,7 @@
     "Island index": "https://raw.githubusercontent.com/efrgdgr0024345/sight-by-sound/main/islands.json",
     "Shared interface rules": "https://github.com/efrgdgr0024345/sight-by-sound/blob/main/docs/INTERFACES.md",
     "World map contract": "https://github.com/efrgdgr0024345/sight-by-sound/blob/main/docs/WORLD_MAP.md",
+    "Laptop mapping contracts": "https://github.com/efrgdgr0024345/sight-by-sound/blob/main/docs/RECONSTRUCTION.md",
     "Point map and handheld scans": "https://github.com/efrgdgr0024345/sight-by-sound/blob/main/docs/POINTS.md",
     "Room integration": "https://github.com/efrgdgr0024345/sight-by-sound/blob/main/docs/ROOMS.md",
     "Project rules": "https://github.com/efrgdgr0024345/sight-by-sound/blob/main/PROJECT_RULES.md",

@@ -77,6 +77,12 @@ Local Chromium 156 replayed both public Intel clips through the camera input. In
 
 These clips have no synchronised phone poses or metric depth. The point page runs separately from warning taps. Synthetic camera poses and depth returns exercised handheld projection, tracking loss, sparse hits, session reset and persistence. Physical accuracy, heading changes during walking, outdoor range and drift remain unverified. Use seated, supervised tests first.
 
+## Build 26 laptop estimates
+
+The public [scikit-image coffee photograph](https://github.com/scikit-image/scikit-image/blob/v0.22.0/skimage/data/coffee.png) produced a cropped dining table (0.61) and cup (0.48). Dropping every score below 0.50 hid the cup. The lab now marks this label tentative. It supplied no table scale because of the low score and missing edges. A two-plane synthetic translation test changed existing point coordinates, while repeated stationary views did not earn parallax credit. These are software checks, not evidence of physical accuracy.
+
+A 61-second local reanalysis of the Intel hallway video accepted 161 of 173 sampled mapping frames in one run. A simulated paired stream with a stationary photograph recovered the same view after pause and resume. Neither test measured a walking phone trajectory. The separate warning regression on Chromium 156 scheduled centre taps at 6.27, 7.79 and 8.85 s in the first approach. The empty interval was quiet. Seven taps from 22.05 to 24.88 s switched between centre, right and left for the pair. The 12–22 s retreat clip produced no taps. The late first warning remains unresolved. A mapping match says nothing about a safe route.
+
 ## Reproduce the test
 
 The [replay script](test_video.py) uses Chromium and Python Playwright. It holds the opening frame during model loading, then plays the selected segment at normal speed through a canvas camera stream. The deployed detector and tapping code run unchanged. The script observes the overlay statistics and Web Audio starts. It does not measure Bluetooth latency. Use public footage on a trusted page only.

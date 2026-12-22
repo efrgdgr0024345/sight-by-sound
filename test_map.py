@@ -10,11 +10,12 @@ from playwright.sync_api import sync_playwright
 with sync_playwright() as pw:
     b=pw.chromium.launch(executable_path=shutil.which('chromium'))
     p=b.new_page(viewport={'width':1200,'height':900})
+    mapping='--map-feed' in sys.argv
     errors=[]
     p.on('pageerror',lambda e:errors.append(str(e)))
     p.set_default_timeout(12000)
-    p.goto(sys.argv[1]+'?laboratory&v=25')
-    p.get_by_text('Build 25 · Current',exact=True).wait_for()
+    p.goto(sys.argv[1]+'?laboratory&v=26')
+    p.get_by_text('Build 26 · Current',exact=True).wait_for()
     p.click('#mapLink')
     for selector,value in [('roomName','Test room'),('roomWidth','5'),('roomLength','4')]:
         p.fill('#'+selector,value)
@@ -73,9 +74,21 @@ with sync_playwright() as pw:
             node.onload()
           }
         }""",'data:image/jpeg;base64,'+photo)
+        if mapping:
+            p.click('#sceneLink')
+            p.click('#mapStart')
+            p.wait_for_function("document.querySelector('#mapProgress').textContent.includes('Ready')",timeout=80000)
         p.click('#pairButton')
         p.click('#labStart')
         p.wait_for_selector('#recordClip:enabled',timeout=32000)
+        if mapping:
+            p.wait_for_function("document.querySelector('#mapQuality').textContent.includes('live ·')",timeout=30000)
+            p.wait_for_function("document.querySelector('#mapProgress').textContent.includes('Comparing views')")
+            p.click('#mapPause')
+            assert 'Paused' in p.inner_text('#mapProgress')
+            p.click('#mapPause')
+            p.wait_for_function("document.querySelector('#mapProgress').textContent.includes('Comparing views')")
+            print('Live map, pause and same-view recovery passed',p.inner_text('#mapQuality'))
         p.click('#recordClip')
         p.check('#rememberItems')
         p.click('#floorSetup summary')
@@ -98,8 +111,12 @@ with sync_playwright() as pw:
         with zipfile.ZipFile(event.value.path()) as z:
             boxes=[box for row in json.loads(z.read('tracking.json')) for box in row['boxes']]
             assert any(box.get('name') and box.get('confidence') for box in boxes)
+            assert all(b'sbs.estimate' not in z.read(f) for f in z.namelist() if f.endswith('.json'))
             assert all(b'Test room' not in z.read(f) for f in z.namelist() if f.endswith('.json'))
         p.click('#stop')
+        if mapping:
+            assert 'Paused' in p.inner_text('#mapProgress')
+            p.click('#mapStop')
         assert 'No alignment' in p.inner_text('#floorStatus')
         print('Object names, scores, calibrated estimate, separate map storage and alignment reset passed')
     assert not errors,errors

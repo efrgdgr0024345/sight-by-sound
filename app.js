@@ -1,4 +1,4 @@
-import {floorProjection,boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=25'
+import {floorProjection,boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=26'
 const $=s=>document.querySelector(s)
 const video=$('#field video'), status=$('#status'), volume=$('#volume'), growth=$('#growth')
 const zones=[...document.querySelectorAll('.zone')]
@@ -307,18 +307,22 @@ function loadModel(){
 }
 const input=document.createElement('canvas')
 const inputCtx=input.getContext('2d',{alpha:false})
+function detectObjects(model,source,mirror=false){
+  const width=source.width,height=source.height
+  const sx=W/width,sy=H/height
+  return model.detect(source).detections.map(({boundingBox:b,categories})=>{
+    const x=(b.originX+b.width/2)*sx
+    return {kind:categories[0].categoryName,score:categories[0].score,x:mirror?W-x:x,
+      y:(b.originY+b.height/2)*sy,w:b.width*sx,h:b.height*sy}
+  })
+}
 function objectBoxes(model,mirror){
   // Bound inference textures even when a phone supplies a high-resolution feed.
   const scale=Math.min(1,480/Math.max(video.videoWidth,video.videoHeight))
   const width=Math.round(video.videoWidth*scale),height=Math.round(video.videoHeight*scale)
   if(input.width!==width || input.height!==height){input.width=width;input.height=height}
   inputCtx.drawImage(video,0,0,width,height)
-  const sx=W/width,sy=H/height
-  return model.detect(input).detections.map(({boundingBox:b,categories})=>{
-    const x=(b.originX+b.width/2)*sx
-    return {kind:categories[0].categoryName,score:categories[0].score,x:mirror?W-x:x,
-      y:(b.originY+b.height/2)*sy,w:b.width*sx,h:b.height*sy}
-  })
+  return detectObjects(model,input,mirror)
 }
 
 async function start(side,compare=false,replay=false){
@@ -737,7 +741,7 @@ function startDepth(){
     $('#depthState').textContent='Depth unavailable. Motion and edges still active.'
   }
   try{
-    worker=new Worker(new URL('./motion.js?v=25',import.meta.url),{type:'module'})
+    worker=new Worker(new URL('./motion.js?v=26',import.meta.url),{type:'module'})
     $('#depthState').textContent='Loading depth model and runtime…'
     watchdog=setTimeout(fail,90000)
     worker.onerror=fail
@@ -834,7 +838,7 @@ $('#clear').onclick=()=>$('#events').replaceChildren()
 
 // Compare the loaded modules with this page, then check the live HTML.
 // Leave any camera session running until the user chooses to reload.
-const appBuild=25
+const appBuild=26
 async function checkBuild(){
   const version=$('#version')
   if(String(appBuild)!==document.documentElement.dataset.build || appBuild!==motionBuild){
@@ -869,7 +873,7 @@ function download(blob,name){
 // Optional map code must never block the camera, tapping or review routes.
 let rooms
 if(!sender && !params.has('project') && !params.has('review')){
-  import('./room-map.js?v=25').then(({createRoomMap})=>{
+  import('./room-map.js?v=26').then(({createRoomMap})=>{
     rooms=createRoomMap({download,video,W,H,floorProjection,lab,
       live:()=>cameraActive && !replaying,stop})
     for(const link of [$('#mapLink'),$('#surveyLink')]){
@@ -881,7 +885,7 @@ if(!sender && !params.has('project') && !params.has('review')){
       $("#roomMap").scrollIntoView()
     }
   }).catch(()=>{
-    $('#mapStorage').textContent='Map unavailable. Check that all Build 25 files are installed.'
+    $('#mapStorage').textContent='Map unavailable. Check that all Build 26 files are installed.'
     $('#roomMap').hidden=false
     $('#newRoom').hidden=$('#lookup').hidden=true
   })
@@ -1401,6 +1405,10 @@ function createStudio(){
   const review=$('#reviewClip'),saveReview=$('#saveReview'),openReview=$('#openReview')
   const reviewState=$('#reviewState'),note=$('#reviewNote')
   const history=createHistory()
+  let mapper
+  import('./lab-map.js?v=26').then(({createLabMap})=>{
+    mapper=createLabMap({photoBoxes:async image=>detectObjects(await loadModel(),image),download})
+  }).catch(()=>{$('#sceneLink').textContent='Live map unavailable'})
   const impactStatus=$('#impactStatus')
   impactTarget(field,point=>mark({point},true))
   inputFile.type=openReview.type='file'
@@ -1684,7 +1692,7 @@ function createStudio(){
         files.push(['video.'+selected.ext,selected.blob])
         if(selected.recorded && current.source==='replay' && !original)addLogs(selected.recorded,'original/')
       }
-      const {diagnosticZip}=await import('./review-zip.js?v=25')
+      const {diagnosticZip}=await import('./review-zip.js?v=26')
       const zip=await diagnosticZip(files)
       if(upload){
         output.textContent='Review prepared for Admin.'
@@ -1746,6 +1754,7 @@ function createStudio(){
       if(!viewer.classList.contains('expanded'))viewer.scrollIntoView({block:'nearest'})
     },
     end(message){
+      mapper?.end()
       rooms?.reset()
       revision++
       finishRecording()
@@ -1780,6 +1789,8 @@ function createStudio(){
           $('#mapStorage').textContent='Room memory stopped. Live detection is still running.'
         }
       }
+      // Use the exact pixels sent to object detection, including on replay.
+      mapper?.offer(objects?input:canvas,objects?tracked:[],video.videoWidth/video.videoHeight,replaying?'replay':'live')
       run.tracking.push({...timestamp,mode:mode.value,processingMs:round(ms),points:points.length,
         sourceWidth:video.videoWidth,sourceHeight:video.videoHeight,overlayShown:$('#show').checked,
         marks:timestamp.videoMs==null?undefined:points.map(p=>[round(p.x+p.dx),round(p.y+p.dy)]),
@@ -1800,7 +1811,7 @@ function createStudio(){
 }
 
 async function readReview(file){
-  const archive=await import('./review-zip.js?v=25')
+  const archive=await import('./review-zip.js?v=26')
   return archive.readReview(file,{W,H,boxColours})
 }
 

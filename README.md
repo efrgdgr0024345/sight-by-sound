@@ -6,6 +6,16 @@ See [Project rules 1.2](PROJECT_RULES.md) for the agreed design and release crit
 
 [Lessons learned and recorded video tests](LESSONS_LEARNED.md)
 
+## Live laptop mapping
+
+In **Laptop lab → Live point map**, choose **Open photo** for a first estimate from a JPEG, PNG or WebP. For a paired phone choose **Map analysis feed**, wait for the depth worker and start analysis. You can also start mapping during analysis or before **Reanalyse video**. Use Object boxes mode to include labels. Hold the phone naturally. No corner marks, room dimensions or tripod are required.
+
+The laptop uses the first view as its origin. It tries to estimate the camera position by matching visual features in later views. Dim points are provisional. A different viewing angle with enough sideways movement can revise their 3D positions. A lost match freezes the map. Return to a familiar view. A turn in place cannot determine true distances.
+
+The map uses relative units (u). A likely cup near a table may produce a conditional span estimate using an assumed cup height range. Object identity, table contact and true dimensions remain uncertain. The estimate never changes the tap logic. Keep tests supervised and seated.
+
+Use **Pause updates** to keep the current live map in memory, **Stop mapping** to release the tracking data and **Download estimate** to inspect a snapshot later in Point map. **Clear** removes the page's copy. Download before starting a new map. Snapshots stay separate from recordings and measured plans. See [detector and mapping contracts](docs/RECONSTRUCTION.md).
+
 ## Handheld point map
 
 Open **Point map** from the main page. On a compatible WebXR phone over HTTPS, choose **Start handheld scan**. Hold the phone normally and change its angle as you look down, forward or up. No tripod, measured floor or marked corners are needed for this mode. Use a sighted helper for supervised testing. This page runs separately from tapping.
@@ -36,7 +46,7 @@ For a two-browser test, run `python test_pair.py URL hallway.webm` with Playwrig
 
 ### Recording and review
 
-1. In the [laptop lab](https://easyai.com.au/sightBYsound/index.html?laboratory&v=25), start phone analysis. Choose **Start recording** on either device. Look for **Recording on laptop** and the elapsed time on the phone. Choose **Stop recording** on either device. The phone controls one recorder on the laptop through the verified pairing connection. The phone sends no recordings to chat. Recording stops at about three minutes, 96 MiB or the end of analysis, whichever comes first. The video contains no microphone, taps or burned-in overlay.
+1. In the [laptop lab](https://easyai.com.au/sightBYsound/index.html?laboratory&v=26), start phone analysis. Choose **Start recording** on either device. Look for **Recording on laptop** and the elapsed time on the phone. Choose **Stop recording** on either device. The phone controls one recorder on the laptop through the verified pairing connection. The phone sends no recordings to chat. Recording stops at about three minutes, 96 MiB or the end of analysis, whichever comes first. The video contains no microphone, taps or burned-in overlay.
 2. When the phone says **Clip ready on laptop**, enter a short note on the laptop about the scene, approximate time and any unexpected feedback. Choose **Save to Admin or share by link** or **Save review ZIP** before leaving the page. Both keep video and the original evidence together. **Save video only** omits the evidence. The laptop holds one clip in memory. Choose **Clear clip** on the laptop after saving to enable a new recording. If the phone loses the control connection, check the laptop before assuming recording has stopped. Disconnecting the video stream ends recording and the laptop finalises any footage received.
 3. Choose **Review original** or **Open a saved review ZIP**. This stops live analysis. Disconnect separately to stop phone sharing. Use half or quarter speed, previous and next analysed frames and previous and next tap. **Hear taps** plays a reduced-volume simulation of direction, frequency and duration. The original video stays muted. The viewer draws the logged boxes, zones and available feature points over the footage. This is a reconstruction and cannot establish physical headphone delivery. It omits the optional depth heatmap.
 4. **Reanalyse video** runs the current detector on the same footage with the current settings. It can produce different results. **Export diagnostic session** saves the latest log without video by default. Selecting **Include video in ZIP** after reanalysis includes the original log under `original/` when available. The historical viewer prefers that log. It can also open native video ZIPs from Builds 17–19, which have fewer overlay details.
@@ -46,9 +56,9 @@ For a two-browser test, run `python test_pair.py URL hallway.webm` with Playwrig
 
 After stopping a recording on either device, use **Save to Admin or share by link** on the laptop. Sign in with the site installer PIN. **Save privately** stores one copy in the library. **Save & create link** also grants read access to that recording. Select **Copy link** and paste the full URL into a private chat. Never send the PIN. The link opens the recorded decisions and lets the recipient download the original video, tracking, tapping, error and performance logs, session details, note and impact markers. The room map stays in its own browser.
 
-Open [Admin](https://easyai.com.au/sightBYsound/index.html?laboratory&admin&v=25) to review, download or delete recordings. Stop live analysis before watching. Anyone with a link can access that recording for seven days. The link is shown when created. **Replace link** invalidates the previous URL. **Revoke link** makes the recording private again. These actions cannot recall copies already downloaded. Sign out when finished. Sessions expire after 30 minutes of inactivity.
+Open [Admin](https://easyai.com.au/sightBYsound/index.html?laboratory&admin&v=26) to review, download or delete recordings. Stop live analysis before watching. Anyone with a link can access that recording for seven days. The link is shown when created. **Replace link** invalidates the previous URL. **Revoke link** makes the recording private again. These actions cannot recall copies already downloaded. Sign out when finished. Sessions expire after 30 minutes of inactivity.
 
-The site owner installs [reviews.php](reviews.php) once beside loader.php over HTTPS on PHP 8.1+ with ZipArchive, after setting the installer PIN. The installer only updates the eleven browser files. The endpoint saves recordings outside the document root and keeps them until the admin deletes them. The library limit is 1 GiB, including space reserved for pending uploads. The next upload cleans up partial uploads idle for more than an hour. Each review can contain up to 128 MiB of video in a 180 MiB package. Use a strong unique PIN and restrict access to the installer. Keep the storage folder and server backups private.
+The site owner installs [reviews.php](reviews.php) once beside loader.php over HTTPS on PHP 8.1+ with ZipArchive, after setting the installer PIN. The installer only updates the thirteen browser files. The endpoint saves recordings outside the document root and keeps them until the admin deletes them. The library limit is 1 GiB, including space reserved for pending uploads. The next upload cleans up partial uploads idle for more than an hour. Each review can contain up to 128 MiB of video in a 180 MiB package. Use a strong unique PIN and restrict access to the installer. Keep the storage folder and server backups private.
 
 ### Mark an impact or near miss
 
@@ -94,7 +104,7 @@ Run `python test_library.py http://127.0.0.1:8071/ /tmp/example.zip` with a loca
 
 ## Browser prototype
 
-Run `python3 -m http.server 3000 --bind 127.0.0.1` from the checkout and open http://localhost:3000 on that computer. For a phone, serve index.html, app.js, motion.js, room-map.js, world-map.js, xr-survey.js, review-zip.js, handheld.js, point-map.html, point-map.js and point-view.js over HTTPS with JavaScript MIME types for .js. Motion, tapping and edge tracking need no downloads beyond the site files. Run `node --test *.mjs` for synthetic checks.
+Run `python3 -m http.server 3000 --bind 127.0.0.1` from the checkout and open http://localhost:3000 on that computer. For a phone, serve index.html, app.js, motion.js, room-map.js, world-map.js, xr-survey.js, review-zip.js, handheld.js, point-map.html, point-map.js, point-view.js, lab-map.js and reconstruction.js over HTTPS with JavaScript MIME types for .js. Motion, tapping and edge tracking need no downloads beyond the site files. Run `node --test *.mjs` for synthetic checks.
 
 Stay seated. Hold the back camera about 45° below horizontal and aim at the floor ahead. The app assumes this orientation and does not measure tilt. Pair stereo headphones, disable mono mixing, start at low volume and test each direction. Move the simulated growth slider during a test. Stop ends playback and releases the camera. For camera testing, hold the phone steady facing a helper moving a familiar object such as a backpack toward the rear camera. Leave the page visible.
 
@@ -146,7 +156,7 @@ The headphone panel shows the browser's default output name when available. **Ch
 
 1. Use a dedicated HTTPS folder with PHP 8.3, sessions, cURL, ZipArchive and outbound HTTPS to api.github.com and codeload.github.com. PHP needs write access to the site folder and permission to create a private directory one level above the document root.
 2. Restrict access to yourself before uploading [loader.php](loader.php). The first visitor can claim the PIN. Upload just that file, open it over HTTPS, and set a unique 6–12 digit PIN. Keep the installer restricted to administrators.
-3. Open index.html to test. The installer reads the public main branch and installs the eleven files listed in SITE_FILES. Before upgrading from Build 24 or earlier, manually replace the old loader.php so it knows about the additional modules. Sign out after use.
+3. Open index.html to test. The installer reads the public main branch and installs the thirteen files listed in SITE_FILES. Before upgrading from Build 25 or earlier, manually replace the old loader.php so it knows about the additional modules. Sign out after use.
 4. Reopen loader.php to compare files and choose Update. The loader itself must be updated manually. Before replacements, existing app files are backed up to a ZIP in the private sight-by-sound-* directory alongside the PIN hash. To roll back, restore those files manually from a trusted backup. Keep this directory private and preserve it when migrating hosts.
 
 The PHP installer runs on your web host. GitHub Pages can serve the static app directly but cannot execute PHP.

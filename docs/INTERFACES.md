@@ -29,6 +29,8 @@ For example, a new native phone pose provider involves world, rooms, the provide
 | Pairing ↔ studio | Verified video and tracking-v1 JSON. See attachTracking and phoneRecorder for polling, acknowledgements and expiry | Clear stale overlays and require fresh confirmation after disconnect |
 | Studio ↔ archive ↔ library | diagnosticZip takes name/Blob pairs. readReview takes a Blob and host W, H, boxColours. It returns blob and recorded. See [ZIP reader](../review-zip.js) and [Python reader](../review_session.py) | Reject invalid archives. Keep original logs distinct from reanalysis |
 | Live studio → rooms | [Sightings and lifecycle](ROOMS.md) | Disable memory on failure and continue live detection |
+| Studio → lab map → reconstruction | [sbs.observations/1](RECONSTRUCTION.md) with aligned detector boxes, pixels and optional relative depth | Skip busy frames and reject mixed sources |
+| Reconstruction → points | [sbs.estimate/1](RECONSTRUCTION.md) in arbitrary scene units | Freeze geometry on tracking loss. Never label estimates as metric points |
 | Handheld → points | [sbs.points/1](POINTS.md) in a single local frame | Skip untracked frames. End on reference reset |
 | Rooms and world → points | Selected room, metric surveys and plan-only records. Read-only adapter | Preserve missing heights and omit unmeasured pixels |
 | XR or external file → world → rooms | [sbs.survey/1](WORLD_MAP.md) | Reject incompatible surveys before mutating storage |

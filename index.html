@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-build="25">
+<html lang="en" data-build="26">
 <meta charset="utf-8">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -211,6 +211,15 @@ body.expanded{overflow:hidden}
 #historyImpact{color:#8b2727;font-weight:700}
 #roomMap{margin:18px auto;background:white;padding:18px;border:1px solid #afc4c0;border-radius:18px;overflow-wrap:anywhere}
 #roomMap summary{font-weight:750;cursor:pointer;padding:10px 0}
+#scenePanel{margin:18px auto;padding:18px;background:white;border:1px solid #afc4c0;border-radius:18px;overflow-wrap:anywhere}
+#scenePanel summary{font-size:21px;font-weight:bold;cursor:pointer}
+#scenePanel p,#scenePanel button{font-size:15px}
+#scenePanel button{padding:10px;min-height:44px}
+#scenePanel #mapStart{background:#102f32;color:white}
+#sceneView{border:0;width:100%;height:740px;display:block}
+#mapProgress{color:#075d48;font-weight:bold}
+#sceneSizes{font-size:15px;max-height:220px;overflow:auto}
+@media(max-width:990px){#sceneView{height:1150px}}
 #roomMap>summary{font-size:21px}
 #roomMap p,#roomMap li,#sightings{font-size:15px}
 #roomMap input:not([type=checkbox]){min-height:44px;font:inherit;border:1px solid #83a39d;border-radius:8px;padding:6px}
@@ -259,14 +268,14 @@ body.expanded{overflow:hidden}
 </style>
 <main>
 <header><a class="projectTab" href="./public.php">Project</a><span>◖))) Sight by Sound</span><small>SHOKZ S661</small></header>
-<div id="release"><span id="version" role="status">Build 25 · Loading…</span><a id="reload" href="./index.html?v=25">Reload latest</a></div>
+<div id="release"><span id="version" role="status">Build 26 · Loading…</span><a id="reload" href="./index.html?v=26">Reload latest</a></div>
 <nav id="links" aria-label="Setup">
-<a href="./index.html?v=25">Single device</a>
-<a href="./index.html?laboratory&amp;v=25">Laptop lab</a>
-<a href="./index.html?camera&amp;v=25">Phone camera</a>
-<a id="adminTab" href="./index.html?laboratory&amp;admin&amp;v=25">Admin</a>
+<a href="./index.html?v=26">Single device</a>
+<a href="./index.html?laboratory&amp;v=26">Laptop lab</a>
+<a href="./index.html?camera&amp;v=26">Phone camera</a>
+<a id="adminTab" href="./index.html?laboratory&amp;admin&amp;v=26">Admin</a>
 <a id="surveyLink" href="#roomMap" hidden>Room map</a>
-<a href="./point-map.html?v=25" target="_blank" rel="noopener">Point map ↗</a>
+<a href="./point-map.html?v=26" target="_blank" rel="noopener">Point map ↗</a>
 </nav>
 <section id="library" hidden aria-labelledby="libraryTitle">
 <div class="row"><h2 id="libraryTitle" tabindex="-1">Recording admin</h2><button id="closeLibrary">Close</button></div>
@@ -347,7 +356,7 @@ body.expanded{overflow:hidden}
 <aside><strong>Stationary testing only.</strong> This prototype can miss smooth, small or stationary hazards. Silence never means the path is clear. Start with low headphone volume.</aside>
 <div id="desk" hidden>
 <div id="studio">
-<a href="#roomMap" id="mapLink">Room map &amp; item history ↓</a>
+<a href="#scenePanel" id="sceneLink">Live point map ↓</a> · <a href="#roomMap" id="mapLink">Room map &amp; item history ↓</a>
 <div class="row"><h2>Session diagnostics</h2><span id="runType">Idle</span></div>
 <dl id="readings">
 <div><dt>Received FPS</dt><dd id="inFPS">—</dd></div>
@@ -389,6 +398,23 @@ body.expanded{overflow:hidden}
 </div>
 </div>
 </div>
+<details id="scenePanel" hidden>
+<summary>Live point map · Laptop estimates</summary>
+<p>Use the paired feed, reanalyse a clip or open a photo. No measured corners required. Each new run replaces the last estimate. Object boxes mode adds named features. Map processing downloads a relative depth model and runs on this laptop.</p>
+<div class="mapLine">
+<button id="mapStart">Map analysis feed</button>
+<button id="mapPhoto">Open photo</button><input hidden id="mapImage" type="hidden" accept="image/jpeg,image/png,image/webp">
+<button id="mapPause" disabled>Pause updates</button>
+<button id="mapStop" disabled>Stop mapping</button>
+<button id="mapSave" disabled>Download estimate</button>
+<button id="mapClear" disabled>Clear</button>
+</div>
+<p id="mapProgress" role="status">Start mapping before or during analysis. Wait for the model before playing short clips.</p>
+<p id="mapQuality"></p>
+<p class="hint">Distances use arbitrary scene units (u). The first view is the origin. A detected cup may suggest scale, but identity, size and support are uncertain. No navigation or tapping decisions use these estimates.</p>
+<div id="sceneSizes"></div>
+<iframe id="sceneView" title="Estimated scene in relative units" hidden></iframe>
+</details>
 <details id="roomMap" hidden>
 <summary>Room map &amp; item history</summary>
 <p>Build a measured plan in this browser. Use a distinct name for each item, such as “TV remote”. Last seen locations can be wrong or out of date. Never use this map for navigation.</p>
@@ -419,7 +445,7 @@ body.expanded{overflow:hidden}
 <p id="surveyTotal"></p>
 <p id="surveyStatus" role="status"></p>
 </details>
-<p><a id="viewPoints" target="_blank" rel="noopener" href="./point-map.html?v=25">Open this room’s 3D point map in a new tab ↗</a></p>
+<p><a id="viewPoints" target="_blank" rel="noopener" href="./point-map.html?v=26">Open this room’s 3D point map in a new tab ↗</a></p>
 <div class="planGrid">
 <div>
 <h3 id="planTitle">Floor plan</h3>
@@ -796,7 +822,7 @@ if(new URLSearchParams(location.search).has('review')){
   window.addEventListener('pagehide',stopFile)
   window.addEventListener('error',e=>{
     if(e.target===get('appModule')){
-      get('version').textContent='Build 25 · Code failed to load'
+      get('version').textContent='Build 26 · Code failed to load'
       trace('App module failed',{},new Error('Check network and JavaScript module loading'))
       get('status').textContent='Camera controls failed to load. Reload the page or try the file test.'
     }
@@ -806,5 +832,5 @@ if(new URLSearchParams(location.search).has('review')){
   get('downloadFile').href=URL.createObjectURL(tapFile())
 })()
 </script>
-<script id="appModule" type="module" src="./app.js?v=25"></script>
+<script id="appModule" type="module" src="./app.js?v=26"></script>
 </html>

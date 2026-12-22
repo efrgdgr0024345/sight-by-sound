@@ -1,5 +1,5 @@
 // The points island consumes world-aligned observations. It never owns room storage.
-import {readSurvey,alignment} from './world-map.js?v=25'
+import {readSurvey,alignment} from './world-map.js?v=26'
 
 export const schema='sbs.points/1'
 export const sources=['depth','surface','wall','item','floor','manual']
@@ -90,4 +90,28 @@ export function openMaps(data){
   check(data?.units==='metres' && data.origin==='top left' && Array.isArray(data.rooms) &&
     data.rooms.length>0 && data.rooms.length<=100,'Choose a room export, survey or point map.')
   return data.rooms.map((_,i)=>roomPoints(data.rooms,i))
+}
+
+// Estimates must never be accepted by the metric point reader.
+export function readEstimate(data){
+  const xyz=p=>p && [p.x,p.y,p.height].every(n=>Number.isFinite(n) && Math.abs(n)<1e4)
+  check(data?.schema==='sbs.estimate/1' && ['photo','live','replay'].includes(data.source) && Array.isArray(data.points) && data.points.length<=1100 &&
+    ['initial','tracking','lost'].includes(data.state) && (data.direction===null || xyz(data.direction)),
+    'Invalid estimated scene.')
+  const points=data.points.map(p=>{
+    check(xyz(p) && ['feature','object','camera'].includes(p.source) && typeof p.name==='string' &&
+      p.name.length<=60 && Number.isSafeInteger(p.id) && Number.isSafeInteger(p.time) &&
+      p.time>0 && p.time<=8640000000000000 && Number.isSafeInteger(p.views) && p.views>=1,
+      'Invalid estimated point.')
+    const {x,y,height,source,name,time,id,views}=p
+    const item={x,y,height,source,name,time,id,views}
+    if(source==='object'){
+      check([p.width,p.size].every(n=>n===null || (Number.isFinite(n) && n>0 && n<1e4)) &&
+        Number.isFinite(p.score) && p.score>=0 && p.score<=1,'Invalid object estimate.')
+      Object.assign(item,{width:p.width,size:p.size,visible:p.visible===true,score:p.score})
+    }
+    return item
+  })
+  const direction=data.direction?{x:data.direction.x,y:data.direction.y,height:data.direction.height}:null
+  return {schema:data.schema,name:'Laptop estimate · '+data.source,source:data.source,state:data.state,points,direction}
 }

@@ -1,21 +1,24 @@
-import {openMaps,readPoints,roomPoints,sources} from './point-map.js?v=25'
+import {readEstimate,openMaps,readPoints,roomPoints,sources} from './point-map.js?v=26'
 
 const $=id=>document.getElementById(id)
 const canvas=$('plot'),ctx=canvas.getContext('2d')
+const embedded=window.parent!==window && new URLSearchParams(location.search).has('estimate')
+const isEstimate=data=>data?.schema==='sbs.estimate/1'
 const palette={
+  object:['Object estimates','#ffc975'],feature:['Visual features','#76edde'],camera:['Camera estimate','#ff86b7'],
   depth:['Depth returns','#7ce6d2'],surface:['Surface hits','#66cfff'],
   wall:['Wall observations','#ffc975'],item:['Survey items','#fa98cd'],
   floor:['Floor estimates','#b6a1ff'],manual:['Manual plan','#e0ee9b']
 }
-let map,visible=[],hits=[],selected=0,view,zoom,bounds,yaw,pitch
+let map,visible=[],hits=[],selected=0,view,zoom=1,bounds,yaw=32,pitch=30
 let rooms=[],scans=[],previews=[],volatile,loading=0,example=false
 const layers=new Map()
-const fmt=n=>Number(n.toFixed(2))+' m'
+const fmt=n=>Number(n.toFixed(2))+(isEstimate(map)?' u':' m')
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n))
 const report=text=>{$('message').textContent=text}
 const key='sbs.rooms.v1'
 
-for(const source of sources){
+for(const source of [...sources,'object','feature','camera']){
   const row=document.createElement('label'), input=document.createElement('input')
   input.type='checkbox'
   input.checked=true
@@ -36,7 +39,10 @@ function extents(data){
     y0=Math.min(y0,p.y);y1=Math.max(y1,p.y)
     z0=Math.min(z0,p.height??0);z1=Math.max(z1,p.height??0)
   }
-  if(!data.room){
+  if(isEstimate(data)){
+    x0=Math.floor(x0*4-.2)/4;x1=Math.ceil(x1*4+.2)/4
+    y0=Math.floor(y0*4-.2)/4;y1=Math.ceil(y1*4+.2)/4
+  }else if(!data.room){
     x0=Math.floor(x0-.1);x1=Math.ceil(x1+.1)
     y0=Math.floor(y0-.1);y1=Math.ceil(y1+.1)
   }
@@ -62,7 +68,7 @@ function draw(){
     const u=x-cx,v=y-cy
     return [w/2+scale*(ca*u-sa*v),h/2+12+scale*(sb*(sa*u+ca*v)-cb*(z-cz))]
   }
-  const step=Math.max(1,Math.ceil(Math.max(dx,dy)/20))
+  const step=isEstimate(map)?Math.max(.25,Math.ceil(Math.max(dx,dy)/5)/4):Math.max(1,Math.ceil(Math.max(dx,dy)/20))
   function line(from,to,colour){
     ctx.beginPath();ctx.moveTo(...from);ctx.lineTo(...to);ctx.strokeStyle=colour;ctx.stroke()
   }
@@ -84,7 +90,23 @@ function draw(){
     if(x<0 || x>w || y<0 || y>h)return
     hits.push({x,y,i})
     ctx.fillStyle=palette[p.source][1]
-    if(p.height===null)ctx.fillRect(x-4,y-4,8,8)
+    if(p.source==='camera' || p.source==='object'){
+      const r=p.source==='camera'?7:6
+      ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill()
+      if(p.source==='camera' && map.direction){
+        const d=map.direction
+        ctx.lineWidth=3
+        line([x,y],project(p.x+d.x*.22,p.y+d.y*.22,p.height+d.height*.22),'#ff86b7')
+        ctx.lineWidth=1
+      }else{
+        ctx.font='bold 13px system-ui'
+        ctx.fillText((p.score<.5?'? ':'')+p.name+' #'+p.id,x+9,y-8)
+      }
+    }else if(p.source==='feature'){
+      ctx.globalAlpha=p.views>1?1:.55
+      ctx.beginPath();ctx.arc(x,y,p.views>1?3:2,0,Math.PI*2);ctx.fill()
+      ctx.globalAlpha=1
+    }else if(p.height===null)ctx.fillRect(x-4,y-4,8,8)
     else if(radius<2)ctx.fillRect(x-1,y-1,2,2)
     else {ctx.beginPath();ctx.arc(x,y,radius,0,2*Math.PI);ctx.fill()}
   })
@@ -100,7 +122,7 @@ function draw(){
   ctx.fillStyle='#e2fff3';ctx.beginPath();ctx.roundRect(left,top,size,27,6);ctx.fill()
   ctx.fillStyle='#132f32';ctx.fillText(label,left+11,top+18,size-20)
   ctx.fillStyle='#aac4c8';ctx.font='12px system-ui'
-  ctx.fillText('Grid '+step+' m · '+(map.room?'Plan level':'Starting phone level'),20,h-49)
+  ctx.fillText('Grid '+fmt(step)+' · '+(isEstimate(map)?'First camera axes':map.room?'Plan level':'Starting phone level'),20,h-49)
 }
 
 function inspect(i){
@@ -112,13 +134,22 @@ function inspect(i){
   if(p){
     const name=document.createElement('strong'),meta=document.createElement('small')
     name.textContent=p.name+' · '+palette[p.source][0]
+    if(isEstimate(map)){
+      if(p.source==='object'){
+        name.textContent+=' #'+p.id+(p.visible?'':' · last seen')
+        if(p.score<.5)name.textContent='Tentative '+name.textContent
+      }
+      if(p.source!=='camera')name.textContent+=' · '+(p.views>1?p.views+' views':'provisional')
+      if(p.width && p.size)name.textContent+=' · '+fmt(p.width)+' × '+fmt(p.size)
+    }
     meta.textContent=(p.survey && map.room?'Survey '+p.survey+' · ':'')+new Date(p.time).toLocaleString()
     box.append(name,'X '+fmt(p.x)+' · Y '+fmt(p.y)+' · Height '+(p.height===null?'unknown':fmt(p.height)),meta)
   }
   draw()
 }
-function filter(){
+function filter(keep){
   if(!map)return
+  const before=keep===true?visible[selected]:null
   const search=$('search').value.toLowerCase().trim()
   const scope=Number($('scope').value)
   const counts=new Map()
@@ -135,7 +166,7 @@ function filter(){
   $('flatHint').hidden=!map.points.some(p=>p.height===null)
   $('empty').hidden=!!visible.length
   $('empty').textContent=map.points.length?'No matching points. Check layers or search.':'No measured points in this room yet.'
-  inspect(0)
+  inspect(before?Math.max(0,visible.findIndex(p=>p.source===before.source && p.id===before.id)):0)
 }
 function all(){
   $('search').value=''
@@ -265,6 +296,7 @@ async function choose(){
     const data=scan?await store(t=>t.get(idx)):file?previews[idx]:id==='volatile'?volatile:
       id?roomPoints(rooms,idx):null
     if(token!==loading || !data)return
+    if(isEstimate(data))return showEstimate(data)
     map=readPoints(data)
     bounds=extents(map)
     $('save').disabled=!map.points.length || (file && example)
@@ -326,7 +358,8 @@ $('file').onchange=async e=>{
   if(!file)return
   try{
     if(file.size>24*1024*1024)throw Error('File exceeds 24 MiB.')
-    previews=openMaps(JSON.parse(await file.text()))
+    const documentData=JSON.parse(await file.text())
+    previews=isEstimate(documentData)?[readEstimate(documentData)]:openMaps(documentData)
     example=false
     await load('file0')
   }catch(error){report(error instanceof SyntaxError?'Invalid JSON file.':error.message)}
@@ -340,14 +373,34 @@ $('save').onclick=()=>{
   setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 }
 window.addEventListener('storage',event=>{
-  if(event.key===key || event.key===null)load($('room').value)
+  if(!embedded && (event.key===key || event.key===null))load($('room').value)
 })
 const initial=location.hash.match(/^#room=(\d+)$/)
-load(initial?'room'+initial[1]:undefined)
+function showEstimate(data){
+  const first=!isEstimate(map)
+  map=readEstimate(data)
+  const next=extents(map)
+  if(first)bounds=next
+  else for(const k of Object.keys(next))bounds[k]=(k.endsWith('0')?Math.min:Math.max)(bounds[k],next[k])
+  $('mode').textContent=map.state==='lost'?'Tracking lost':'Estimate · relative units'
+  $('notice').hidden=embedded
+  $('notice').textContent='Laptop estimate · Scene units (u) have no measured scale. Camera axes refer to the first image. Dim points are provisional.'
+  $('roomSize').textContent=map.name+' · u is a relative unit. Dim points need another angle.'
+  if(first)all()
+  else filter(true)
+}
+if(embedded){
+  document.body.classList.add('embedded')
+  $('scope').hidden=true
+  window.addEventListener('message',e=>{
+    if(e.source!==parent || e.origin!==location.origin || !isEstimate(e.data))return
+    try{showEstimate(e.data)}catch{report('Could not display this estimate.')}
+  })
+}else load(initial?'room'+initial[1]:undefined)
 
 async function setup(){
   if(!await navigator.xr?.isSessionSupported('immersive-ar'))throw Error()
-  const {walk}=await import('./handheld.js?v=25')
+  const {walk}=await import('./handheld.js?v=26')
   $('support').textContent='Scan without warning taps. Use a sighted helper. AR is available. The browser must also offer depth or surface tracking. Depth samples the whole view. Sparse mode measures the centre cross only.'
   const button=$('scan')
   button.disabled=false
@@ -371,7 +424,7 @@ async function setup(){
     finally{button.disabled=false}
   }
 }
-setup().catch(()=>{
+if(!embedded)setup().catch(()=>{
   $('support').textContent='Handheld capture requires a compatible WebXR phone over HTTPS. You can inspect saved points and open JSON files here.'
 
 })

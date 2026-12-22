@@ -35,7 +35,7 @@
       "files": ["app.js", "test_pair.py", "test_review.py"],
       "entry": "createStudio, createHistory, impactTarget and makeImpact",
       "consult": "Capture, timestamps, retention, annotations, reanalysis, saved playback or export.",
-      "uses": ["tracking", "tapping", "archive", "library", "rooms"],
+      "uses": ["tracking", "tapping", "archive", "library", "rooms", "lab-map"],
       "rule": "Keep original evidence separate. Replay must never write live sightings. Exclude maps from archives."
     },
     "archive": {
@@ -73,11 +73,25 @@
       "uses": [],
       "rule": "Stay independent of DOM, sensors, storage, tracking and navigation. Reject incompatible measurements."
     },
+    "reconstruction": {
+      "files": ["reconstruction.js", "docs/RECONSTRUCTION.md", "test_reconstruction.mjs"],
+      "entry": "createReconstruction, validateFrame, locate, triangulate and sizeHints. Contracts sbs.observations/1 and sbs.estimate/1.",
+      "consult": "Detector inputs, feature matching, pose, relative depth, identity, physical size priors or map refinement.",
+      "uses": [],
+      "rule": "Keep relative coordinates outside measured rooms. Only revise geometry on sufficient evidence. Report lost pose."
+    },
+    "lab-map": {
+      "files": ["lab-map.js", "index.html", "docs/RECONSTRUCTION.md", "test_lab_map.py", "test_map.py"],
+      "entry": "createLabMap, observation and scenePanel in the laptop lab",
+      "consult": "Photo, feed and replay sampling, depth worker, lifetime, display, exports or session boundaries.",
+      "uses": ["tracking", "reconstruction", "points"],
+      "rule": "Keep one aligned frame in flight. Never feed estimated locations into warning or room history."
+    },
     "points": {
       "files": ["point-map.html", "point-map.js", "point-view.js", "docs/POINTS.md", "test_points.mjs", "test_points.py"],
       "entry": "point-map.html, roomPoints, openMaps and readPoints. Contract sbs.points/1.",
       "consult": "Point snapshots, frame identity, display, file exchange, scan storage or provenance.",
-      "uses": ["world", "rooms", "handheld"],
+      "uses": ["world", "rooms", "handheld", "reconstruction"],
       "rule": "Preserve unknown heights, isolate scans by frame, never infer missing geometry or drive warnings."
     },
     "handheld": {

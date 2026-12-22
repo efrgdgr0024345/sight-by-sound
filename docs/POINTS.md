@@ -2,6 +2,10 @@
 
 [The viewer](../point-map.html) has its own page and does not load the main camera or audio controllers. [point-view.js](../point-view.js) handles rendering, file selection, browser storage and the optional handheld session. [point-map.js](../point-map.js) is a DOM-free adapter. It imports only [world-map.js](../world-map.js). [handheld.js](../handheld.js) produces local snapshots. A second repository can supply the JSON directly.
 
+## Laptop estimates are separate
+
+The viewer also accepts [sbs.estimate/1](RECONSTRUCTION.md) via Open JSON and as the lab's embedded viewer. It uses relative scene units and a dedicated readEstimate path. Its points cannot pass the sbs.points/1 metric reader. The original lab owns snapshot downloads. The embedded route does not initialise the room or handheld stores.
+
 ## Which measurements are these?
 
 - **Handheld** starts a local frame from the first tracked phone pose. No room, floor measurement, tripod or preselected corners are required. Different sessions may use different origins and headings. Keep them separate.
