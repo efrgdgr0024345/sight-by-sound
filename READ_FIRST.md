@@ -28,7 +28,7 @@ A browser prototype for people with sight loss. A phone camera supplies images. 
 | iPhone | [Xcode project and verification](ios/README.md), [SightMeasure.swift](ios/SightMeasure.swift) | Two ARKit plane hits → local metric endpoint file for Point map |
 | Handheld | [handheld.js](handheld.js) · walk, unproject, collector | A tracked WebXR frame produces local depth or surface points and can measure two endpoints |
 | Points | [point-map.html](point-map.html), [point-map.js](point-map.js), [point-view.js](point-view.js) | Read-only room projections, local scan storage, inspection and [snapshot exchange](docs/POINTS.md) |
-| Release | [loader.php](loader.php), [build_project.py](build_project.py), [public.php](public.php) | Installer allowlist and generated [project.json](project.json) |
+| Release | [loader.php](loader.php), [build_project.py](build_project.py), [public.php](public.php) | [Website release manifest](site-release.json) from [build_release.py](build_release.py) and generated [project.json](project.json) |
 | Architecture | [islands.py](islands.py), [islands.json](islands.json) | File ownership, dependencies and review rules |
 
 The table lists logical boundaries. Tracking calculations, survey geometry and ZIP handling run independently. The room editor and XR adapter need browser facilities. Several older controllers still share app.js and index.html. Search by function name. Keep new logic in separately testable modules with explicit inputs.
@@ -46,6 +46,7 @@ The table lists logical boundaries. Tracking calculations, survey geometry and Z
 ## Quick checks from the repository root
 
 ```sh
+python3 build_release.py --check
 python3 islands.py --check
 python3 build_project.py --check
 node --test *.mjs
@@ -54,4 +55,4 @@ python3 -m http.server 3000 --bind 127.0.0.1
 
 In another terminal, with Python Playwright and Chromium installed, run `python3 test_survey.py http://127.0.0.1:3000/` and `python3 test_map.py http://127.0.0.1:3000/`. The former supplies synthetic XR poses. A real phone over HTTPS is still needed to check sensor accuracy. For a phone-free demo create **Study**, width **4**, length **3** and import [the synthetic survey](examples/survey.json) under **World map**.
 
-**Release note for Build 27** · Older PHP installers omit the new modules. Replace the installer manually before using it to install this build from main. A static installation needs all thirteen files named in [SITE_FILES](loader.php). The iPhone project ships separately and needs a Mac for building and signing. A feature branch does not update the live site.
+**Releases from Build 27** · Register website files in both the relevant island and the website list in islands.json. Run `python3 build_release.py` and commit the manifest with any changed website files. [Loader v5](README.md#optional-php-installer) reads that manifest without requiring a new installer for each module. The first upgrade is pinned while main still points to the old Build 23 commit. Later releases use main. The iPhone project ships separately and needs a Mac for building and signing.

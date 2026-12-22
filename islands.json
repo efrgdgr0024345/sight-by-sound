@@ -110,7 +110,7 @@
       "rule": "Keep both endpoints in one tracked session. Export points only by user action. Do not share camera frames or infer a route."
     },
     "release": {
-      "files": ["loader.php", "public.php", "site-release.json", "build_release.py", "project.json", "build_project.py", "README.md", "LESSONS_LEARNED.md", ".gitignore"],
+      "files": ["loader.php", "public.php", "test_loader.py", "site-release.json", "build_release.py", "project.json", "build_project.py", "README.md", "LESSONS_LEARNED.md", ".gitignore"],
       "entry": "loader.php, build_release.py and site-release.json, build_project.py build, public.php",
       "consult": "New runtime file, installer, shared build, public documentation or deployment.",
       "uses": ["runtime"],

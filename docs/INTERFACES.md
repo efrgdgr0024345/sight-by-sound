@@ -38,6 +38,6 @@ For example, a new native phone pose provider involves world, rooms, the provide
 
 ## Add an island
 
-Copy a card in islands.json. Use a unique stable ID. Supply `files` including its tests, `entry`, `consult`, `uses` with local provider IDs, and `rule`. Update consumers and the read-first table. Document any remote dependencies separately with their pinned versions and fixtures. Add new browser files to loader.php and version their URLs. Keep executable examples free of real personal data.
+Copy a card in islands.json. Use a unique stable ID. Supply `files` including its tests, `entry`, `consult`, `uses` with local provider IDs, and `rule`. Update consumers and the read-first table. Document any remote dependencies separately with their pinned versions and fixtures. Register new browser files in the website list in islands.json and version their URLs. Run python3 build_release.py and commit site-release.json alongside the code. Consult [the installer contract](../README.md#optional-php-installer) for changes to hosting, file types and permissions. Keep executable examples free of real personal data.
 
 Run `python3 islands.py --check` with new files staged. It checks registered paths, tracked file coverage in Git, dependency IDs and the installer list. It cannot infer semantic dependencies. Review those manually. Run both sides' tests and verify that disconnecting the new feature leaves unrelated features usable.
