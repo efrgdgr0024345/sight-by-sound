@@ -1,4 +1,4 @@
-import {readSurvey,buildMap} from './world-map.js?v=27'
+import {readSurvey,buildMap} from './world-map.js?v=28'
 const $=s=>document.querySelector(s)
 
 // A room is explicitly selected. Never interpret a free-moving image as world coordinates.
@@ -57,7 +57,7 @@ export function createRoomMap({download,video,W,H,floorProjection,lab,live,stop}
   $('#sweep').parentElement.hidden=$('#sweepInfo').hidden=true
   async function setupScan(){
     if(!(await navigator.xr?.isSessionSupported('immersive-ar')))return
-    const {scanRoom}=await import('./xr-survey.js?v=27')
+    const {scanRoom}=await import('./xr-survey.js?v=28')
     scan.disabled=false
     $('#sweep').parentElement.hidden=$('#sweepInfo').hidden=false
     $('#scanSupport').textContent='Use a seated helper. Starting a survey stops camera analysis and tapping.'
@@ -104,7 +104,7 @@ export function createRoomMap({download,video,W,H,floorProjection,lab,live,stop}
     editor.hidden=!room
     if(!room)return
     rooms.value=String(index)
-    $('#viewPoints').href='./point-map.html?v=27#room='+index
+    $('#viewPoints').href='./point-map.html?v=28#room='+index
     $('#placeItem').reset()
     $('#placeType').onchange()
     for(const el of ['#itemX','#wallX'])$(el).max=room.width

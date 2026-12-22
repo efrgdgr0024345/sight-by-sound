@@ -2,13 +2,13 @@
   "schema": "sbs.islands/1",
   "repository": "efrgdgr0024345/sight-by-sound",
   "rules": "docs/INTERFACES.md",
-  "website": ["app.js", "handheld.js", "index.html", "lab-map.js", "motion.js", "point-map.html", "point-map.js", "point-view.js", "public.php", "reconstruction.js", "review-zip.js", "reviews.php", "room-map.js", "world-map.js", "xr-survey.js"],
+  "website": ["app.js", "handheld.js", "index.html", "lab-map.js", "live-map.js", "world-store.js", "motion.js", "point-map.html", "point-map.js", "point-view.js", "public.php", "reconstruction.js", "review-zip.js", "reviews.php", "room-map.js", "world-map.js", "xr-survey.js"],
   "islands": {
     "runtime": {
       "files": ["index.html", "app.js", "test_camera_recovery.py"],
       "entry": "app.js start, stop, checkBuild and draw. index.html owns the controls and fallback audio.",
       "consult": "Routes, permissions, camera ownership, interruption, optional module loading or build identity.",
-      "uses": ["tracking", "tapping", "pairing", "studio", "rooms", "points"],
+      "uses": ["tracking", "tapping", "pairing", "studio", "rooms", "points", "lab-map"],
       "rule": "Release tracks on stop. A missing optional feature must leave core tests usable."
     },
     "tracking": {
@@ -82,17 +82,24 @@
       "rule": "Keep relative coordinates outside measured rooms. Only revise geometry on sufficient evidence. Report lost pose."
     },
     "lab-map": {
-      "files": ["lab-map.js", "index.html", "docs/RECONSTRUCTION.md", "test_lab_map.py", "test_mapping_video.py", "test_map.py"],
-      "entry": "createLabMap, observation and scenePanel in the laptop lab",
+      "files": ["lab-map.js", "test_live_map.py", "index.html", "docs/RECONSTRUCTION.md", "test_lab_map.py", "test_mapping_video.py", "test_map.py"],
+      "entry": "createLabMap, observation and scenePanel for local or paired feeds",
       "consult": "Photo, feed and replay sampling, depth worker, lifetime, display, exports or session boundaries.",
-      "uses": ["tracking", "reconstruction", "points"],
+      "uses": ["tracking", "reconstruction", "points", "live-map"],
       "rule": "Keep one aligned frame in flight. Never feed estimated locations into warning or room history."
+    },
+    "live-map": {
+      "files": ["live-map.js", "world-store.js", "test_live_map.py", "test_map.py", "docs/RECONSTRUCTION.md"],
+      "entry": "publisher and subscribe for sbs.live/1, visit, areas and savedArea for local persistence",
+      "consult": "Viewer discovery, feed visibility, retained geometry, matching checkpoints or recovery across visits.",
+      "uses": ["reconstruction"],
+      "rule": "Keep footage out of storage and matching data off the viewer channel. Preserve earlier areas on failed joins."
     },
     "points": {
       "files": ["point-map.html", "point-map.js", "point-view.js", "docs/POINTS.md", "test_points.mjs", "test_points.py"],
       "entry": "point-map.html, roomPoints, openMaps and readPoints. Contract sbs.points/1.",
       "consult": "Point snapshots, frame identity, display, file exchange, scan storage or provenance.",
-      "uses": ["world", "rooms", "handheld", "reconstruction", "iphone"],
+      "uses": ["world", "rooms", "handheld", "reconstruction", "iphone", "live-map"],
       "rule": "Preserve unknown heights, isolate scans by frame, never infer missing geometry or drive warnings."
     },
     "handheld": {

@@ -46,7 +46,7 @@ def build():
         "name": "Sight by Sound",
         "status": "Experimental prototype for supervised seated tests. Warnings can arrive late or be missed. Never rely on it for navigation.",
         "goals": plain(goal),
-        "overview": "A phone camera tracks image growth. Stereo audio taps through Shokz OpenMove S661 headphones indicate left, ahead or right. The app cannot verify physical vibration. A separate experimental room map combines anchored metric surveys on supported phones.",
+        "overview": "A phone camera tracks image growth. Stereo audio taps through Shokz OpenMove S661 headphones indicate left, ahead or right. The app cannot verify physical vibration. Live video automatically starts 300 Hz warnings and a local point map. The viewer follows the feed in the same browser. Matching areas can be revisited. A separate room map combines anchored metric surveys on supported phones.",
         "testing_rule": plain(testing),
         "rules_version": title.split("·")[-1].strip(),
         "rules": sections(rules),

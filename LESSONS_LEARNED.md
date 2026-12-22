@@ -98,6 +98,14 @@ Separate camera replay on Chromium 156 scheduled centre taps at 6.39, 7.75 and 8
 
 Simulated WebXR depth and surface measurements returned 1.25 m and 0.75 m. A synthetic two-endpoint file supplied a 1.30 m check. The native iPhone source and Xcode project received structural checks only. Physical distance, phone tracking, spoken feedback and navigation remain unverified.
 
+## Build 28 automatic live mapping and taps
+
+Chromium 156 used the recorded hallway clip through the camera path with automatic mapping enabled. Across 27 seconds the detector processed 180 updates. Centre taps began at 6.39, 7.74 and 8.77 seconds. The empty interval stayed quiet. Seven more requests from 21.24 to 24.67 seconds included centre, right and left. The second group began earlier than in Build 27. The 12–22 second retreat excerpt produced no taps in 67 updates. All requests used 300 Hz. The late first warning, changing direction for the pair and lack of precise collision ground truth remain limitations. No additional false tap was apparent in the quiet or retreat intervals. The synthetic stereo test sampled the intended output channels at full app volume. These tests cannot establish physical delivery, headphone latency or safety.
+
+Two Firefox contexts sent a public WebM fixture over direct WebRTC with a virtual audio sink. Confirming sharing started analysis without the laptop start button. The run logged two 300 Hz requests and 91 tracking updates. Stopping and disconnecting, mixed phone and laptop recording controls, replay and export passed. The fixed-image reconnect test resumed a saved area. One Chromium XYZ run reopened 2,688 and 181 points in two separate areas. Counts include speculative and possibly duplicated visual features. They do not establish coverage or accuracy.
+
+Run `python3 test_live_map.py URL clip.mp4` on a public video and `python3 test_map.py URL scene.jpg --map-feed` on a textured public image. Both take an optional `--model path/to/depth.onnx`. The first exercises early and late viewers, hiding tabs, stop and restart. The second simulates a confirmed peer for deterministic recognition and verifies that map data stays out of review ZIPs. Real phone sensor alignment and blind-user testing remain outstanding.
+
 ## Reproduce the test
 
 The [replay script](test_video.py) uses Chromium and Python Playwright. It holds the opening frame during model loading, then plays the selected segment at normal speed through a canvas camera stream. The deployed detector and tapping code run unchanged. The script observes the overlay statistics and Web Audio starts. It does not measure Bluetooth latency. Use public footage on a trusted page only.

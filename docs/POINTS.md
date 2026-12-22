@@ -2,6 +2,12 @@
 
 [The viewer](../point-map.html) has its own page and does not load the main camera or audio controllers. [point-view.js](../point-view.js) handles rendering, file selection, browser storage and the optional handheld session. [point-map.js](../point-map.js) is a DOM-free adapter. It imports only [world-map.js](../world-map.js). [handheld.js](../handheld.js) produces local snapshots. A second repository can supply the JSON directly.
 
+## Automatic live view
+
+Open Point map in the same browser profile, origin and site directory as the active analysis page. The camera link follows that specific producer. Opening the viewer directly discovers a current producer. Live mode accepts only estimated geometry and shows a pink camera while a current pose exists. Choose Saved maps & scans to browse without live updates taking over. Follow live map reconnects. An explicit room link opens that room.
+
+Saved world areas appear alongside rooms and handheld scans. They are read-only and use relative coordinates. Large areas are split into pages of 4,000 feature IDs with object estimates on the first page. Live display keeps a bounded window of points while older points stay on disk. See [the local transport and storage rules](RECONSTRUCTION.md).
+
 ## Laptop estimates are separate
 
 The viewer also accepts [sbs.estimate/1](RECONSTRUCTION.md) via Open JSON and as the lab's embedded viewer. It uses relative scene units and a dedicated readEstimate path. Its points cannot pass the sbs.points/1 metric reader. The original lab owns snapshot downloads. The embedded route does not initialise the room or handheld stores.

@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {createReconstruction,frameSchema,locate,triangulate,sizeHints,projections} from './reconstruction.js'
+import {createReconstruction,resumeArea,frameSchema,locate,triangulate,sizeHints,projections} from './reconstruction.js'
 import {readEstimate,readPoints} from './point-map.js'
 
 const pose={R:[[1,0,0],[0,1,0],[0,0,1]],t:[0,0,0]}
@@ -125,4 +125,19 @@ test('project only associated features and visible objects on the analysed image
   assert.ok(Math.abs(p.x-.82)+Math.abs(p.y-.42)<1e-6)
   assert.deepEqual(projections({...sample,pose:{...pose,t:[0,0,-2]}}),[])
   assert.deepEqual(projections({...sample,pose:{...pose,t:[1,0,0]}}),[])
+})
+test('revisit a familiar view and isolate incompatible or ambiguous views',()=>{
+  const first=createReconstruction()
+  first(frame(1))
+  first(frame(2,3))
+  const copy=()=>structuredClone({...first.checkpoint(),id:'a'})
+  const resumed=resumeArea(frame(1,3),[copy()])
+  assert.equal(resumed.process.checkpoint().id,'a')
+  assert.equal(resumed.scene.accepted,3)
+  assert.equal(resumed.scene.state,'tracking')
+  assert.equal(resumeArea(frame(1),[copy(),copy()]).scene.accepted,1)
+  assert.equal(resumeArea({...frame(1),ratio:.75},[copy()]).scene.accepted,1)
+  const empty=frame(1)
+  empty.rgba.fill(0)
+  assert.equal(resumeArea(empty,[copy()]).scene.accepted,1)
 })

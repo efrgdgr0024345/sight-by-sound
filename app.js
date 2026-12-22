@@ -1,4 +1,4 @@
-import {floorProjection,boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=27'
+import {floorProjection,boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=28'
 const $=s=>document.querySelector(s)
 const video=$('#field video'), status=$('#status'), volume=$('#volume'), growth=$('#growth')
 const zones=[...document.querySelectorAll('.zone')]
@@ -17,7 +17,30 @@ function trace(event,details,error){
 const params=new URLSearchParams(location.search)
 const lab=params.has('laboratory'),sender=!lab && params.has('camera')
 let remoteStream=null,studio=null,replaying=false,phoneFrame=null
-let comparing=false
+let mapper,analysisLive=false,sharedPreview=null
+// Preview and analysis are two views of the same confirmed phone stream.
+// Switching between them must not restart reconstruction.
+function syncMap(){
+  const preview=!replaying && sharedPreview?.srcObject?.active ? sharedPreview : null
+  mapper?.feed(analysisLive || !!preview,analysisLive?null:preview)
+}
+let comparing=false,primedAudio
+const mute=$('#muteTaps')
+function liveSettings(on){
+  for(const control of [frequency,volume,$('#low'),...tones])control.disabled=on
+  mute.hidden=!on
+  if(on){
+    frequency.value=300
+    volume.value=mute.getAttribute('aria-pressed')==='true'?0:volume.max
+    labels()
+  }
+}
+mute.onclick=()=>{
+  const muted=Number(volume.value)>0
+  mute.setAttribute('aria-pressed',String(muted))
+  mute.textContent=muted?'Unmute taps':'Mute taps'
+  liveSettings(true)
+}
 function modeLabel(){
   return frequency.value+' Hz · '+(strong.checked?'Sustained':'Original')
 }
@@ -122,6 +145,7 @@ function stop(message='Stopped'){
   clearTimeout(tapReset)
   clearTimeout(muteTimer)
   if(cameraActive){
+    analysisLive=false
     studio?.end(message)
     record('Camera session ended')
     cameraEvent('Stopped · '+message,false)
@@ -136,6 +160,7 @@ function stop(message='Stopped'){
   meters(-1,0)
   approachMeter.textContent="Approach 0%"
   liveTaps.hidden=true
+  liveSettings(false)
   $('#processing').hidden=true
   if(lab){
     $('#preview').hidden=!remoteStream
@@ -153,6 +178,7 @@ function stop(message='Stopped'){
     video.load()
     replaying=false
   }
+  syncMap()
   studio?.sync()
   video.srcObject?.getTracks().forEach(track=>track.stop())
   video.srcObject=null
@@ -332,6 +358,8 @@ async function start(side,compare=false,replay=false){
   const id=session
   cameraActive=side<0
   replaying=replay
+  if(cameraActive && !replay)liveSettings(true)
+  if(replay)syncMap()
   if(cameraActive)studio?.begin(replay)
   if(cameraActive)cameraEvent('Build '+appBuild+' · Starting '+mode.value+' · '+navigator.userAgent.slice(0,180))
   let stage='audio'
@@ -339,7 +367,9 @@ async function start(side,compare=false,replay=false){
     trace('Web Audio requested',{mode:cameraActive?'camera':tests[side].textContent,
       gesture:navigator.userActivation?.isActive,route:sink?'selected':'system',volume:volume.value})
     const Context=window.AudioContext || window.webkitAudioContext
-    audio=new Context()
+    const paired=lab && cameraActive && !replay
+    audio=paired && primedAudio || new Context()
+    if(paired)primedAudio=null
     const context=audio
     trace('Audio context created',{state:context.state,sampleRate:context.sampleRate,
       channels:context.destination.channelCount})
@@ -443,7 +473,11 @@ async function start(side,compare=false,replay=false){
     field.classList.add('live')
     fitCamera()
     expand.disabled=false
-    if(!replay)cameraEvent('Video playing '+video.videoWidth+'x'+video.videoHeight)
+    if(!replay){
+      cameraEvent('Video playing '+video.videoWidth+'x'+video.videoHeight)
+      // Warm the mapper in parallel with the object detector on a local camera.
+      if(!lab){analysisLive=true;syncMap()}
+    }
     let objects=mode.value==='objects'
     let model,slowFrames=0,target=-1,intensity=0
     function fallback(message,error){
@@ -499,6 +533,7 @@ async function start(side,compare=false,replay=false){
     }
     if(!objects)startDepth()
     fitCamera()
+    if(lab && !replay){analysisLive=true;syncMap()}
     studio?.ready()
     let detect=createDetector(),trackBoxes=createBoxTracker()
     let reason='',lastReason=''
@@ -574,6 +609,12 @@ async function start(side,compare=false,replay=false){
           }
           previous=frame;stamp=now
         }
+        // Keep the map optional. Never wait on workers in the warning loop.
+        if(!lab && mapper){
+          // Object boxes are mirrored for display, the detector image is not.
+          const aligned=objects && mirror?boxes.map(b=>({...b,x:W-b.x})):boxes
+          mapper.offer(objects?input:canvas,objects?aligned:[],video.videoWidth/video.videoHeight,'live')
+        }
         if(lab){
           const elapsed=performance.now()-now
           studio.frame(objects,points,boxes,decision,elapsed,timestamp)
@@ -637,7 +678,25 @@ async function start(side,compare=false,replay=false){
 tests.forEach((button,i)=>button.onclick=()=>start(i))
 $('#camera').onclick=()=>start(-1)
 $('#stop').onclick=()=>stop()
-document.onvisibilitychange=()=>{if(document.hidden)stop('Page hidden. Test stopped.')}
+// Switching to Point map can hide this tab. Allow a short window for the
+// visible viewer to identify itself, then stop if it goes away or is hidden.
+let hiddenCheck,closeHiddenLink
+function checkHidden(){
+  if(!document.hidden)return
+  if(!sender && !replaying && (cameraActive || sharedPreview) && mapper?.watching()){
+    hiddenCheck=setTimeout(checkHidden,1000)
+    return
+  }
+  stop('Page hidden. Test stopped.')
+  closeHiddenLink?.()
+}
+document.onvisibilitychange=()=>{
+  clearTimeout(hiddenCheck)
+  if(!document.hidden)return
+  if(!sender && !replaying && (cameraActive || sharedPreview))
+    hiddenCheck=setTimeout(checkHidden,2200)
+  else checkHidden()
+}
 window.onpagehide=()=>stop()
 
 const source=$('#source'), output=$('#output'), confirmAudio=$('#confirm')
@@ -741,7 +800,7 @@ function startDepth(){
     $('#depthState').textContent='Depth unavailable. Motion and edges still active.'
   }
   try{
-    worker=new Worker(new URL('./motion.js?v=27',import.meta.url),{type:'module'})
+    worker=new Worker(new URL('./motion.js?v=28',import.meta.url),{type:'module'})
     $('#depthState').textContent='Loading depth model and runtime…'
     watchdog=setTimeout(fail,90000)
     worker.onerror=fail
@@ -838,7 +897,7 @@ $('#clear').onclick=()=>$('#events').replaceChildren()
 
 // Compare the loaded modules with this page, then check the live HTML.
 // Leave any camera session running until the user chooses to reload.
-const appBuild=27
+const appBuild=28
 async function checkBuild(){
   const version=$('#version')
   if(String(appBuild)!==document.documentElement.dataset.build || appBuild!==motionBuild){
@@ -873,7 +932,11 @@ function download(blob,name){
 // Optional map code must never block the camera, tapping or review routes.
 let rooms
 if(!sender && !params.has('project') && !params.has('review')){
-  import('./room-map.js?v=27').then(({createRoomMap})=>{
+  import('./lab-map.js?v=28').then(({createLabMap})=>{
+    mapper=createLabMap({photoBoxes:async image=>detectObjects(await loadModel(),image),download})
+    syncMap()
+  }).catch(()=>{$('#sceneLink').textContent='Live map unavailable'})
+  import('./room-map.js?v=28').then(({createRoomMap})=>{
     rooms=createRoomMap({download,video,W,H,floorProjection,lab,
       live:()=>cameraActive && !replaying,stop})
     for(const link of [$('#mapLink'),$('#surveyLink')]){
@@ -885,7 +948,7 @@ if(!sender && !params.has('project') && !params.has('review')){
       $("#roomMap").scrollIntoView()
     }
   }).catch(()=>{
-    $('#mapStorage').textContent='Map unavailable. Check that all Build 27 files are installed.'
+    $('#mapStorage').textContent='Map unavailable. Check that all Build 28 files are installed.'
     $('#roomMap').hidden=false
     $('#newRoom').hidden=$('#lookup').hidden=true
   })
@@ -970,7 +1033,7 @@ function phoneRecorder(){
   const panel=$('#phoneRecorder'),start=$('#phoneStart'),stop=$('#phoneStop')
   const status=$('#phoneRecState'),clock=$('#phoneClock')
   const messages={
-    idle:'Start analysis on the laptop first.',
+    idle:'Analysis paused. Resume on the laptop.',
     ready:'Ready · Up to 3 minutes on the laptop.',
     recording:'● Recording on laptop',
     finishing:'Finishing on laptop…',
@@ -1069,7 +1132,7 @@ function setupLink(){
   document.title=(lab?'Laptop lab':'Phone camera')+' · Sight by Sound'
   if(lab){
     $('#aim').textContent='Aim the phone’s rear camera at the test area. Stop pauses analysis. Disconnect ends sharing.'
-    $('#privacy').textContent='The phone sends video directly to this browser for processing. Keep both pages visible.'
+    $('#privacy').textContent='Sharing video starts mapping on this laptop automatically. Keep the phone and either this page or Point map visible.'
     source.hidden=$('label[for=source]').hidden=true
     $('#camera').textContent='Analyse phone'
     $('#camera').disabled=true
@@ -1101,7 +1164,11 @@ function setupLink(){
     monitorUI?.hide()
     if(link.callback!=null)preview.cancelVideoFrameCallback?.(link.callback)
     clearTimeout(link.deadline)
+    primedAudio?.close().catch(()=>{})
+    primedAudio=null
     remoteStream=null
+    sharedPreview=null
+    syncMap()
     if(lab && cameraActive && !replaying){
       studio.error('Link closed',message)
       stop('Phone disconnected. Analysis stopped.')
@@ -1120,9 +1187,17 @@ function setupLink(){
   }
   leave.onclick=()=>disconnect('Disconnected. Create a new code to reconnect.')
   window.addEventListener('pagehide',()=>disconnect('Disconnected.'))
-  document.addEventListener('visibilitychange',()=>{
-    if(document.hidden)disconnect('Page hidden. Pair again to resume.')
-  })
+  closeHiddenLink=()=>disconnect('Page hidden. Pair again to resume.')
+  function startShared(link){
+    if(current!==link || !link.shared || !remoteStream?.active || link.started)return
+    link.started=true
+    sharedPreview=preview
+    syncMap()
+    state.textContent='Video shared · Mapping and warning taps start automatically.'
+    verify.hidden=true
+    if(!replaying && !cameraActive)start(-1)
+    studio.sync()
+  }
   analyse.onclick=()=>{
     state.textContent='Direct connection · Disconnect here to end video sharing.'
     verify.hidden=true
@@ -1143,10 +1218,10 @@ function setupLink(){
     $('#matchCode').textContent=String(digits).padStart(6,'0')
     verify.hidden=false
     share.hidden=!sender
-    state.textContent=lab?'Connected. Confirm the digits on your phone, then start analysis when video appears.':
+    state.textContent=lab?'Confirm the digits on your phone. Sharing starts mapping and warning taps.':
       'Preview only. Check the digits before sharing.'
     if(lab){
-      analyse.hidden=!remoteStream
+      analyse.hidden=true
       studio.sync()
       clearTimeout(link.deadline)
     }else deadline(link,300000,'Confirmation expired. Pair again.')
@@ -1222,6 +1297,9 @@ function setupLink(){
         try{channel.send(packet)}catch{closed()}
       }
       if(lab){
+        // The phone opens this verified return link only after Share video.
+        link.shared=true
+        startShared(link)
         // Polls may be repeated or arrive out of order. Apply each command at most once.
         let ack=0,markerAck=0,marked
         channel.on('data',request=>{
@@ -1297,7 +1375,7 @@ function setupLink(){
         link.callback=preview.requestVideoFrameCallback(sample)
       }
       stream.getVideoTracks()[0].addEventListener('ended',end)
-      if(!verify.hidden){analyse.hidden=false;studio.sync()}
+      startShared(link)
     })
     function change(){
       if(current!==link)return
@@ -1323,6 +1401,11 @@ function setupLink(){
       return
     }
     const link=current={}
+    // Unlock audio on the existing laptop gesture. Nothing plays during pairing.
+    if(lab)try{
+      primedAudio=new (window.AudioContext || window.webkitAudioContext)()
+      primedAudio.resume().catch(()=>{})
+    }catch{} // The normal start path reports unavailable audio.
     pair.hidden=quality.disabled=join.disabled=true
     leave.hidden=false
     state.textContent='Contacting pairing service…'
@@ -1405,10 +1488,6 @@ function createStudio(){
   const review=$('#reviewClip'),saveReview=$('#saveReview'),openReview=$('#openReview')
   const reviewState=$('#reviewState'),note=$('#reviewNote')
   const history=createHistory()
-  let mapper
-  import('./lab-map.js?v=27').then(({createLabMap})=>{
-    mapper=createLabMap({photoBoxes:async image=>detectObjects(await loadModel(),image),download})
-  }).catch(()=>{$('#sceneLink').textContent='Live map unavailable'})
   const impactStatus=$('#impactStatus')
   impactTarget(field,point=>mark({point},true))
   inputFile.type=openReview.type='file'
@@ -1497,8 +1576,9 @@ function createStudio(){
     include.disabled=!clip || clip.id!==run?.clipId || busy
     if(!clip || clip.id!==run?.clipId)include.checked=false
     exportButton.disabled=busy || !run
-    $('#labStart').disabled=active || busy
-    $('#camera').disabled=busy || !remoteStream?.active || replaying
+    $('#labStart').hidden=active || !sharedPreview
+    $('#labStart').disabled=active || busy || !sharedPreview
+    $('#camera').disabled=busy || !sharedPreview || !remoteStream?.active || replaying
     mode.disabled=busy || replaying
     $('#runType').textContent=active?(replaying?'Replay':'Live'):run?'Last run':'Idle'
   }
@@ -1692,7 +1772,7 @@ function createStudio(){
         files.push(['video.'+selected.ext,selected.blob])
         if(selected.recorded && current.source==='replay' && !original)addLogs(selected.recorded,'original/')
       }
-      const {diagnosticZip}=await import('./review-zip.js?v=27')
+      const {diagnosticZip}=await import('./review-zip.js?v=28')
       const zip=await diagnosticZip(files)
       if(upload){
         output.textContent='Review prepared for Admin.'
@@ -1754,7 +1834,7 @@ function createStudio(){
       if(!viewer.classList.contains('expanded'))viewer.scrollIntoView({block:'nearest'})
     },
     end(message){
-      mapper?.end()
+      if(replaying)mapper?.end()
       rooms?.reset()
       revision++
       finishRecording()
@@ -1811,7 +1891,7 @@ function createStudio(){
 }
 
 async function readReview(file){
-  const archive=await import('./review-zip.js?v=27')
+  const archive=await import('./review-zip.js?v=28')
   return archive.readReview(file,{W,H,boxColours})
 }
 

@@ -1,4 +1,4 @@
-import {readEstimate,openMaps,readPoints,roomPoints,sources} from './point-map.js?v=27'
+import {readEstimate,openMaps,readPoints,roomPoints,sources} from './point-map.js?v=28'
 
 const $=id=>document.getElementById(id)
 const canvas=$('plot'),ctx=canvas.getContext('2d')
@@ -10,6 +10,8 @@ const palette={
   wall:['Wall observations','#ffc975'],item:['Survey items','#fa98cd'],
   floor:['Floor estimates','#b6a1ff'],manual:['Manual plan','#e0ee9b']
 }
+let following=false,liveStream,liveRun,liveArea,liveSeq=0,history=new Map()
+const world=import('./world-store.js?v=28').catch(()=>null)
 let map,visible=[],hits=[],selected=0,view,zoom=1,bounds,yaw=32,pitch=30
 let rooms=[],scans=[],previews=[],volatile,loading=0,example=false
 const layers=new Map()
@@ -257,7 +259,8 @@ async function load(preferred){
     if(!Array.isArray(data))throw Error()
     rooms=data
   }catch{rooms=[];warning='Cannot read local rooms.'}
-  let ids=[]
+  let ids=[],areas=[],storage=await world
+  try{if(storage)areas=await storage.areas()}catch{warning+=' Saved world areas unavailable.'}
   try{ids=await store()}catch{warning+=' Scan storage unavailable.'}
   if(token!==loading)return
   scans=ids.reverse()
@@ -265,6 +268,14 @@ async function load(preferred){
   const add=(text,id)=>pick.add(new Option(text,id))
   if(volatile)add('Unsaved scan','volatile')
   previews.forEach((m,i)=>add('File · '+(m.room?.name??m.name),'file'+i))
+  for(const area of areas){
+    const pages=Math.max(1,Math.ceil(area.lastId/storage.pageSize))
+    for(let i=0;i<pages;i++){
+      const suffix=pages>1?' · Part '+(i+1)+' of '+pages:''
+      add('World area '+area.id.slice(0,6)+' · '+new Date(area.updated).toLocaleString()+' · '+area.count+' points'+suffix,
+        'area'+area.id+'/'+i)
+    }
+  }
   rooms.forEach((r,i)=>add(r.name,'room'+i))
   scans.forEach(id=>add('Handheld scan '+id,'scan'+id))
   if(!pick.length)add('No saved maps','')
@@ -293,6 +304,15 @@ async function choose(){
   $('empty').hidden=false
   $('empty').textContent=id?'Loading points…':'No saved points yet. Start a handheld scan, open a survey file or add a room in the editor.'
   try{
+    if(id.startsWith('area')){
+      const [key,page]=id.slice(4).split('/')
+      const scene=await (await world).savedArea(key,Number(page))
+      if(token!==loading)return
+      showEstimate(scene,true)
+      $('mode').textContent='Saved world area · relative units'
+      $('notice').textContent='Saved geometry only. Camera position unknown. Each area has its own origin and scale.'
+      return
+    }
     const data=scan?await store(t=>t.get(idx)):file?previews[idx]:id==='volatile'?volatile:
       id?roomPoints(rooms,idx):null
     if(token!==loading || !data)return
@@ -327,7 +347,7 @@ async function choose(){
     report('Could not read these observations. Check the file format or browser storage.')
   }
 }
-$('room').onchange=choose
+$('room').onchange=()=>{browse();choose()}
 $('local').onclick=()=>{previews=[];load()}
 $('delete').onclick=async()=>{
   const id=$('room').value
@@ -352,6 +372,7 @@ $('example').onclick=()=>{
   patch('Side wall','wall',[0,0,0],[0,4,0],[0,0,2.7])
   patch('Cabinet','depth',[4,.7,0],[1.6,0,0],[0,0,1.4])
   patch('Cabinet top','surface',[4,0,1.4],[1.6,0,0],[0,.7,0])
+  browse()
   example=true
   previews=[{schema:'sbs.points/1',frame:'room',room:{name:'Synthetic studio',width:6,length:4},points}]
   load('file0')
@@ -365,6 +386,7 @@ $('file').onchange=async e=>{
     if(file.size>24*1024*1024)throw Error('File exceeds 24 MiB.')
     const documentData=JSON.parse(await file.text())
     previews=isEstimate(documentData)?[readEstimate(documentData)]:openMaps(documentData)
+    browse()
     example=false
     await load('file0')
   }catch(error){report(error instanceof SyntaxError?'Invalid JSON file.':error.message)}
@@ -378,12 +400,12 @@ $('save').onclick=()=>{
   setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 }
 window.addEventListener('storage',event=>{
-  if(!embedded && (event.key===key || event.key===null))load($('room').value)
+  if(!following && !embedded && (event.key===key || event.key===null))load($('room').value)
 })
 const initial=location.hash.match(/^#room=(\d+)$/)
-function showEstimate(data){
+function showEstimate(data,local=false){
   const first=!isEstimate(map)
-  map=readEstimate(data)
+  map=readEstimate(data,local?5200:1100)
   const next=extents(map)
   if(first)bounds=next
   else for(const k of Object.keys(next))bounds[k]=(k.endsWith('0')?Math.min:Math.max)(bounds[k],next[k])
@@ -401,17 +423,123 @@ if(embedded){
     if(e.source!==parent || e.origin!==location.origin || !isEstimate(e.data))return
     try{showEstimate(e.data)}catch{report('Could not display this estimate.')}
   })
-}else load(initial?'room'+initial[1]:undefined)
+}else{
+  load(initial?'room'+initial[1]:undefined)
+  if(!initial)import('./live-map.js?v=28').then(({subscribe})=>{
+    liveStream=subscribe(onLive)
+    if(liveStream && location.hash.startsWith('#feed=') && !following){
+      $('liveBar').hidden=false
+      $('liveLabel').textContent='Waiting for live video'
+      $('liveStats').textContent='The map will appear here when the camera starts.'
+      $('liveToggle').textContent='Stay on saved maps'
+    }
+  }).catch(()=>report('Live updates unavailable. Saved maps are still available.'))
+}
+
+function browse(){
+  if(!liveStream)return
+  liveStream.pause()
+  following=false
+  document.body.classList.remove('following')
+  $('liveBar').hidden=false
+  $('liveBar').dataset.state='saved'
+  $('liveLabel').textContent='Browsing saved maps'
+  $('liveStats').textContent=''
+  $('liveToggle').textContent='Follow live map'
+  $('subtitle').textContent='Handheld scans and room surveys · For inspection only'
+  $('count').setAttribute('role','status')
+  $('detail').setAttribute('aria-live','polite')
+}
+$('liveToggle').onclick=()=>{
+  if(!following && $('liveToggle').textContent==='Stay on saved maps'){browse();return}
+  if(following){
+    browse()
+    load(liveArea?'area'+liveArea+'/0':undefined)
+  }else{
+    liveRun=null
+    onLive({state:'waiting'})
+    liveStream.resume()
+  }
+}
+function onLive({state,run,scene}){
+  if(!['waiting','loading','resuming','paused','stale','ended','frame'].includes(state))return
+  if(state==='frame' && (!isEstimate(scene) || scene.source!=='live' ||
+      !Number.isSafeInteger(scene.seq) || (liveRun===run && scene.seq<=liveSeq)))return
+  if(!following && state==='ended')return
+  if(!following || (run && liveRun!==run)){
+    following=true
+    liveRun=run
+    liveArea=null
+    history=new Map()
+    liveSeq=0
+    ++loading
+    document.body.classList.add('following')
+    $('subtitle').textContent='Live camera · Estimated positions in relative units · Never use for navigation'
+    $('liveBar').hidden=false
+    $('liveToggle').textContent='Saved maps & scans'
+    $('count').removeAttribute('role')
+    $('detail').setAttribute('aria-live','off')
+    $('scope').hidden=$('flatHint').hidden=$('notice').hidden=true
+    for(const layer of layers.values())layer.row.hidden=true
+    $('prev').disabled=$('next').disabled=$('save').disabled=true
+    $('detail').replaceChildren()
+    for(const key of ['position','count','mode','liveStats','message'])$(key).textContent=''
+    map=null;visible=[];reset()
+    $('empty').hidden=false
+  }
+  const labels={waiting:'Waiting for live video',loading:'Starting live map…',resuming:'Waiting for new points…',
+    paused:'Updates paused',stale:'Waiting for fresh camera data',ended:'Live feed ended',
+    initial:'Live · First view',tracking:'Live · Tracking',lost:'Tracking lost · Map frozen'}
+  if(state==='frame'){
+    try{
+      const current=readEstimate(scene)
+      const points=new Map(history)
+      for(const p of current.points)points.set(p.source+p.id,p)
+      showEstimate({...current,points:[...points.values()]},true)
+      if(!liveSeq && scene.area){
+        // Backfill retired landmarks for late joiners without reviving an old camera.
+        const prior=history
+        world.then(db=>db?.savedArea(scene.area)).then(saved=>{
+          for(const p of saved?.points??[]){
+            const key=p.source+p.id
+            if(!prior.has(key))prior.set(key,p)
+          }
+        }).catch(()=>{})
+      }
+      for(const p of current.points)if(p.source!=='camera')
+        history.set(p.source+p.id,p.source==='object'?{...p,visible:false}:p)
+      while(history.size>4096)history.delete(history.keys().next().value)
+    }catch{report('Invalid live estimate.');return}
+    liveArea=scene.area
+    liveSeq=scene.seq
+    state=map.state
+    const refined=map.points.filter(p=>p.source==='feature' && p.views>1).length
+    $('liveStats').textContent='Frame '+liveSeq+' · '+scene.matched+' matches · '+refined+' refined points'
+    $('notice').textContent='Pink marks the estimated camera. Bright features have multiple views. Amber labels are object estimates.'
+  }else if(map){
+    map.points=map.points.filter(p=>p.source!=='camera')
+    for(const p of map.points)if(p.source==='object')p.visible=false
+    map.direction=null
+    filter(true)
+    $('mode').textContent='Last estimate · relative units'
+    $('notice').textContent='Showing the last estimate. Current camera position unknown.'
+  }else{
+    $('empty').textContent=state==='waiting'?'Start a camera or share video with the laptop. The map will appear here automatically.':labels[state]
+  }
+  $('liveBar').dataset.state=state
+  if($('liveLabel').textContent!==labels[state])$('liveLabel').textContent=labels[state]
+}
 
 async function setup(){
   if(!await navigator.xr?.isSessionSupported('immersive-ar'))throw Error()
-  const {walk}=await import('./handheld.js?v=27')
+  const {walk}=await import('./handheld.js?v=28')
   $('support').textContent='Scan without warning taps. Use a sighted helper. AR is available. The browser must also offer depth or surface tracking. Depth samples the whole view. Sparse mode measures the centre cross only.'
   const button=$('scan')
   button.disabled=false
   button.onclick=async()=>{
     report('')
     button.disabled=true
+    browse()
     try{
       if(volatile && !confirm('There is a scan held in memory only. A second storage failure could replace it. Continue?'))return
       const result=await walk($('walkOverlay'))

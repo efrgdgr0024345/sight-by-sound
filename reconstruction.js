@@ -241,10 +241,13 @@ export function projections(scene){
   return out
 }
 
-export function createReconstruction(){
-  const keyframes=[identity()]
-  let pose=identity(),landmarks=[],objects=[],ratio,source,lastSeq=0,accepted=0,nextId=1,cameraKnown=false
-  return frame=>{
+export function createReconstruction(seed={}){
+  const keyframes=seed.keyframes??[identity()]
+  let {pose=identity(),landmarks=[],objects=[],ratio,source,accepted=0,nextId=1}=seed
+  let lastSeq=0,cameraKnown=false
+  // Sequence numbers belong to the new feed. Old objects are never current.
+  for(const item of [...landmarks,...objects])item.seq=0
+  function process(frame){
     validateFrame(frame)
     const {seq,time,boxes}=frame
     if(seq<=lastSeq)throw Error('Out-of-order observation.')
@@ -317,12 +320,46 @@ export function createReconstruction(){
         direction:cameraKnown?coords(pose.R[2]):null,points,hints}
     }
   }
+  process.checkpoint=()=>({pose,landmarks,objects,ratio,source,accepted,nextId,keyframes,id:seed.id})
+  return process
+}
+
+// Only resume when a single saved area has strong geometrically consistent support.
+// Unrelated or ambiguous views get their own coordinates.
+export function resumeArea(frame,candidates){
+  const fits=[]
+  for(const seed of candidates){
+    if(seed.source!=='live' || seed.landmarks.length<16 || Math.abs(frame.ratio/seed.ratio-1)>.025)continue
+    const process=createReconstruction(seed),scene=process(frame)
+    if(scene.state==='tracking' && scene.matched>=16)fits.push({process,scene})
+  }
+  if(fits.length===1)return fits[0]
+  const process=createReconstruction()
+  return {process,scene:process(frame)}
 }
 
 if(typeof WorkerGlobalScope!=='undefined' && self instanceof WorkerGlobalScope){
-  const process=createReconstruction()
+  let process
   self.onmessage=({data})=>{
-    try{self.postMessage(process(data))}
+    try{
+      let scene
+      if(!process)({process,scene}=resumeArea(data,data.source==='live'?data.candidates??[]:[]))
+      else{
+        scene=process(data)
+        // After prolonged loss, try other saved views before opening a new area.
+        // Keep the old map frozen if the new view has too little texture.
+        if(scene.state==='lost' && data.persist && data.candidates){
+          const next=resumeArea(data,data.candidates)
+          if(next.process.checkpoint().landmarks.length>=16){
+            process=next.process
+            scene=next.scene
+            scene.rebased=true
+          }
+        }
+      }
+      if(data.persist && data.source==='live' && scene.state!=='lost')scene.checkpoint=process.checkpoint()
+      self.postMessage(scene)
+    }
     catch(error){self.postMessage({error:error.message})}
   }
 }

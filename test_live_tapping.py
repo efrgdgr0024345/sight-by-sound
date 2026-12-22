@@ -50,11 +50,17 @@ with sync_playwright() as pw:
     }""")
     page.goto(url)
     page.select_option('#mode','motion')
+    page.evaluate("frequency.value=120; volume.value=20")
     page.click('#camera')
     page.wait_for_function("document.querySelector('video').currentTime>.5")
     page.evaluate('window.original=feed')
-    for hz,x,channels in [(330,30,[True,False]),(300,80,[True,True]),(330,130,[False,True])]:
-        page.get_by_role('button',name=f'{hz} Hz',exact=True).click()
+    assert page.input_value('#frequency')=='300' and page.input_value('#volume')=='100'
+    assert page.is_disabled('#frequency') and page.is_disabled('#volume')
+    page.click('#muteTaps')
+    assert page.input_value('#volume')=='0'
+    page.click('#muteTaps')
+    assert page.input_value('#volume')=='100'
+    for hz,x,channels in [(300,30,[True,False]),(300,80,[True,True]),(300,130,[False,True])]:
         page.wait_for_timeout(650)
         assert page.evaluate("original===feed && feed.active && !notes.length")
         page.evaluate('x=>{window.cx=x;window.growing=true}',x)

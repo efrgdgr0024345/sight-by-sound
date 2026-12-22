@@ -23,6 +23,7 @@ A browser prototype for people with sight loss. A phone camera supplies images. 
 | Rooms | [room-map.js](room-map.js) · createRoomMap | Room selection, manual edits, sightings, surveys and local storage |
 | XR | [xr-survey.js](xr-survey.js) · scanRoom | Tracked surface points and optional vertical planes become a survey |
 | World | [world-map.js](world-map.js) · buildMap | Validated metric surveys become room estimates |
+| Live map | [live-map.js](live-map.js), [world-store.js](world-store.js) | Local viewer updates, saved areas and private matching checkpoints |
 | Lab map | [lab-map.js](lab-map.js) · createLabMap, observation | Aligned pixels and detector boxes from a photo, feed or replay |
 | Reconstruction | [reconstruction.js](reconstruction.js) · createReconstruction | [Observed features → estimated scene and camera pose](docs/RECONSTRUCTION.md) |
 | iPhone | [Xcode project and verification](ios/README.md), [SightMeasure.swift](ios/SightMeasure.swift) | Two ARKit plane hits → local metric endpoint file for Point map |
@@ -35,9 +36,9 @@ The table lists logical boundaries. Tracking calculations, survey geometry and Z
 
 ## Trace a request
 
-- **Single device** opens index.html. The camera loop calls tracking and tapping. **Room map** can instead start a separate AR session, which stops analysis. It never feeds a tap decision.
+- **Single device** opens index.html. The camera loop calls tracking, 300 Hz warning taps and mapping. **Room map** can instead start a separate AR session, which stops analysis. It never feeds a tap decision.
 - **Paired** uses `?camera` and `?laboratory`. The lab owns detection and recording. Its live boxes can supply [room sightings](docs/ROOMS.md). They contain image coordinates. A fixed floor calibration is valid only for that view.
-- **Live point map** in Laptop lab estimates a scene from one photo or a stream without a measured plan. It projects matched points onto the corresponding processed frame and uses relative units and its own export format.
+- **Live point map** starts automatically on the analysis device with local camera activation or verified sharing. A separate Point map tab follows that feed. See [persistence and rejoining](docs/RECONSTRUCTION.md). It projects matched points onto the corresponding processed frame and uses relative units and its own export format.
 - **Point map** opens a separate page. Handheld capture starts without room setup. The point viewer also reads saved rooms, survey files and point snapshots. No point data feeds tapping or playback.
 - **Map** accepts [survey v1](docs/WORLD_MAP.md) from XR or a JSON file. The world module aligns the observations. Rooms displays the estimates, keeps them in this browser and lets the user export them separately.
 - **Review** reads a local ZIP or a shared recording. Playback reconstructs saved decisions. Reanalysis produces another run. Neither path updates the map.

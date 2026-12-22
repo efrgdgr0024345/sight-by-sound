@@ -145,16 +145,14 @@ with sync_playwright() as pw:
         document.querySelectorAll('#phoneZones div').forEach(d=>zoneStates.add(d.dataset.state))
       }).observe(document.querySelector('#phoneZones'),{attributes:true,subtree:true})
     }""")
+    laptop.select_option('#mode', 'objects' if args.objects else 'motion')
     phone.click('#sendVideo')
     laptop.wait_for_function("document.querySelector('#preview').videoWidth>0")
     assert laptop.evaluate("!document.querySelector('#preview').srcObject.getAudioTracks().length")
     if args.frame_check:
         check_frame(phone,'#preview')
         check_frame(laptop,'#preview')
-    phone.wait_for_function("document.querySelector('#phoneRecState').textContent.includes('Start analysis')", timeout=12000)
-    assert phone.is_disabled('#phoneStart') and phone.is_disabled('#phoneStop')
-    laptop.select_option('#mode', 'objects' if args.objects else 'motion')
-    laptop.click('#labStart')
+    laptop.wait_for_function("runType.textContent==='Live' && frequency.value==='300' && volume.value==='100'")
     laptop.wait_for_function("document.querySelector('#processing').textContent.includes('ms/frame')", timeout=35000)
     if args.frame_check:
         check_frame(laptop,'#field video')
@@ -225,6 +223,7 @@ with sync_playwright() as pw:
     phone.wait_for_function('clip.currentTime>9', timeout=20000)
     print(laptop.inner_text('#transport'), laptop.inner_text('#processing'), laptop.inner_text('#stats'))
     print('Tap frequencies', laptop.evaluate('notes'))
+    assert set(laptop.evaluate('notes')) <= {300}
     assert laptop.evaluate("document.querySelector('#field video').srcObject.active")
     assert phone.evaluate("!document.querySelector('#field video').srcObject")
     phone.click('#phoneStop')
