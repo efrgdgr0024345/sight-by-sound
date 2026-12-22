@@ -106,7 +106,8 @@ def render(args, original, report):
     def local(route):
         req = route.request
         path = urlsplit(req.url).path
-        if req.url.startswith("https://review.invalid/") and path in ("/index.html","/motion.js","/app.js"):
+        if req.url.startswith("https://review.invalid/") and path in ("/index.html","/motion.js","/app.js",
+                "/review-zip.js","/room-map.js","/world-map.js"):
             route.fulfill(path=ROOT / path[1:], content_type="text/html" if path.endswith("html") else "text/javascript")
         elif args.rerun and detector == "objects" and req.method == "GET" and req.url.startswith(allowed):
             route.continue_()

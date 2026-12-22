@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-build="23">
+<html lang="en" data-build="24">
 <meta charset="utf-8">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -247,15 +247,25 @@ body.expanded{overflow:hidden}
 #sharedView #shareMessage{white-space:pre-line;overflow-wrap:anywhere}
 #sharedActions button{margin:5px}
 #uploadReview{margin-top:8px;width:100%;background:#d9f3e7}
+#xrOverlay{position:fixed;inset:0;color:white;font-size:16px}
+#xrOverlay>div{position:absolute;left:0;right:0;padding:10px;background:#102f32ed;max-height:45%;overflow:auto}
+#xrTargets{top:0}
+#xrActions{bottom:0}
+#xrOverlay input,#xrOverlay select,#xrOverlay button{font:inherit;min-height:44px;padding:6px}
+#xrOverlay input[type=checkbox]{width:22px;vertical-align:middle}
+#xrOverlay::before{content:"+";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font:bold 44px monospace;text-shadow:0 0 4px black}
+#xrStatus,#surveyStatus{font-weight:bold}
+#surveyPanel #importSurvey{max-width:100%;height:auto}
 </style>
 <main>
 <header><a class="projectTab" href="./public.php">Project</a><span>◖))) Sight by Sound</span><small>SHOKZ S661</small></header>
-<div id="release"><span id="version" role="status">Build 23 · Loading…</span><a id="reload" href="./index.html?v=23">Reload latest</a></div>
+<div id="release"><span id="version" role="status">Build 24 · Loading…</span><a id="reload" href="./index.html?v=24">Reload latest</a></div>
 <nav id="links" aria-label="Setup">
-<a href="./index.html?v=23">Single device</a>
-<a href="./index.html?laboratory&amp;v=23">Laptop lab</a>
-<a href="./index.html?camera&amp;v=23">Phone camera</a>
-<a id="adminTab" href="./index.html?laboratory&amp;admin&amp;v=23">Admin</a>
+<a href="./index.html?v=24">Single device</a>
+<a href="./index.html?laboratory&amp;v=24">Laptop lab</a>
+<a href="./index.html?camera&amp;v=24">Phone camera</a>
+<a id="adminTab" href="./index.html?laboratory&amp;admin&amp;v=24">Admin</a>
+<a id="surveyLink" href="#roomMap" hidden>Room map</a>
 </nav>
 <section id="library" hidden aria-labelledby="libraryTitle">
 <div class="row"><h2 id="libraryTitle" tabindex="-1">Recording admin</h2><button id="closeLibrary">Close</button></div>
@@ -380,7 +390,7 @@ body.expanded{overflow:hidden}
 </div>
 <details id="roomMap" hidden>
 <summary>Room map &amp; item history</summary>
-<p>Build a measured plan on this laptop. Use a distinct name for each item, such as “TV remote”. Last seen locations can be wrong or out of date. Never use this map for navigation.</p>
+<p>Build a measured plan in this browser. Use a distinct name for each item, such as “TV remote”. Last seen locations can be wrong or out of date. Never use this map for navigation.</p>
 <form id="lookup" class="mapLine">
 <label>Find an item<input id="findItem" placeholder="Where did I put the keys?" maxlength="120"></label>
 <button>Find</button>
@@ -395,6 +405,17 @@ body.expanded{overflow:hidden}
 <p id="mapMessage" role="status"></p>
 <div id="mapEditor" hidden>
 <label for="rooms">Selected room</label><select id="rooms"></select>
+<details id="surveyPanel">
+<summary>World map · AR survey and import</summary>
+<p>Use the same two floor corners every time. Aim the centre cross at the plan’s top left, then top right. Mark a named item or both ends of a wall. Repeat a name only for the same physical feature.</p>
+<p id="scanSupport">AR capture needs Single device on a compatible WebXR phone over HTTPS. You can still import a survey or enter measurements by hand.</p>
+<button id="scanRoom" disabled>Start AR survey</button>
+<p>Vertical surfaces can include furniture. Check estimates against real measurements. Scans stay in this browser. Only share a survey file if you intend to disclose the room layout and timestamps.</p>
+<label>Import survey JSON for this room<input id="importSurvey" type="hidden" accept=".json,application/json"></label>
+<div class="mapLine"><button id="exportSurvey">Download latest survey</button><button id="undoSurvey">Remove latest survey</button></div>
+<p id="surveyTotal"></p>
+<p id="surveyStatus" role="status"></p>
+</details>
 <div class="planGrid">
 <div>
 <h3 id="planTitle">Floor plan</h3>
@@ -421,6 +442,7 @@ body.expanded{overflow:hidden}
 <p>Save the same item name again to update its location and keep its history. Add keys manually. This detector has no keys or wall category.</p>
 </div>
 </div>
+<div id="cameraSightings">
 <h3>Camera sightings</h3>
 <label class="toggle"><input type="checkbox" autocomplete="off" id="rememberItems">Remember object sightings in this room</label>
 <p>Uses live Object boxes mode. The app saves repeated detections and their position in the picture. People are excluded from room history. A category can describe multiple different items.</p>
@@ -437,6 +459,7 @@ body.expanded{overflow:hidden}
 <p id="floorStatus" role="status"></p>
 <canvas id="floorPicture" hidden></canvas>
 </details>
+</div>
 <details><summary>Room history and storage</summary>
 <p>Saved in this browser only. The room plan is separate from review ZIPs. Clearing browser data removes it. The most recent 500 camera sightings per room are kept.</p>
 <ol id="roomHistory"></ol>
@@ -556,6 +579,21 @@ body.expanded{overflow:hidden}
 <p id="privacy">Camera frames stay on this device. The front camera is mirrored for seated tests. Keep this page visible.</p>
 </div>
 </main>
+<div id="xrOverlay" hidden>
+<div id="xrTargets">
+<div id="xrStatus" role="status">Aim at the top left floor corner.</div>
+<div id="xrCount"></div>
+<div id="xrFields" hidden>
+<label>Feature<select id="xrKind"><option value="item">Item</option><option value="wall">Wall</option></select></label>
+<label>Distinct name<input id="xrName" maxlength="60" autocomplete="off"></label>
+</div>
+</div>
+<div id="xrActions">
+<label><input id="xrPlanes" type="checkbox" checked> Include possible walls if supported</label>
+<div class="mapLine"><button id="xrCapture">Mark top left</button><button id="xrUndo">Undo</button>
+<button id="xrFinish">Save survey</button><button id="xrCancel">Discard</button></div>
+</div>
+</div>
 <dialog id="history" aria-labelledby="historyTitle">
 <div class="row"><h2 id="historyTitle">Recorded decisions</h2><button id="closeHistory" aria-label="Close review">×</button></div>
 <p id="historyInfo"></p>
@@ -754,7 +792,7 @@ if(new URLSearchParams(location.search).has('review')){
   window.addEventListener('pagehide',stopFile)
   window.addEventListener('error',e=>{
     if(e.target===get('appModule')){
-      get('version').textContent='Build 23 · Code failed to load'
+      get('version').textContent='Build 24 · Code failed to load'
       trace('App module failed',{},new Error('Check network and JavaScript module loading'))
       get('status').textContent='Camera controls failed to load. Reload the page or try the file test.'
     }
@@ -764,5 +802,5 @@ if(new URLSearchParams(location.search).has('review')){
   get('downloadFile').href=URL.createObjectURL(tapFile())
 })()
 </script>
-<script id="appModule" type="module" src="./app.js?v=23"></script>
+<script id="appModule" type="module" src="./app.js?v=24"></script>
 </html>

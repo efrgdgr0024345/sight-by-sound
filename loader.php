@@ -62,7 +62,7 @@ function loader_try_dir(string $dir): bool
     return $ok && is_dir($dir) && is_writable($dir);
 }
 
-const SITE_FILES = ['motion.js', 'app.js', 'index.html'];
+const SITE_FILES = ['motion.js', 'world-map.js', 'xr-survey.js', 'room-map.js', 'review-zip.js', 'app.js', 'index.html'];
 
 function loader_private_dir(): string
 {

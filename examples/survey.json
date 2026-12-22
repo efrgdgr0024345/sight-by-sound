@@ -1,0 +1,10 @@
+{
+  "schema": "sbs.survey/1",
+  "room": {"name": "Study", "width": 4, "length": 3},
+  "origin": [0, 0, 0],
+  "right": [4, 0, 0],
+  "samples": [
+    {"kind":"item","name":"Desk","time":1700000000000,"point":[1,0.8,2]},
+    {"kind":"wall","name":"Partition","time":1700000001000,"point":[1,0,1],"end":[3,0,1]}
+  ]
+}

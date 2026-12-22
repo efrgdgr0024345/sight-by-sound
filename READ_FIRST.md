@@ -1,0 +1,50 @@
+# Read first · Sight by Sound
+
+A browser prototype for people with sight loss. A phone camera supplies images. The detector looks for approach and the audio system requests left, centre or right taps. A separate world map remembers where features were measured. **A quiet camera or a remembered location cannot establish a safe path.** Use supervised seated tests with normal mobility aids.
+
+## Start here for a change
+
+1. Read [project rules](PROJECT_RULES.md), then the [shared interface rules](docs/INTERFACES.md). Check [past failures](LESSONS_LEARNED.md) for the behaviour you plan to change.
+2. Read the relevant cards in [islands.json](islands.json). Each island is a responsibility with its own inputs, outputs, tests and review triggers. Run `python3 islands.py world` or `python3 islands.py room-map.js` for the owner, direct providers and consumers. With no arguments the command prints every card.
+3. Trace both ends of each changed interface. Include other repositories that read or write it. Repeat for downstream changes. Check release for every new runtime file and architecture for every new island.
+4. Run the focused tests in the cards and the checks below. The [README](README.md) covers device setup, test fixtures, privacy and release steps.
+
+## Where the parts meet
+
+| Island | Start reading | What crosses the boundary |
+|---|---|---|
+| Runtime | [index.html](index.html), [app.js](app.js) · start, stop, draw | Routes and owns the live media lifecycle |
+| Tracking | [motion.js](motion.js) · createDetector, createBoxTracker | Image features or boxes become a zone and urgency |
+| Tapping | motion.js · cue, app.js · scheduleTap | Zone and urgency become stereo timing and gain |
+| Pairing | app.js · setupLink, phoneDisplay, phoneRecorder | Confirmed phone video goes to the lab. Overlays and recording status return |
+| Studio | app.js · createStudio, createHistory | Clip, timestamped evidence, replay and markers |
+| Archive | [review-zip.js](review-zip.js), [review_session.py](review_session.py) | Stored ZIP entries and validated review data |
+| Library | [reviews.php](reviews.php), app.js · createLibrary | Explicit upload, admin access and revocable review links |
+| Rooms | [room-map.js](room-map.js) · createRoomMap | Room selection, manual edits, sightings, surveys and local storage |
+| XR | [xr-survey.js](xr-survey.js) · scanRoom | Tracked surface points and optional vertical planes become a survey |
+| World | [world-map.js](world-map.js) · buildMap | Validated metric surveys become room estimates |
+| Release | [loader.php](loader.php), [build_project.py](build_project.py), [public.php](public.php) | Installer allowlist and generated [project.json](project.json) |
+| Architecture | [islands.py](islands.py), [islands.json](islands.json) | File ownership, dependencies and review rules |
+
+The table lists logical boundaries. Tracking calculations, survey geometry and ZIP handling run independently. The room editor and XR adapter need browser facilities. Several older controllers still share app.js and index.html. Search by function name. Keep new logic in separately testable modules with explicit inputs.
+
+## Trace a request
+
+- **Single device** opens index.html. The camera loop calls tracking and tapping. **Room map** can instead start a separate AR session, which stops analysis. It never feeds a tap decision.
+- **Paired** uses `?camera` and `?laboratory`. The lab owns detection and recording. Its live boxes can supply [room sightings](docs/ROOMS.md). They contain image coordinates. A fixed floor calibration is valid only for that view.
+- **Map** accepts [survey v1](docs/WORLD_MAP.md) from XR or a JSON file. The world module aligns the observations. Rooms displays the estimates, keeps them in this browser and lets the user export them separately.
+- **Review** reads a local ZIP or a shared recording. Playback reconstructs saved decisions. Reanalysis produces another run. Neither path updates the map.
+- **Public documentation** comes from reviewed Markdown via build_project.py. Edit the sources and regenerate project.json. The public PHP page reads the main branch.
+
+## Quick checks from the repository root
+
+```sh
+python3 islands.py --check
+python3 build_project.py --check
+node --test *.mjs
+python3 -m http.server 3000 --bind 127.0.0.1
+```
+
+In another terminal, with Python Playwright and Chromium installed, run `python3 test_survey.py http://127.0.0.1:3000/` and `python3 test_map.py http://127.0.0.1:3000/`. The former supplies synthetic XR poses. A real phone over HTTPS is still needed to check sensor accuracy. For a phone-free demo create **Study**, width **4**, length **3** and import [the synthetic survey](examples/survey.json) under **World map**.
+
+**Release note for Build 24** · Older PHP installers copy only three files. Replace the installer manually before using it to install this build from main. A static installation needs all seven files named in [SITE_FILES](loader.php). A feature branch does not update the live site.

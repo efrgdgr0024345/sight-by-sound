@@ -3,7 +3,7 @@
   "name": "Sight by Sound",
   "status": "Experimental prototype for supervised seated tests. Warnings can arrive late or be missed. Never rely on it for navigation.",
   "goals": "Help people with low vision or blindness move with greater independence. Communicate developing collision risks with the least sensory interruption possible. Users choose how to respond.",
-  "overview": "A phone camera tracks image growth. Stereo audio taps through Shokz OpenMove S661 headphones indicate left, ahead or right. The app cannot measure physical vibration or distance in metres.",
+  "overview": "A phone camera tracks image growth. Stereo audio taps through Shokz OpenMove S661 headphones indicate left, ahead or right. The app cannot verify physical vibration. A separate experimental room map combines anchored metric surveys on supported phones.",
   "testing_rule": "First testing rule — use a real video feed whenever possible. For camera or tapping changes, replay recorded footage through the camera input or use a physical camera. Check approaching people, quiet scenes and people walking away. Compare tap timing and direction with the video. Record missed approaches, false taps and the test setup in Lessons learned. If video is unavailable, say why and identify what remains untested. Keep the live check focused on the change.",
   "rules_version": "1.2",
   "rules": [
@@ -170,9 +170,9 @@
     {
       "heading": "Private recording library",
       "items": [
-        "After stopping a recording on either device, use Save to Admin or share by link on the laptop. Sign in with the site installer PIN. Save privately stores one copy in the library. Save & create link also grants read access to that recording. Select Copy link and paste the full URL into a private chat. Never send the PIN. The link opens the recorded decisions and lets the recipient download the original video, tracking, tapping, error and performance logs, session details, note and impact markers. The room map stays on the laptop.",
+        "After stopping a recording on either device, use Save to Admin or share by link on the laptop. Sign in with the site installer PIN. Save privately stores one copy in the library. Save & create link also grants read access to that recording. Select Copy link and paste the full URL into a private chat. Never send the PIN. The link opens the recorded decisions and lets the recipient download the original video, tracking, tapping, error and performance logs, session details, note and impact markers. The room map stays in its own browser.",
         "Open Admin to review, download or delete recordings. Stop live analysis before watching. Anyone with a link can access that recording for seven days. The link is shown when created. Replace link invalidates the previous URL. Revoke link makes the recording private again. These actions cannot recall copies already downloaded. Sign out when finished. Sessions expire after 30 minutes of inactivity.",
-        "The site owner installs reviews.php once beside loader.php over HTTPS on PHP 8.1+ with ZipArchive, after setting the installer PIN. The installer only updates the three browser files. The endpoint saves recordings outside the document root and keeps them until the admin deletes them. The library limit is 1 GiB, including space reserved for pending uploads. The next upload cleans up partial uploads idle for more than an hour. Each review can contain up to 128 MiB of video in a 180 MiB package. Use a strong unique PIN and restrict access to the installer. Keep the storage folder and server backups private."
+        "The site owner installs reviews.php once beside loader.php over HTTPS on PHP 8.1+ with ZipArchive, after setting the installer PIN. The installer only updates the seven browser files. The endpoint saves recordings outside the document root and keeps them until the admin deletes them. The library limit is 1 GiB, including space reserved for pending uploads. The next upload cleans up partial uploads idle for more than an hour. Each review can contain up to 128 MiB of video in a 180 MiB package. Use a strong unique PIN and restrict access to the installer. Keep the storage folder and server backups private."
       ]
     },
     {
@@ -186,10 +186,18 @@
     {
       "heading": "Room map and item history",
       "items": [
-        "Open Room map & item history in the laptop lab. Add a room with its measured width and length in metres. The plan origin is the top left. Click a position or enter coordinates. For walls, choose Wall segment and enter or click two endpoints. For items, give each a distinct name and a useful location description. Saving the same name again updates its confirmed location while retaining history. Search by name or try “Where did I put the keys?” The search matches words against saved names. It cannot know that someone moved an item off camera.",
+        "Open Room map & item history in the laptop lab or Room map on Single device. Camera sightings require the lab. Add a room with its measured width and length in metres. The plan origin is the top left. Click a position or enter coordinates. For walls, choose Wall segment and enter or click two endpoints. For items, give each a distinct name and a useful location description. Saving the same name again updates its confirmed location while retaining history. Search by name or try “Where did I put the keys?” The search matches words against saved names. It cannot know that someone moved an item off camera.",
         "Object boxes mode saves category, detector score and image coordinates in tracking logs. Motion and outlines mode cannot identify objects. To keep sightings beyond a session, select the room and enable Remember object sightings in this room during live object analysis. Repeated detections above the score threshold are saved as candidates, excluding the person category. Use Check or correct to enter a verified name and location. Categories cannot distinguish two similar items. Enter keys and walls manually. A last sighting is not proof of a current location.",
-        "For experimental floor placement, mount the camera in a fixed position. Measure an axis-aligned rectangle of visible floor, enter its offset and dimensions, then capture the view and select the four matching corners in plan order. The app projects the bottom centre of a detected box onto this plane only inside the patch. Orange pins are estimates. This assumes an object rests on the floor and the selected corners are correct. It is unreliable for elevated or occluded objects. Clear and redo alignment if the camera moves or zooms. This version does not infer walls or camera pose while walking. Blue pins are manually confirmed. Never navigate by this plan.",
+        "For experimental floor placement, mount the camera in a fixed position. Measure an axis-aligned rectangle of visible floor, enter its offset and dimensions, then capture the view and select the four matching corners in plan order. The app projects the bottom centre of a detected box onto this plane only inside the patch. Orange pins are estimates. This assumes an object rests on the floor and the selected corners are correct. It is unreliable for elevated or occluded objects. Clear and redo alignment if the camera moves or zooms. This fixed-camera feature does not track phone pose. Blue pins are manually confirmed. Never navigate by this plan.",
         "Maps and history stay in this browser's local storage, separately from recordings and review ZIPs. The latest 500 automatic sightings per room are retained. Download map JSON separately to keep a copy or share it deliberately. A room layout is sensitive. Clearing site data removes local maps. The app has no account or cross-device sync."
+      ]
+    },
+    {
+      "heading": "World map surveys",
+      "items": [
+        "On Single device, open Room map, add a measured room and expand World map · AR survey and import. On a compatible WebXR phone over HTTPS, start a survey. This stops the camera test and tapping. Work seated with a helper. Face the top edge of the plan from inside the room. Mark its left and right floor corners, then name and mark an item or both ends of a wall. Choose Save survey to see the estimates. Optional plane detection can suggest vertical surfaces, including furniture.",
+        "Use the same two corners and feature names on every visit. The phone’s AR runtime tracks rotation and position. The world module aligns surveys in metres, combines nearby readings and flags disagreements. A wrong corner, a changed item or sensor drift can produce an incorrect map. The map cannot guide walking or determine that a path is clear.",
+        "On other devices create the same room and import one survey JSON at a time. Try the synthetic Study survey in a 4 × 3 m room named Study. Each browser keeps up to 20 surveys per room. Download the latest survey to transfer it intentionally. The full map download includes private room history. See the survey contract and room integration."
       ]
     },
     {
@@ -206,7 +214,7 @@
     {
       "heading": "Browser prototype",
       "items": [
-        "Run python3 -m http.server 3000 --bind 127.0.0.1 from the checkout and open http://localhost:3000 on that computer. For a phone, serve index.html, app.js and motion.js over HTTPS with JavaScript MIME types for .js. Motion, tapping and edge tracking need no downloads beyond the three site files. Run node --test test.mjs for synthetic checks.",
+        "Run python3 -m http.server 3000 --bind 127.0.0.1 from the checkout and open http://localhost:3000 on that computer. For a phone, serve index.html, app.js, motion.js, room-map.js, world-map.js, xr-survey.js and review-zip.js over HTTPS with JavaScript MIME types for .js. Motion, tapping and edge tracking need no downloads beyond the site files. Run node --test *.mjs for synthetic checks.",
         "Stay seated. Hold the back camera about 45° below horizontal and aim at the floor ahead. The app assumes this orientation and does not measure tilt. Pair stereo headphones, disable mono mixing, start at low volume and test each direction. Move the simulated growth slider during a test. Stop ends playback and releases the camera. For camera testing, hold the phone steady facing a helper moving a familiar object such as a backpack toward the rear camera. Leave the page visible.",
         "The default diagnostic display includes a fixed guide and a live decision reason. Open Overlay key and decision log to inspect the last 100 changes and requested taps, even after Stop. These local entries are cleared on reload. IDs follow nearby outlines and can change or swap. After starting the camera, choose Full screen to enlarge the preview. The app preserves the whole frame and uses the browser viewport when native full screen is unavailable. Select the top-right × to stop the camera and return to setup.",
         "White boxes are new. Green means little change in the image, yellow means movement or a size change, and thick red boxes indicate growth in the selected warning zone. Camera movement can affect every colour. Red cannot confirm a collision. Run python test_video.py URL path/to/video.mp4 --fullscreen to check alignment during a recorded replay."
@@ -256,6 +264,11 @@
   "links": {
     "Live prototype": "https://easyai.com.au/sightBYsound/index.html",
     "GitHub repository": "https://github.com/efrgdgr0024345/sight-by-sound",
+    "Read first": "https://github.com/efrgdgr0024345/sight-by-sound/blob/main/READ_FIRST.md",
+    "Island index": "https://raw.githubusercontent.com/efrgdgr0024345/sight-by-sound/main/islands.json",
+    "Shared interface rules": "https://github.com/efrgdgr0024345/sight-by-sound/blob/main/docs/INTERFACES.md",
+    "World map contract": "https://github.com/efrgdgr0024345/sight-by-sound/blob/main/docs/WORLD_MAP.md",
+    "Room integration": "https://github.com/efrgdgr0024345/sight-by-sound/blob/main/docs/ROOMS.md",
     "Project rules": "https://github.com/efrgdgr0024345/sight-by-sound/blob/main/PROJECT_RULES.md",
     "Lessons and replay instructions": "https://github.com/efrgdgr0024345/sight-by-sound/blob/main/LESSONS_LEARNED.md",
     "Review script": "https://github.com/efrgdgr0024345/sight-by-sound/blob/main/review_session.py",
