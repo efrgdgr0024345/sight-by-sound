@@ -1,5 +1,5 @@
 // The points island consumes world-aligned observations. It never owns room storage.
-import {readSurvey,alignment} from './world-map.js?v=34'
+import {readSurvey,alignment} from './world-map.js?v=35'
 
 export const schema='sbs.points/1'
 export const sources=['depth','surface','wall','item','floor','manual']

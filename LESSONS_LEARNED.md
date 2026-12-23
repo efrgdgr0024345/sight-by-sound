@@ -2,6 +2,16 @@
 
 **Rule 1 — Use a real video feed whenever possible.** Test camera and tapping changes with recorded footage through the camera input or a physical camera. Review the footage alongside tap times and directions. Include quiet scenes and people moving away. If video is unavailable, document the gap. Use synthetic shapes and enlarging photographs for additional controlled checks.
 
+## Build 35 · Image points, object names and camera turns
+
+Local Chromium tests used recorded footage and simulated sensors. With one TUM Freiburg 1 Desk frame held in a camera stream, the same map tracked a 25° roll, a return to zero, a 90° portrait switch, another return and a 180° inversion. Sensor access was off from the portrait turn onwards. The test checks roll, visible dots and camera dimensions. A different random texture still causes tracking loss. Reversing the original greyscale buffer now correctly tests inversion.
+
+The TUM Freiburg 1 Room colour walk exposed a continuing failure. Only 3 of 61 mapping samples during 28 seconds of playback located the camera, most recently near 3.5 s. This excludes the stationary start and end frames. The saved area had 549 feature points, 29 refined by parallax, no named objects and no floor. Six views showed no coherent room. Image features remained visible during loss. There were no physical phone readings, calibrated distances or safety tests. A passing turn test does not imply reliable navigation.
+
+Lite2 on its own still made mistakes on sampled footage and took longer than Lite0. Both sometimes guessed the same wrong category. Cross-checking cuts down names and can miss useful objects. Compare against annotated clips before claiming an accuracy improvement. A simulated phone link checked the rotation status, 2D marks, label transfer to room sightings and map recovery. Hardware timing and physical screen orientation remain unverified.
+
+On the first eight seconds of Hallway the browser requested two centre taps at 6.24 and 7.72 seconds, still late for the approaching person. Retreat had no taps in eight seconds. A held dog photograph stayed quiet, growing versions triggered the expected left, centre and right requests, and a shrinking version stayed quiet. No headphone output was measured.
+
 ## A person can approach for several seconds before the first tap
 
 The [live site](https://easyai.com.au/sightBYsound/index.html) running [a53e4fc](https://github.com/efrgdgr0024345/sight-by-sound/commit/a53e4fc) gave a late warning in both replays of a single person walking toward the camera. **Treat this as an unresolved miss for early warning.** A successful tap near the end of an approach gives little time to react.

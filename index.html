@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-build="34">
+<html lang="en" data-build="35">
 <meta charset="utf-8">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -49,7 +49,7 @@ select{width:100%;max-width:100%;padding:12px;border-radius:10px;color:#102f32;b
 #actual{overflow-wrap:anywhere;font-size:15px;margin:8px 0 0;color:#cff7ed}
 #confirm{width:100%;margin-top:10px}
 button:disabled{opacity:.65;cursor:default}
-#overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#overlay,#pointOverlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #zones{position:relative}
 #field.live{border-radius:0;margin-inline:auto;aspect-ratio:var(--frame-ratio,4/3);width:min(100%,calc(60vh * var(--frame-ratio,1.333333)))}
 #field.live #zones{position:absolute;inset:0;height:100%}
@@ -285,14 +285,14 @@ body.expanded{overflow:hidden}
 </style>
 <main>
 <header><a class="projectTab" href="./public.php">Project</a><span>◖))) Sight by Sound</span><small>SHOKZ S661</small></header>
-<div id="release"><span id="version" role="status">Build 34 · Loading…</span><a id="reload" href="./index.html?v=34">Reload latest</a></div>
+<div id="release"><span id="version" role="status">Build 35 · Loading…</span><a id="reload" href="./index.html?v=35">Reload latest</a></div>
 <nav id="links" aria-label="Setup">
-<a href="./index.html?v=34">Single device</a>
-<a href="./index.html?laboratory&amp;v=34">Laptop lab</a>
-<a href="./index.html?camera&amp;v=34">Phone camera</a>
-<a id="adminTab" href="./index.html?laboratory&amp;admin&amp;v=34">Admin</a>
+<a href="./index.html?v=35">Single device</a>
+<a href="./index.html?laboratory&amp;v=35">Laptop lab</a>
+<a href="./index.html?camera&amp;v=35">Phone camera</a>
+<a id="adminTab" href="./index.html?laboratory&amp;admin&amp;v=35">Admin</a>
 <a id="surveyLink" href="#roomMap" hidden>Room map</a>
-<a id="pointLink" href="./point-map.html?v=34" target="_blank" rel="noopener">Point map ↗</a>
+<a id="pointLink" href="./point-map.html?v=35" target="_blank" rel="noopener">Point map ↗</a>
 </nav>
 <section id="library" hidden aria-labelledby="libraryTitle">
 <div class="row"><h2 id="libraryTitle" tabindex="-1">Site admin</h2><button id="closeLibrary">Close</button></div>
@@ -480,7 +480,7 @@ body.expanded{overflow:hidden}
 <p id="surveyTotal"></p>
 <p id="surveyStatus" role="status"></p>
 </details>
-<p><a id="viewPoints" target="_blank" rel="noopener" href="./point-map.html?v=34">Open this room’s 3D point map in a new tab ↗</a></p>
+<p><a id="viewPoints" target="_blank" rel="noopener" href="./point-map.html?v=35">Open this room’s 3D point map in a new tab ↗</a></p>
 <div class="planGrid">
 <div>
 <h3 id="planTitle">Floor plan</h3>
@@ -572,7 +572,7 @@ body.expanded{overflow:hidden}
 <option value="objects">Object boxes · experimental</option>
 <option value="motion">Motion and outlines</option>
 </select>
-<p id="modelInfo">The first start downloads a model. Walls, poles and unfamiliar objects can be missed.</p>
+<p id="modelInfo">Two local detectors cross-check repeated labels. A question mark indicates a guess. Walls, poles and unfamiliar objects can be missed.</p>
 <label for="source">Camera</label>
 <select id="source">
 <option value="environment">Back camera</option>
@@ -589,13 +589,14 @@ body.expanded{overflow:hidden}
 <div id="status" role="status">Loading controls…</div>
 <div id="stage"><div id="field">
 <video muted playsinline aria-hidden="true"></video>
+<canvas id="pointOverlay" width="640" height="480" aria-hidden="true"></canvas>
 <canvas id="overlay" width="640" height="480" aria-hidden="true"></canvas>
 <div id="zones" aria-hidden="true">
 <div class="zone"><i></i>Left</div><div class="zone"><i></i>Centre</div><div class="zone"><i></i>Right</div>
 </div></div></div>
 <div id="placeOption" hidden>
-<label class="toggle"><input type="checkbox" autocomplete="off" id="placeWorld" aria-describedby="placeNote"> Use location and compass for the world map</label>
-<p class="note" id="placeNote">Optional. Uses phone location and orientation. The analysis browser saves approximate locations and directions locally. Your verified laptop receives these and sensor status during sharing.</p>
+<label class="toggle"><input type="checkbox" autocomplete="off" id="placeWorld" aria-describedby="placeNote"> Use location, compass and rotation for the world map</label>
+<p class="note" id="placeNote">Optional. Uses phone location and orientation. The analysis browser saves approximate locations and directions locally. Your verified laptop receives these, rotation angles and sensor status during sharing. Rotation helps match views even without GPS.</p>
 <div id="sensorPanel">
 <strong>Map sensors</strong>
 <div id="placeStatus" role="status" aria-live="polite" aria-atomic="true"></div>
@@ -619,6 +620,10 @@ body.expanded{overflow:hidden}
 <p id="actual" role="status">Camera off</p>
 <div id="meters"><span>Left 0%</span><span>Approach 0%</span><span>Right 0%</span></div>
 <label class="toggle"><input type="checkbox" id="show" checked>Show tracking overlay</label>
+<label class="toggle"><input type="checkbox" id="showPoints" checked>Show live map points</label>
+<p class="note">Orange corners · Blue edges · White features · Green recent map matches</p>
+<p id="pointStatus"></p>
+<p id="labelStatus"></p>
 <p id="decision">Camera idle</p>
 <p id="stats">Tracking starts with the camera.</p>
 <details><summary>Overlay key and decision log</summary>
@@ -868,7 +873,7 @@ if(new URLSearchParams(location.search).has('review')){
   window.addEventListener('pagehide',stopFile)
   window.addEventListener('error',e=>{
     if(e.target===get('appModule')){
-      get('version').textContent='Build 34 · Code failed to load'
+      get('version').textContent='Build 35 · Code failed to load'
       trace('App module failed',{},new Error('Check network and JavaScript module loading'))
       get('status').textContent='Camera controls failed to load. Reload the page or try the file test.'
     }
@@ -878,6 +883,6 @@ if(new URLSearchParams(location.search).has('review')){
   get('downloadFile').href=URL.createObjectURL(tapFile())
 })()
 </script>
-<script defer src="./pair-log.js?v=34"></script>
-<script id="appModule" type="module" src="./app.js?v=34"></script>
+<script defer src="./pair-log.js?v=35"></script>
+<script id="appModule" type="module" src="./app.js?v=35"></script>
 </html>

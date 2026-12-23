@@ -18,8 +18,8 @@ with sync_playwright() as pw:
         model=Path(sys.argv[sys.argv.index('--model')+1])
         p.route('https://huggingface.co/**',lambda route:route.fulfill(path=model,
             headers={'access-control-allow-origin':'*'}))
-    p.goto(sys.argv[1]+'?laboratory&v=34')
-    p.get_by_text('Build 34 · Current',exact=True).wait_for()
+    p.goto(sys.argv[1]+'?laboratory&v=35')
+    p.get_by_text('Build 35 · Current',exact=True).wait_for()
     p.click('#mapLink')
     for selector,value in [('roomName','Test room'),('roomWidth','5'),('roomLength','4')]:
         p.fill('#'+selector,value)
@@ -72,7 +72,7 @@ with sync_playwright() as pw:
                   pc.connectionState='connected'
                   window.confirmSharing=()=>this.attach({
                     peer:'test-phone',label:'tracking-v1',serialization:'json',open:true,
-                    peerConnection:pc,close(){},send(){},on(type,cb){
+                    peerConnection:pc,close(){},send(packet){window.reply=packet},on(type,cb){
                       if(type==='open')cb()
                       if(type==='data')window.sendPoll=cb
                     }
@@ -92,7 +92,7 @@ with sync_playwright() as pw:
         if mapping: assert p.is_disabled('#mapStop')
         p.evaluate('confirmSharing()')
         p.evaluate('''()=>{
-          window.phonePoll={time:1,mapStatus:{gps:'ready',direction:'ready',tilt:'ready'},
+          window.phonePoll={time:1,attitude:[45,90,0,0,true],mapStatus:{gps:'ready',direction:'ready',tilt:'ready'},
             mapFix:{lat:1,lon:2,age:0,accuracy:5,heading:45}}
           window.poller=setInterval(()=>{
             sendPoll({...phonePoll,time:++phonePoll.time})
@@ -100,6 +100,7 @@ with sync_playwright() as pw:
           },150)
         }''')
         p.locator('#placeStatus').filter(has_text='Compass ready').wait_for(timeout=5000)
+        p.locator('#placeNumbers').filter(has_text='Rotation active').wait_for(timeout=5000)
         p.evaluate("clearInterval(poller)")
         assert 'Direction 45°' in p.text_content('#placeNumbers')
         p.locator('#placeStatus').filter(has_text='status unavailable').wait_for(timeout=6000)
@@ -125,7 +126,13 @@ with sync_playwright() as pw:
             p.wait_for_function("document.querySelector('#mapProgress').textContent.includes('Comparing views')")
             p.wait_for_function("!mapPreview.hidden && previewInfo.textContent.includes('White matches')")
             viewer.wait_for_function("n=>parseInt(liveStats.textContent.split(' ')[1])>n",arg=start)
+            p.wait_for_function('''()=>{
+              sendPoll({time:++phonePoll.time,mapStatus:'off'})
+              return window.reply?.dots?.length>0
+            }''')
+            assert p.evaluate("reply.dots.every(d=>d.length===3 && d.every(Number.isInteger)) && !reply.pose && !reply.pixelMatches")
             p.click('#mapPause')
+            assert not p.text_content('#pointStatus')
             viewer.wait_for_function("liveBar.dataset.state==='paused'")
             assert 'Paused' in p.inner_text('#mapProgress')
             assert p.is_hidden("#mapPreview")

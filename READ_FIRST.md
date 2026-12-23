@@ -14,7 +14,7 @@ A browser prototype for people with sight loss. A phone camera supplies images. 
 | Island | Start reading | What crosses the boundary |
 |---|---|---|
 | Runtime | [index.html](index.html), [app.js](app.js) · start, stop, draw | Routes and owns the live media lifecycle |
-| Tracking | [motion.js](motion.js) · createDetector, createBoxTracker | Image features or boxes become a zone and urgency |
+| Tracking | [motion.js](motion.js) · createDetector, createBoxTracker | Image features or boxes become a zone and urgency. [labels.js](labels.js) checks live names separately |
 | Tapping | motion.js · cue, app.js · scheduleTap | Zone and urgency become stereo timing and gain |
 | Connection reports | [pair-log.js](pair-log.js), [reviews.php](reviews.php) · pairStore | Independent phone and laptop timelines, private [sbs.pair/1 storage](docs/PAIR_LOGS.md) and Admin export |
 | Pairing | app.js · setupLink, phoneDisplay, phoneRecorder | Confirmed phone video goes to the lab. Overlays and recording status return |
@@ -26,8 +26,8 @@ A browser prototype for people with sight loss. A phone camera supplies images. 
 | World | [world-map.js](world-map.js) · buildMap | Validated metric surveys become room estimates |
 | Live map | [live-map.js](live-map.js), [world-store.js](world-store.js) | Local viewer updates, saved areas and private matching checkpoints |
 | World layout | [world-layout.js](world-layout.js), [world-worker.js](world-worker.js), [map-location.js](map-location.js) | [Visual joins, optional phone location and compass, one evolving world view](docs/WORLD_LAYOUT.md) |
-| Lab map | [lab-map.js](lab-map.js) · createLabMap, observation | Aligned pixels and detector boxes from a photo, feed or replay |
-| Reconstruction | [reconstruction.js](reconstruction.js) · createReconstruction | [Observed features → estimated scene and camera pose](docs/RECONSTRUCTION.md) |
+| Lab map | [lab-map.js](lab-map.js) · createLabMap, observation | Aligned pixels and detector boxes from a photo, feed or replay. Fresh image points go back to the video |
+| Reconstruction | [reconstruction.js](reconstruction.js) · createReconstruction | [Observed features and optional orientation → estimated scene and camera pose](docs/RECONSTRUCTION.md) |
 | iPhone | [Xcode project and verification](ios/README.md), [SightMeasure.swift](ios/SightMeasure.swift) | Two ARKit plane hits → local metric endpoint file for Point map |
 | Handheld | [handheld.js](handheld.js) · walk, unproject, collector | A tracked WebXR frame produces local depth or surface points and can measure two endpoints |
 | Points | [point-map.html](point-map.html), [point-map.js](point-map.js), [point-view.js](point-view.js) | Read-only room projections, local scan storage, inspection and [snapshot exchange](docs/POINTS.md) |

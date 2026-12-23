@@ -139,7 +139,7 @@ test('moving floor stays quiet while foreground growth keeps its direction',()=>
   }
 })
 
-import {createBoxTracker} from './motion.js'
+import {createBoxTracker,supportedLabel} from './motion.js'
 const object=(x,size,kind='a')=>({x,y:50,w:size,h:size,kind})
 test('box growth follows individual detections across reordered results',()=>{
   const track=createBoxTracker()
@@ -199,4 +199,26 @@ test('measured floor patch handles perspective and rejects outside points',()=>{
   assert.equal(project(.7,.9),null)
   assert.equal(floorProjection([[0,0],[1,1],[1,0],[0,1]]),null)
   assert.equal(floorProjection([[0,0],[0,0],[1,1],[0,1]]),null)
+})
+
+test('live names need repeated support and overlapping agreement independently of the tap decision',()=>{
+  const track=createBoxTracker()
+  const box={kind:'chair',x:40,y:65,w:28,h:32,score:.8}
+  const observe=(t,score=.8)=>{
+    const b={...box,score}
+    track([b],t)
+    return b
+  }
+  assert.equal(supportedLabel(observe(100),[box]),false)
+  const twice=observe(250)
+  assert.equal(supportedLabel(twice,[box]),true)
+  assert.equal(supportedLabel(twice,null),false)
+  assert.equal(supportedLabel(twice,[]),false)
+  for(const patch of [{kind:'dog'},{x:80},{score:.4}]){
+    assert.equal(supportedLabel(twice,[{...box,...patch}]),false)
+  }
+  assert.equal(supportedLabel(observe(400),null),true)
+  assert.equal(supportedLabel(observe(550,.44),[box]),false)
+  assert.equal(supportedLabel(observe(700),[box]),false)
+  assert.equal(supportedLabel(observe(1400),[box]),false)
 })

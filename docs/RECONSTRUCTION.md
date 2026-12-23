@@ -4,7 +4,7 @@ The lab starts from pixels. The first image defines the origin. No corner, floor
 
 ## Data flow
 
-1. [Studio](../app.js) passes the aligned detector input canvas and boxes to [lab-map.js](../lab-map.js). A photo goes through the same detector. Motion mode supplies pixels without category labels. Phone transmission and the warning algorithm stay unchanged.
+1. [Studio](../app.js) passes the aligned detector input canvas and boxes to [lab-map.js](../lab-map.js). Photos use the fast detector. Motion mode supplies pixels without category labels. Live label checks run separately from the warning algorithm.
 2. The lab adapter samples at most once per 220 ms, with one frame in flight. It obtains a relative depth field for those same pixels from the existing [depth worker](../motion.js). Live matching starts while the model loads. On model failure the adapter retries after 30 seconds. A photo or replay can still show a provisional plane when model depth is unavailable.
 3. [reconstruction.js](../reconstruction.js) owns feature matching, pose estimation, depth refinement and object hypotheses. Run it as a module worker or import createReconstruction in Node. Instantiate once per map.
 4. The adapter sends snapshots to its own [viewer](../point-map.html) iframe. The receiver checks parent and origin. [readEstimate](../point-map.js) validates display fields. The viewer uses separate units, shows a pink camera and its forward direction, renders objects in amber and brightens features with multiple useful views. Opening an estimate file is read-only.
@@ -18,10 +18,11 @@ Pass one structured-clone object per frame. Each frame is self-contained. Transp
 | schema | string | sbs.observations/1 |
 | source | string | live, replay or photo. Never mix sources within an instance |
 | seq, time | positive integers | Strictly increasing sequence per run and Unix milliseconds when the laptop sampled it. Replay uses processing time |
-| ratio | number | Unstretched source width divided by height, 0.2 to 5. Restart after an aspect change above 2.5% |
+| ratio | number | Unstretched source width divided by height, 0.2 to 5. Persistent live frames may change aspect. Other sessions require a restart above a 2.5% change |
 | rgba | Uint8ClampedArray | 160 × 120 full-frame RGBA, top left first, 76,800 bytes. Same orientation and crop as boxes |
 | depth | optional Float32Array | 160 × 120 finite relative inverse-depth scores from this frame. Larger means nearer. No metric meaning |
-| boxes | array | Up to 24 entries. Each has label, score, x, y, w and h. Centre and extents are fractions of image width and height. Origin top left. Score and centre in [0,1]. Extents positive and at most 1.5 |
+| attitude | optional array | Fresh [rear camera angles](WORLD_LAYOUT.md#live-sensor-status) in degrees and reference flag. Invalid arrays are rejected |
+| boxes | array | Up to 24 entries. Each has label, score, x, y, w and h. Centre and extents are fractions of image width and height. Origin top left. Score and centre in [0,1]. Extents positive and at most 1.5. Optional tentative=true allows masking without creating a named point |
 
 For a smoke test with no browser, run this from the root. The empty image has no textured landmarks. The box alone produces a provisional object.
 
@@ -72,6 +73,16 @@ On a recognised older checkpoint, reconsider single-view features near the unit-
 
 The viewer samples at most 256 feature positions and tests up to 36 planes. A warning appears if at least 85% of the sample lies within 5% of a representative span of one plane. This heuristic is independent of viewer angle, excludes object labels and camera positions, and changes no coordinates. A real wall can trigger it.
 
+## Live camera · Build 35
+
+The first detector supplies raw tracks and diagnostic labels. A live name requires at least two successive scores of 0.52 or more and an overlapping Lite2 detection of the same category scoring at least 0.5. Both detector agreement and transfer to the current track require intersection over union above 0.45. The optional classic worker accepts one ImageBitmap at a time, closes it, and returns box centres and extents in 160 × 120 image units. The host checks the same track ID, resets on an aspect change and discards support after 850 ms. Failed verification leaves the box unnamed. If the worker is unavailable, three successive observations and a current score of 0.7 or more permit a tentative name. Detector scores are model outputs, not probabilities of physical identity.
+
+Live aspect changes preserve the mapper and adjust both focal scales. After an ordinary match fails, test coherent pan motion among recent landmarks. Test the relative rear-camera rotation using Z-X-Y device angles corrected for screen angle. Compare only like reference frames. Also test visual rolls, quarter turns and an upside-down view. Resample patches in the previous camera axes and require a geometric fit across at least three quadrants. The sensor alone cannot update the map. Rotation alone cannot establish distance. The latest patches and angles used in this search stay in working memory.
+
+The live overlay uses the same feature extractor as reconstruction on each analysed image. Private worker output `pixelMatches` contains image coordinates and descriptors of resolved matches. The lab removes it before storing, publishing or exporting the scene. Show green only when the new patch still agrees within two grid pixels and the observation is under 950 ms old. On loss, show image candidates only. Local dots expire after 500 ms without an update. Pause and stop clear the overlay.
+
+The verified tracking-v1 reply may carry `dots`, at most 300 integer triples [x,y,type] in the current 160 × 120 display grid. For example `[[80,60,1]]` marks a corner. Types 0, 1 and 2 indicate ordinary features, corners and edges. Add 3 for a recent match. Only send 2D marks. The phone ignores invalid rows, mismatched aspect or stale replies under the existing 600 ms tracking deadline. The field is optional in both directions.
+
 ## Frame overlay
 
 Build 27 adds optional ratio (the image width divided by height) and matchedIds (an array of existing feature IDs matched in this sample) to sbs.estimate/1. The ordinary point viewer ignores them. Call projections(scene) on a trusted mapper result to get normalised top-left x and y, id, optional object label and refined flag. With no pose, loss of tracking or missing projection metadata it returns an empty list. It only includes matched features and current object hypotheses in front of the camera and inside the image. Do not project old files onto new scenes. The same approximate focal length is used in both directions, so visual overlap cannot independently establish position accuracy.
@@ -88,7 +99,7 @@ The lab keeps a single in-flight copy of the detector image. It draws the matchi
 
 ## Verify
 
-Run `node --test test_reconstruction.mjs`. With Chromium and Playwright, run `python3 test_lab_map.py URL photo.png clip.mp4` on a short public clip with a textured static background. Use `python3 test_map.py URL photo.jpg --map-feed` for the simulated phone connection. Serve the checkout and use a trailing slash. The object and depth runtimes need network access. The optional --model argument to test_lab_map.py accepts the exact pinned depth file for local testing.
+Run `node --test test_reconstruction.mjs`. Run `python3 test_turn.py URL desk.mp4` with the TUM desk clip to hold one frame, inject a roll and verify visual portrait and upside-down recovery without orientation access. With Chromium and Playwright, run `python3 test_lab_map.py URL photo.png clip.mp4` on a short public clip with a textured static background. Use `python3 test_map.py URL photo.jpg --map-feed` for the simulated phone connection. Serve the checkout and use a trailing slash. The object and depth runtimes need network access. The optional --model argument to test_lab_map.py accepts the exact pinned depth file for local testing.
 
 Run `python3 test_mapping_video.py URL xyz.mp4 desk.mp4 room.mp4` to count accepted and lost observations, refined features, object IDs and peak camera displacement in relative units. Pass local videos on a trusted test deployment. The optional --model argument works as above. Reanalysis samples in real time, so counts vary with hardware and model load. The script does not fit motion-capture ground truth or store pixels. See [video trial findings](../LESSONS_LEARNED.md#build-27-video-trials-and-measurement).
 
