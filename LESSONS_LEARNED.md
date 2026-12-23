@@ -120,6 +120,12 @@ A separate canvas-only WebKit test failed direct connectivity after signalling. 
 
 Two Firefox sessions using the public hallway WebM recorded 91 tracking updates and three 300 Hz requests. The transport, marker, replay, disconnect and mixed recording tests passed. The warning algorithm is unchanged. Chromium and a local PHP server verified opting out, denial before connection, retry after a blocked upload, administrator access, selection, export and deletion. Loader v5 required a separate selection to update reviews.php for server logging. Loader v6 installs it with the browser changes.
 
+## Build 31 point map continuity
+
+Replaying previously sampled public video through the live mapper accepted 56/61 hallway, 22/22 retreat and 46/67 XYZ observations without changing areas. Rapid changes of viewpoint still caused gaps. Room accepted 7/71 across two areas and desk 5/47 across three. Slowing desk fivefold yielded 209/253 across five areas. Counts include each new origin and do not establish a continuous trajectory or position accuracy.
+
+A desk sometimes passed the geometric floor test. Rejecting planes close to recently detected desktop objects removed these candidates on the desk and XYZ fixtures. The retreat clip retained a possible floor in 7/22 samples. Neither the floor nor the spacing has been validated against physical distances. A blank grid or missing point never indicates a clear route.
+
 ## Reproduce the test
 
 The [replay script](test_video.py) uses Chromium and Python Playwright. It holds the opening frame during model loading, then plays the selected segment at normal speed through a canvas camera stream. The deployed detector and tapping code run unchanged. The script observes the overlay statistics and Web Audio starts. It does not measure Bluetooth latency. Use public footage on a trusted page only.

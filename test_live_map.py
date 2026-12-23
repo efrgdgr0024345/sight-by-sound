@@ -129,6 +129,51 @@ with sync_playwright() as pw:
     saved.reload()
     saved.wait_for_function("mode.textContent.includes('Saved world area')")
     assert saved.locator('#room option[value^=area]').all_text_contents()==before
+    # Drive the public channel with deterministic geometry across a tracking
+    # interruption, a feed restart, and a separate coordinate frame.
+    host=context.new_page()
+    host.goto(args.url)
+    host.evaluate("""async()=>{
+      const {publisher}=await import('./live-map.js')
+      const link=document.createElement('a')
+      link.href='./point-map.html'
+      const bus=publisher(link)
+      window.viewerURL=link.href
+      window.emit=(state,seq,area='same')=>{
+        const p={source:'feature',name:'Corner',id:seq,time:Date.now(),views:2,
+          kind:'corner',x:.3,y:-1,height:.1}
+        const camera={source:'camera',name:'Camera',id:0,time:p.time,views:1,x:0,y:0,height:0}
+        const scene={schema:'sbs.estimate/1',source:'live',state:'tracking',
+          direction:{x:0,y:-1,height:0},area,seq,matched:16,points:[p,camera],
+          floor:{normal:[0,0,-1],offset:.5,views:4}}
+        if(seq===2){p.kind='edge';p.name='Edge'}
+        bus.publish(state,state==='frame'?scene:null)
+      }
+      emit('loading')
+    }""")
+    monitor=context.new_page()
+    monitor.goto(host.evaluate('viewerURL'))
+    monitor.wait_for_function("liveBar.dataset.state==='loading'")
+    host.evaluate("emit('frame',1)")
+    frame(monitor)
+    monitor.click('#top')
+    host.evaluate("emit('frame',2)")
+    frame(monitor,2)
+    assert '3 of 3' in monitor.inner_text('#count')
+    assert 'along floor' in monitor.inner_text('#detail')
+    assert 'Corners' in monitor.inner_text('#layers') and 'Edges' in monitor.inner_text('#layers')
+    host.evaluate("emit('loading')")
+    monitor.wait_for_function("liveBar.dataset.state==='loading'")
+    assert '2 of 2' in monitor.inner_text('#count') and 'along floor' not in monitor.inner_text('#detail')
+    assert monitor.get_attribute('#top','aria-pressed')=='true'
+    host.evaluate("emit('frame',1)")
+    monitor.wait_for_function("liveBar.dataset.state==='tracking'")
+    assert '3 of 3' in monitor.inner_text('#count')
+    host.evaluate("emit('frame',2,'other')")
+    frame(monitor,2)
+    assert '2 of 2' in monitor.inner_text('#count') and 'Area changed' in monitor.inner_text('#notice')
+    assert monitor.get_attribute('#top','aria-pressed')=='true'
+    print('Corners, edges, floor spacing, restart continuity and area separation passed')
     assert not errors,errors
     print('Window lifecycle, visibility, pause, restart, storage and hidden stop passed')
     browser.close()

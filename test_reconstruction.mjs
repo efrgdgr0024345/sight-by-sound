@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {createReconstruction,resumeArea,frameSchema,locate,triangulate,sizeHints,projections} from './reconstruction.js'
-import {readEstimate,readPoints} from './point-map.js'
+import {createMapper,createReconstruction,resumeArea,frameSchema,locate,triangulate,sizeHints,projections} from './reconstruction.js'
+import {floorSpacing,readEstimate,readPoints} from './point-map.js'
 
 const pose={R:[[1,0,0],[0,1,0],[0,0,1]],t:[0,0,0]}
 function frame(seq,shift=0,boxes=[]){
@@ -140,4 +140,104 @@ test('revisit a familiar view and isolate incompatible or ambiguous views',()=>{
   const empty=frame(1)
   empty.rgba.fill(0)
   assert.equal(resumeArea(empty,[copy()]).scene.accepted,1)
+})
+
+test('a rectangle yields four distinct junctions and edges without inventing pose support',()=>{
+  const f=frame(1)
+  f.rgba.fill(0)
+  for(let y=24;y<96;y++)f.rgba.fill(220,4*(y*160+32),4*(y*160+128))
+  const update=createReconstruction()
+  const scene=readEstimate(update(f))
+  const corners=scene.points.filter(p=>p.kind==='corner')
+  assert.equal(corners.length,4)
+  for(const x of [32,127])for(const y of [24,95]){
+    assert.ok(corners.some(p=>Math.hypot(128*p.x+80-x,60-128*p.height-y)<2))
+  }
+  assert.ok(scene.points.filter(p=>p.kind==='edge').length>15)
+  assert.ok(update.checkpoint().landmarks.length<10)
+  assert.equal(createMapper()({...f,persist:true}).waiting,true)
+  f.boxes=[{label:'person',x:.5,y:.5,w:1,h:1,score:.96}]
+  assert.ok(!createReconstruction()(f).points.some(p=>p.kind))
+  assert.throws(()=>readEstimate({...scene,points:[{...corners[0],kind:'unknown'}]}))
+})
+
+test('live loss freezes geometry until there is a second consistent view of another area',()=>{
+  const map=createMapper()
+  const send=(seq,other=false,candidates)=>{
+    const f=frame(seq)
+    if(other)f.rgba.reverse()
+    return map({...f,persist:true,candidates})
+  }
+  const start=send(1,false,[])
+  const lost=send(2,true,[])
+  assert.equal(lost.state,'lost')
+  assert.deepEqual(lost.points,start.points.filter(p=>p.source!=='camera'))
+  assert.equal(send(3).accepted,2)
+  assert.equal(send(4,true,[]).state,'lost')
+  const switched=send(5,true)
+  assert.equal(switched.rebased,true)
+  assert.equal(switched.accepted,1)
+  assert.equal(send(6,true).state,'tracking')
+  const familiar=send(7,false,[{...structuredClone(start.checkpoint),id:'first'}])
+  assert.equal(familiar.checkpoint.id,'first')
+  assert.equal(familiar.rebased,true)
+})
+
+test('require a broad depth slope and consistent frames for a floor, reject flat and sideways views',()=>{
+  const update=createReconstruction()
+  const sample=(seq,depth,boxes=[])=>update({...frame(seq,0,boxes),depth})
+  const slope=Float32Array.from({length:19200},(_,i)=>Math.floor(i/160))
+  assert.equal(sample(1,slope).floor,null)
+  assert.equal(sample(2,slope).floor,null)
+  const scene=sample(3,slope),floor=readEstimate(scene).floor
+  assert.equal(floor.views,3)
+  assert.ok(floor.normal[2]<-.5 && floor.offset>0)
+  const next=createReconstruction(structuredClone(update.checkpoint()))({...frame(1),depth:slope})
+  assert.equal(next.floor.views,4)
+  assert.throws(()=>readEstimate({...scene,floor:{...floor,normal:[0,0,0]}}))
+  assert.throws(()=>readEstimate({...scene,floor:{...floor,offset:Infinity}}))
+  assert.equal(sample(4,new Float32Array(19200)).floor,null)
+  const wall=Float32Array.from(slope,(_,i)=>i%160)
+  for(let i=5;i<9;i++)assert.equal(sample(i,wall).floor,null)
+  const table={label:'table',x:.5,y:.75,w:1,h:.5,score:.85}
+  for(let i=9;i<13;i++)assert.equal(sample(i,slope,[table]).floor,null)
+  assert.equal(sample(13,null).floor,null)
+})
+
+test('floor spacing follows the tilted plane and omits a missing camera',()=>{
+  const floor={normal:[0,-.6,-.8],offset:2}
+  const point={x:3,y:-3.2,height:2.4}
+  const measure=floorSpacing(floor,point,{x:0,y:0,height:0})
+  assert.ok(Math.abs(measure.height-2)<1e-6)
+  assert.ok(Math.abs(measure.distance-5)<1e-6)
+  assert.equal(floorSpacing(floor,point).distance,null)
+})
+
+test('a keyboard near a broad planar surface vetoes a floor estimate',()=>{
+  const update=createReconstruction()
+  const keyboard={label:'keyboard',score:.82,x:.5,y:.78,w:.23,h:.08}
+  const depth=Float32Array.from({length:19200},(_,i)=>Math.floor(i/160))
+  for(let seq=1;seq<=5;seq++){
+    const scene=update({...frame(seq,0,[keyboard]),depth})
+    assert.equal(scene.state,seq===1?'initial':'tracking')
+    assert.equal(scene.floor,null)
+  }
+})
+
+test('retired corner descriptors can recover a known view but never leave the checkpoint',()=>{
+  const update=createReconstruction()
+  update(frame(1))
+  update(frame(2))
+  const seed=structuredClone(update.checkpoint())
+  seed.anchors=seed.landmarks.filter(p=>p.repeat && p.kind==='corner').slice(0,100)
+  assert.ok(seed.anchors.length>=16)
+  const missing=frame(3)
+  missing.rgba.reverse()
+  const other=createReconstruction()
+  other(missing)
+  seed.landmarks=other.checkpoint().landmarks.map(l=>({...l,id:seed.nextId++}))
+  const scene=createReconstruction(seed)(frame(1))
+  assert.equal(scene.state,'tracking')
+  assert.ok(scene.matched>=16)
+  assert.ok(!JSON.stringify(scene).match(/"anchors"|"desc"|"rgba"/))
 })

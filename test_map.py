@@ -18,8 +18,8 @@ with sync_playwright() as pw:
         model=Path(sys.argv[sys.argv.index('--model')+1])
         p.route('https://huggingface.co/**',lambda route:route.fulfill(path=model,
             headers={'access-control-allow-origin':'*'}))
-    p.goto(sys.argv[1]+'?laboratory&v=30')
-    p.get_by_text('Build 30 · Current',exact=True).wait_for()
+    p.goto(sys.argv[1]+'?laboratory&v=31')
+    p.get_by_text('Build 31 · Current',exact=True).wait_for()
     p.click('#mapLink')
     for selector,value in [('roomName','Test room'),('roomWidth','5'),('roomLength','4')]:
         p.fill('#'+selector,value)

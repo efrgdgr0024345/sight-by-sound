@@ -1,5 +1,5 @@
 // The points island consumes world-aligned observations. It never owns room storage.
-import {readSurvey,alignment} from './world-map.js?v=30'
+import {readSurvey,alignment} from './world-map.js?v=31'
 
 export const schema='sbs.points/1'
 export const sources=['depth','surface','wall','item','floor','manual']
@@ -105,6 +105,10 @@ export function readEstimate(data,limit=1100){
       'Invalid estimated point.')
     const {x,y,height,source,name,time,id,views}=p
     const item={x,y,height,source,name,time,id,views}
+    if(p.kind!=null){
+      check(source==='feature' && ['corner','edge'].includes(p.kind),'Invalid feature type.')
+      item.kind=p.kind
+    }
     if(source==='object'){
       check([p.width,p.size].every(n=>n===null || (Number.isFinite(n) && n>0 && n<1e4)) &&
         Number.isFinite(p.score) && p.score>=0 && p.score<=1,'Invalid object estimate.')
@@ -113,5 +117,25 @@ export function readEstimate(data,limit=1100){
     return item
   })
   const direction=data.direction?{x:data.direction.x,y:data.direction.y,height:data.direction.height}:null
-  return {schema:data.schema,name:'Laptop estimate · '+data.source,source:data.source,state:data.state,points,direction}
+  let floor=null
+  if(data.floor!=null){
+    const {normal,offset,views}=data.floor
+    check(Array.isArray(normal) && normal.length===3 && normal.every(Number.isFinite) &&
+      Math.abs(Math.hypot(...normal)-1)<.001 && Number.isFinite(offset) && Math.abs(offset)<1e4 &&
+      Number.isSafeInteger(views) && views>=3,'Invalid floor estimate.')
+    floor={normal:[...normal],offset,views}
+  }
+  return {schema:data.schema,floor,name:'Laptop estimate · '+data.source,source:data.source,state:data.state,points,direction}
+}
+
+// Orthogonal projection onto an estimated plane in display coordinates.
+// Neither scale nor gravity is measured by the video mapper.
+export function floorSpacing(floor,point,camera){
+  const {normal:n,offset}=floor
+  const xyz=p=>[p.x,p.y,p.height]
+  const above=p=>offset-xyz(p).reduce((s,v,i)=>s+v*n[i],0)
+  const foot=p=>xyz(p).map((v,i)=>v+n[i]*above(p))
+  const base=foot(point),origin=camera && foot(camera)
+  return {base,origin,height:above(point),
+    distance:origin?Math.hypot(...base.map((v,i)=>v-origin[i])):null}
 }

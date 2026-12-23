@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-build="30">
+<html lang="en" data-build="31">
 <meta charset="utf-8">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -279,14 +279,14 @@ body.expanded{overflow:hidden}
 </style>
 <main>
 <header><a class="projectTab" href="./public.php">Project</a><span>◖))) Sight by Sound</span><small>SHOKZ S661</small></header>
-<div id="release"><span id="version" role="status">Build 30 · Loading…</span><a id="reload" href="./index.html?v=30">Reload latest</a></div>
+<div id="release"><span id="version" role="status">Build 31 · Loading…</span><a id="reload" href="./index.html?v=31">Reload latest</a></div>
 <nav id="links" aria-label="Setup">
-<a href="./index.html?v=30">Single device</a>
-<a href="./index.html?laboratory&amp;v=30">Laptop lab</a>
-<a href="./index.html?camera&amp;v=30">Phone camera</a>
-<a id="adminTab" href="./index.html?laboratory&amp;admin&amp;v=30">Admin</a>
+<a href="./index.html?v=31">Single device</a>
+<a href="./index.html?laboratory&amp;v=31">Laptop lab</a>
+<a href="./index.html?camera&amp;v=31">Phone camera</a>
+<a id="adminTab" href="./index.html?laboratory&amp;admin&amp;v=31">Admin</a>
 <a id="surveyLink" href="#roomMap" hidden>Room map</a>
-<a id="pointLink" href="./point-map.html?v=30" target="_blank" rel="noopener">Point map ↗</a>
+<a id="pointLink" href="./point-map.html?v=31" target="_blank" rel="noopener">Point map ↗</a>
 </nav>
 <section id="library" hidden aria-labelledby="libraryTitle">
 <div class="row"><h2 id="libraryTitle" tabindex="-1">Site admin</h2><button id="closeLibrary">Close</button></div>
@@ -474,7 +474,7 @@ body.expanded{overflow:hidden}
 <p id="surveyTotal"></p>
 <p id="surveyStatus" role="status"></p>
 </details>
-<p><a id="viewPoints" target="_blank" rel="noopener" href="./point-map.html?v=30">Open this room’s 3D point map in a new tab ↗</a></p>
+<p><a id="viewPoints" target="_blank" rel="noopener" href="./point-map.html?v=31">Open this room’s 3D point map in a new tab ↗</a></p>
 <div class="planGrid">
 <div>
 <h3 id="planTitle">Floor plan</h3>
@@ -853,7 +853,7 @@ if(new URLSearchParams(location.search).has('review')){
   window.addEventListener('pagehide',stopFile)
   window.addEventListener('error',e=>{
     if(e.target===get('appModule')){
-      get('version').textContent='Build 30 · Code failed to load'
+      get('version').textContent='Build 31 · Code failed to load'
       trace('App module failed',{},new Error('Check network and JavaScript module loading'))
       get('status').textContent='Camera controls failed to load. Reload the page or try the file test.'
     }
@@ -863,6 +863,6 @@ if(new URLSearchParams(location.search).has('review')){
   get('downloadFile').href=URL.createObjectURL(tapFile())
 })()
 </script>
-<script defer src="./pair-log.js?v=30"></script>
-<script id="appModule" type="module" src="./app.js?v=30"></script>
+<script defer src="./pair-log.js?v=31"></script>
+<script id="appModule" type="module" src="./app.js?v=31"></script>
 </html>
