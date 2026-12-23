@@ -1,18 +1,19 @@
 // The studio hands off one aligned image and its detection list at a time.
 // Optional workers never block the tap loop or write room or review data.
-import {frameSchema,projections} from './reconstruction.js?v=34'
-import {visit,watchWorld} from './world-store.js?v=34'
-import {publisher} from './live-map.js?v=34'
+import {frameSchema,projections,liveFeatures} from './reconstruction.js?v=35'
+import {visit,watchWorld} from './world-store.js?v=35'
+import {publisher} from './live-map.js?v=35'
 const $=id=>document.getElementById(id)
 
 export function observation(source,boxes,ratio,seq,time,context,origin){
   context.drawImage(source,0,0,160,120)
   return {schema:frameSchema,source:origin,seq,time,ratio,rgba:context.getImageData(0,0,160,120).data,
-    boxes:boxes.map(b=>({label:b.name??b.kind,score:b.confidence??b.score,
+    // Unconfirmed detections can still mask moving features.
+    boxes:boxes.map(b=>({...(b.named===false?{tentative:true}:{}),label:b.name??b.kind,score:b.confidence??b.score,
       x:b.x/160,y:b.y/120,w:b.w/160,h:b.h/120})).filter(b=>b.x>=0 && b.y>=0 && b.x<=1 && b.y<=1)}
 }
 
-export function createLabMap({photoBoxes,download,mapFix=()=>null}){
+export function createLabMap({photoBoxes,download,mapFix=()=>null,attitude=()=>null,showDots=()=>{},clearDots=()=>{}}){
   const panel=$('scenePanel'),viewer=$('sceneView'),status=$('mapProgress')
   const canvas=document.createElement('canvas')
   canvas.width=160;canvas.height=120
@@ -104,6 +105,8 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null}){
     sync()
   }
   function hold(state){
+    clearDots()
+    active.matches=null
     publish(state)
     if(latest?.source!=='live')return
     latest={...latest,state:'lost',direction:null,pose:null,matchedIds:[],matched:0,
@@ -119,7 +122,7 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null}){
     if(!panel.open || !latest)return
     if(viewer.hidden){
       viewer.hidden=false
-      viewer.src='./point-map.html?v=34&estimate'
+      viewer.src='./point-map.html?v=35&estimate'
     }else send()
   }
   panel.addEventListener('toggle',()=>{
@@ -181,20 +184,27 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null}){
     sync()
     const fail=message=>{if(active===job)stop(message)}
     try{
-      job.engine=new Worker(new URL('./reconstruction.js?v=34',import.meta.url),{type:'module'})
+      job.engine=new Worker(new URL('./reconstruction.js?v=35',import.meta.url),{type:'module'})
       job.engine.onerror=()=>fail('Mapping worker unavailable. Analysis can continue.')
       job.engine.onmessage=async ({data})=>{
         if(active!==job)return
         clearTimeout(job.timer)
         if(data.error)return fail(data.error)
         if(data.waiting){
+          job.matches=null
           job.busy=false
           job.waiting=true
           status.textContent='Looking for a detailed view before placing points…'
           return
         }
         job.waiting=false
-        const {checkpoint,...scene}=data
+        const {checkpoint,pixelMatches,...scene}=data
+        if(job.live && !job.skipPreview){
+          job.matches=pixelMatches
+          job.matchedAt=job.capture
+          job.matchRatio=scene.ratio
+          job.state=scene.state
+        }
         if(job.live){
           scene.epoch=await job.visit.epoch
           if(active!==job)return
@@ -267,7 +277,7 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null}){
       status.textContent='Loading depth model locally…'
       function loadDepth(){
         if(job!==active)return
-        const worker=job.depth=new Worker(new URL('./motion.js?v=34',import.meta.url),{type:'module'})
+        const worker=job.depth=new Worker(new URL('./motion.js?v=35',import.meta.url),{type:'module'})
         worker.onerror=()=>{if(job.depth===worker)fallback()}
         worker.onmessage=({data})=>{
           if(job!==active || job.depth!==worker)return
@@ -353,39 +363,42 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null}){
   // A confirmed preview supplies frames even before audio analysis starts.
   // Stop polling as soon as the main detector can supply its aligned input.
   const sample=document.createElement('canvas')
-  let sampling=false
-  async function samplePreview(){
+  function samplePreview(){
     const source=previewSource,job=active
-    if(!source || !job?.live || !job.ready || job.paused || job.busy || sampling ||
+    if(!source || !job?.live || !job.ready || job.paused || job.busy ||
       source.readyState<2 || source.currentTime===job.previewTime || !source.videoWidth ||
       source.srcObject?.getVideoTracks()[0]?.muted)return
     job.previewTime=source.currentTime
-    sampling=true
     try{
       const ratio=source.videoWidth/source.videoHeight
       sample.width=Math.round(480*Math.min(ratio,1))
       sample.height=Math.round(sample.width/ratio)
       sample.getContext('2d').drawImage(source,0,0,sample.width,sample.height)
-      let boxes=[]
-      if($('mode').value==='objects' && !job.noObjects){
-        try{boxes=await photoBoxes(sample)}catch{job.noObjects=true}
-      }
-      if(active===job && source===previewSource)offer(sample,boxes,ratio,'live')
+      // Wait for verified live labels. The preview only seeds geometry.
+      offer(sample,[],ratio,'live')
     }catch{
       if(active===job)stop('Preview unavailable. Camera analysis can still be used.')
-    }finally{sample.width=0;sampling=false}
+    }finally{sample.width=0}
   }
-  function offer(image,boxes,ratio,origin){
-    if(!active || active.paused || active.photo || active.busy || !active.ready || performance.now()-active.last<220)return
-    if(active.live!==(origin==='live'))return
+  function offer(image,boxes,ratio,origin,mirror=false){
+    if(!active || active.paused || active.photo || !active.ready || active.live!==(origin==='live'))return
     try{
-      if(active.live && active.ratio && Math.abs(ratio/active.ratio-1)>.025){
-        begin(false)
-        return
+      const now=performance.now()
+      const draw=active.live && !previewSource && $('showPoints').checked && $('show').checked
+      const submit=!active.busy && now-active.last>=220
+      if(!draw && !submit)return
+      const packet=observation(image,boxes,ratio,active.seq+1,Date.now(),context,origin)
+      if(draw){
+        const recent=active.matchRatio===ratio && now-active.matchedAt<950 && active.matches
+        const marks=liveFeatures(packet,recent||[])
+        if(mirror)for(const mark of marks)mark[0]=160-mark[0]
+        showDots(marks,active.state)
       }
-      active.ratio=ratio
-      active.last=performance.now()
-      active.submit(observation(image,boxes,ratio,++active.seq,Date.now(),context,origin),image)
+      if(!submit)return
+      if(active.live)packet.attitude=attitude()
+      active.seq++
+      active.last=now
+      active.submit(packet,image)
     }catch{stop('Frame unavailable. Camera analysis continues.')}
   }
   return {

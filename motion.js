@@ -1,4 +1,4 @@
-export const motionBuild=34
+export const motionBuild=35
 // Track textured patches across a short baseline. Local expansion is
 // the fractional change in spacing between neighbouring tracks.
 export const W = 160, H = 120
@@ -285,6 +285,14 @@ function overlap(a,b){
   return area/(a.w*a.h+b.w*b.h-area)
 }
 
+// A category is only a suggestion. Keep raw boxes available to warnings
+// even when a name fails the repeat, overlap or independent model checks.
+export function supportedLabel(box,checks){
+  if(!(box.repeats>=2) || box.score<.52)return false
+  if(!checks)return box.score>=.7 && box.repeats>=3
+  return checks.some(other=>other.kind===box.kind && other.score>=.5 && overlap(box,other)>.45)
+}
+
 export function createBoxTracker(){
   let previous=[],nextId=1
   return (boxes,now)=>{
@@ -307,6 +315,7 @@ export function createBoxTracker(){
       const old=matches.get(box)
       box.id=old?.id??nextId++
       box.time=now
+      box.repeats=box.score>=.52?(old?.repeats??0)+1:0
       box.rate=0
       const sample={w:box.w,h:box.h,time:now}
       box.history=[sample]

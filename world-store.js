@@ -1,6 +1,6 @@
 // Private to the analysis browser. Stored feature descriptors are sensitive.
 // Only the geometry goes to a viewer, never the matching checkpoint.
-import {readFix} from './map-location.js?v=34'
+import {readFix} from './map-location.js?v=35'
 const areaStore='sbs.world/1:'+new URL('.',import.meta.url).pathname
 let connection
 function open(){

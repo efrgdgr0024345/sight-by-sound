@@ -30,11 +30,26 @@ function tiltOf(e){
   return Math.asin(Math.cos(e.beta*rad)*Math.cos(e.gamma*rad))/rad
 }
 
+// Only transfer fresh, finite angles. A relative reference is useful for
+// frame-to-frame turns without a compass fix or GPS.
+export function readAttitude(value){
+  if(!Array.isArray(value) || value.length!==5)return null
+  const [a,b,g,s,absolute]=value
+  return range(a,0,360) && range(b,-180,180) && range(g,-90,90) &&
+    [0,90,180,270].includes(s) && typeof absolute==='boolean'?[a,b,g,s,absolute]:null
+}
+
 export function observeLocation(){
   const started=performance.now(),types=['deviceorientationabsolute','deviceorientation']
   let watch,stopped=false,position,gpsError,orientationError
-  let tilt,tiltTime,angle,angleTime
+  let tilt,tiltTime,angle,angleTime,attitude,attitudeTime
   function onAngle(e){
+    const screenAngle=window.screen?.orientation?.angle??window.orientation??0
+    const axes=readAttitude([e.alpha,e.beta,e.gamma,(screenAngle+360)%360,!!e.absolute])
+    if(axes && (!attitude?.[4] || axes[4] || performance.now()-attitudeTime>600)){
+      attitude=axes
+      attitudeTime=performance.now()
+    }
     const value=tiltOf(e)
     if(value!==null){
       tilt=value
@@ -86,7 +101,7 @@ export function observeLocation(){
       const fix=position?readFix({...position,age,heading}):null
       const gps=gpsError || (!position?(now-started<12000?'waiting':'timeout'):
         !range(age,0,8000)?'stale':!fix?'poor':fix.accuracy>25?'coarse':'ready')
-      return {fix,status:{gps,direction,tilt:tiltState},heading,
+      return {fix,attitude:rear && now-attitudeTime<600?attitude:null,status:{gps,direction,tilt:tiltState},heading,
         tilt:tiltState==='ready' && rear?tilt:null}
     },
     stop(){
@@ -143,6 +158,7 @@ export function sensorMessage(sample,lab){
 export function sensorNumbers(sample){
   const values=[]
   if(sample?.fix)values.push('Location ±'+Math.ceil(sample.fix.accuracy)+' m')
+  if(sample?.attitude)values.push('Rotation active')
   const heading=sample?.heading??sample?.fix?.heading
   if(Number.isFinite(heading))values.push('Direction '+Math.round(heading)%360+'°')
   if(Number.isFinite(sample?.tilt)){

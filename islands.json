@@ -2,7 +2,7 @@
   "schema": "sbs.islands/1",
   "repository": "efrgdgr0024345/sight-by-sound",
   "rules": "docs/INTERFACES.md",
-  "website": ["world-layout.js", "world-worker.js", "map-location.js", "app.js", "pair-log.js", "assets/peerjs-1-5-5.js", "handheld.js", "index.html", "lab-map.js", "live-map.js", "world-store.js", "motion.js", "point-map.html", "point-map.js", "point-view.js", "public.php", "reconstruction.js", "review-zip.js", "reviews.php", "room-map.js", "world-map.js", "xr-survey.js"],
+  "website": ["labels.js", "world-layout.js", "world-worker.js", "map-location.js", "app.js", "pair-log.js", "assets/peerjs-1-5-5.js", "handheld.js", "index.html", "lab-map.js", "live-map.js", "world-store.js", "motion.js", "point-map.html", "point-map.js", "point-view.js", "public.php", "reconstruction.js", "review-zip.js", "reviews.php", "room-map.js", "world-map.js", "xr-survey.js"],
   "islands": {
     "runtime": {
       "files": ["index.html", "app.js", "test_camera_recovery.py"],
@@ -12,7 +12,7 @@
       "rule": "Release tracks on stop. A missing optional feature must leave core tests usable."
     },
     "tracking": {
-      "files": ["motion.js", "app.js", "test.mjs", "test_objects.py", "test_video.py"],
+      "files": ["motion.js", "labels.js", "app.js", "test.mjs", "test_objects.py", "test_video.py"],
       "entry": "motion.js tracks, createDetector, createBoxTracker, boxState and depth worker. app.js objectBoxes.",
       "consult": "Frame geometry, model, confidence, orientation, image motion, depth, overlay or risk decisions.",
       "uses": [],
@@ -84,12 +84,12 @@
     "reconstruction": {
       "files": ["reconstruction.js", "docs/RECONSTRUCTION.md", "test_reconstruction.mjs"],
       "entry": "createReconstruction, validateFrame, locate, triangulate, projections and sizeHints. Contracts sbs.observations/1 and sbs.estimate/1.",
-      "consult": "Detector inputs, feature matching, pose, relative depth, identity, physical size priors or map refinement.",
-      "uses": [],
+      "consult": "Detector inputs, feature matching, camera rotation, pose, relative depth, identity, physical size priors or map refinement.",
+      "uses": ["world-layout"],
       "rule": "Keep relative coordinates outside measured rooms. Only revise geometry on sufficient evidence. Report lost pose."
     },
     "lab-map": {
-      "files": ["lab-map.js", "test_live_map.py", "index.html", "docs/RECONSTRUCTION.md", "test_lab_map.py", "test_mapping_video.py", "test_map.py"],
+      "files": ["lab-map.js", "test_turn.py", "test_live_map.py", "index.html", "docs/RECONSTRUCTION.md", "test_lab_map.py", "test_mapping_video.py", "test_map.py"],
       "entry": "createLabMap, observation and scenePanel for local or paired feeds",
       "consult": "Photo, feed and replay sampling, depth worker, lifetime, display, exports or session boundaries.",
       "uses": ["tracking", "reconstruction", "points", "live-map"],

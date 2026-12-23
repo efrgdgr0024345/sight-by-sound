@@ -1,12 +1,11 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {createMapper,createReconstruction,resumeArea,frameSchema,locate,triangulate,sizeHints,projections} from './reconstruction.js'
+import {liveFeatures,cameraAxes,createMapper,createReconstruction,resumeArea,frameSchema,locate,triangulate,sizeHints,projections} from './reconstruction.js'
 import {floorSpacing,readEstimate,readPoints} from './point-map.js'
 
 const pose={R:[[1,0,0],[0,1,0],[0,0,1]],t:[0,0,0]}
-function frame(seq,shift=0,boxes=[]){
+function frame(seq,shift=0,boxes=[],seed=733){
   const rgba=new Uint8ClampedArray(160*120*4)
-  let seed=733
   for(let y=0;y<120;y++)for(let x=0;x<160;x++){
     seed=seed*16807%2147483647
     if(x>=shift)rgba.fill(seed%256,4*(y*160+x-shift),4*(y*160+x-shift+1))
@@ -164,8 +163,8 @@ test('a rectangle yields four distinct junctions and edges without inventing pos
 test('live loss freezes geometry until there is a second consistent view of another area',()=>{
   const map=createMapper()
   const send=(seq,other=false,candidates)=>{
-    const f=frame(seq)
-    if(other)f.rgba.reverse()
+    // Reversing the RGBA array would recreate the same view rolled 180 degrees.
+    const f=frame(seq,0,[],other?971:733)
     return map({...f,persist:true,candidates})
   }
   const start=send(1,false,[])
@@ -264,4 +263,40 @@ test('live unmatched depth stays out of the map until the model resolves it, inc
   const repaired=createMapper()({...frame(1),persist:true,depth,candidates:[{...seed,id:'old'}]})
   assert.equal(repaired.checkpoint.id,'old')
   assert.ok(repaired.points.filter(p=>p.source==='feature' && Math.abs(p.y+1)>.1).length>40)
+})
+
+test('a half turn with no sensors stays in one live map and requires visual evidence',()=>{
+  const map=createMapper()
+  const depth=Float32Array.from({length:19200},(_,i)=>i%160)
+  const start=map({...frame(1),persist:true,depth})
+  const turned=frame(2)
+  turned.rgba.reverse()
+  const scene=map({...turned,persist:true,depth})
+  assert.equal(scene.accepted,2)
+  assert.equal(scene.state,'tracking')
+  assert.ok(scene.pose.R[0][0]<-.98 && scene.pose.R[1][1]<-.98)
+  assert.ok(scene.matched>=16)
+  assert.ok(liveFeatures(turned,scene.pixelMatches).some(m=>m[2]>=3))
+  assert.ok(liveFeatures(frame(3)).every(m=>m[2]<3))
+  const blank=frame(3)
+  blank.rgba.fill(0)
+  const lost=map({...blank,persist:true,attitude:[90,0,0,0,true]})
+  assert.equal(lost.state,'lost')
+  assert.equal(lost.pose,null)
+  assert.deepEqual(lost.pixelMatches,[])
+  assert.ok(start.points.length>20)
+})
+
+test('device angles account for screen rotation and cannot establish a camera position alone',()=>{
+  const axes=cameraAxes([90,0,0,90,false])
+  const upright=cameraAxes([0,0,0,0,false])
+  for(let i=0;i<3;i++)for(let j=0;j<3;j++)assert.ok(Math.abs(axes[i][j]-upright[i][j])<1e-7)
+  const update=createReconstruction()
+  const b={label:'cup',x:.5,y:.5,w:.2,h:.1,score:.85,tentative:true}
+  const scene=update({...frame(1,0,[b]),persist:true,attitude:[5,90,30,0,true]})
+  assert.ok(!scene.points.some(p=>p.name==='cup'))
+  assert.ok(!Object.hasOwn(update.checkpoint(),'attitude'))
+  for(const attitude of [[0,0,0],[0,0,0,0,1],[0,0,0,100,true],[0,0,99,0,false],[NaN,0,0,90,true]]){
+    assert.throws(()=>update({...frame(2),attitude}),/orientation/)
+  }
 })
