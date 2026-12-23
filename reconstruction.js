@@ -250,7 +250,11 @@ function refine(l,eye,direction,time){
   if(Math.hypot(...sub(eye,l.last))<.025)return
   const point=triangulate(l.eye,l.ray,eye,direction)
   if(!point || Math.hypot(...sub(l.point,point))>.6*Math.hypot(...sub(l.point,l.eye)))return
-  l.point=plus(l.point,sub(point,l.point),1/Math.min(8,++l.views))
+  // A unit-depth seed is a tracking aid only. Its first successful
+  // triangulation must not average with the arbitrary starting plane.
+  l.views++
+  l.point=l.pending?point:plus(l.point,sub(point,l.point),1/Math.min(8,l.views))
+  l.pending=false
   l.last=eye
 }
 
@@ -265,7 +269,7 @@ function depthReader(depth){
   }
 }
 
-function objectsInFrame(boxes,uv,at,pose,eye,objects,seq,time,good){
+function objectsInFrame(boxes,uv,at,pose,eye,objects,seq,time,good,depth){
   const used=new Set(),current=[]
   for(const b of boxes){
     if(moving.has(b.label) || b.score<.42)continue
@@ -273,22 +277,30 @@ function objectsInFrame(boxes,uv,at,pose,eye,objects,seq,time,good){
     const a=uv(b.x-b.w/2,b.y-b.h/2),c=uv(b.x+b.w/2,b.y+b.h/2)
     const support=good.filter(m=>Math.abs(m.uv[0]-middle[0])<(c[0]-a[0])*.38 &&
       Math.abs(m.uv[1]-middle[1])<(c[1]-a[1])*.38)
-    const depths=support.map(m=>camera(pose,m.point)[2])
+    const depths=support.map(m=>camera(pose,m.l.point)[2])
+    const supported=depth || depths.length>=3
     const z=depths.length>=3?median(depths):at(b.x*W,b.y*H)
     const candidates=objects.filter(l=>l.name===b.label && !used.has(l)).map(l=>{
       const pred=image(pose,l.point)
       const dist=pred?Math.hypot(...sub(pred,middle)):Infinity
       return {l,dist}
     }).filter(({l,dist})=>dist<Math.min(.14,Math.max(.025,(c[0]-a[0])*.35)) &&
-      Math.abs(camera(pose,l.point)[2]-z)<z*.55).sort((a,b)=>a.dist-b.dist)
+      (l.pending || !supported || Math.abs(camera(pose,l.point)[2]-z)<z*.55)).sort((a,b)=>a.dist-b.dist)
     if(candidates.length>1 && candidates[1].dist-candidates[0].dist<.02)continue
     let obj=candidates[0]?.l
     const direction=ray(pose,middle)
     if(!obj){
       if(objects.length>=96)continue
       obj={name:b.label,id:objects.length+1,eye,last:eye,ray:direction,
-        point:unproject(pose,middle,z),views:1,observations:0}
+        point:unproject(pose,middle,z),pending:!supported,views:1,observations:0}
       objects.push(obj)
+    }else if(obj.pending && supported){
+      obj.point=unproject(pose,middle,z)
+      obj.eye=obj.last=eye
+      obj.ray=direction
+      obj.pending=false
+      obj.observations=0
+      obj.width=obj.size=null
     }else{
       refine(obj,eye,direction,time)
       if(support.length>=3 && obj.views===1)
@@ -345,6 +357,13 @@ export function createReconstruction(seed={}){
   let anchors=seed.anchors??[]
   let {pose=identity(),landmarks=[],objects=[],ratio,source,accepted=0,nextId=1}=seed
   let lastSeq=0,cameraKnown=false,outline=seed.outline??[],floor=seed.floor
+  // Legacy checkpoints stored fallback points on a unit-depth sheet.
+  // Only reconsider single-view estimates, never overwrite triangulation.
+  if(seed.accepted && !seed.depthVersion){
+    for(const l of [...landmarks,...anchors,...objects,...outline]){
+      if(l.views===1 && (Math.abs(l.point[2]-1)<1e-5 || Math.abs(camera(pose,l.point)[2]-1)<.025))l.pending=true
+    }
+  }
   // Sequence numbers belong to the new feed. Old objects are never current.
   for(const item of [...landmarks,...objects,...anchors])item.seq=0
   function process(frame){
@@ -424,20 +443,28 @@ export function createReconstruction(seed={}){
     cameraKnown=true
     accepted++
     const eye=centre(pose),seen=new Set()
-    const scale=depth && good.length?median(good.map(m=>camera(pose,m.point)[2]/depth(m.f.x,m.f.y))):1
+    const reliable=good.filter(m=>!m.l.pending)
+    const supports=reliable.length>=8?reliable:good
+    const scale=depth && supports.length?median(supports.map(m=>camera(pose,m.point)[2]/depth(m.f.x,m.f.y))):1
     const at=(x,y)=>clamp(depth?depth(x,y)*scale:1,.1,10)
     for(const {l,f} of good){
-      refine(l,eye,ray(pose,f.uv),time)
+      if(depth && l.pending){
+        l.point=unproject(pose,f.uv,at(f.x,f.y))
+        l.eye=l.last=eye
+        l.ray=ray(pose,f.uv)
+        l.pending=false
+        l.time=time
+      }else refine(l,eye,ray(pose,f.uv),time)
       if(f.kind==='corner' || !l.kind)l.kind=f.kind
       l.repeat=true
       l.seq=seq;seen.add(f)
     }
-    const current=objectsInFrame(boxes,uv,at,pose,eye,objects,seq,time,good)
+    const current=objectsInFrame(boxes,uv,at,pose,eye,objects,seq,time,good.filter(m=>!m.l.pending),!!depth)
     for(const f of feats){
       if(seen.has(f) || good.some(m=>Math.hypot(m.f.x-f.x,m.f.y-f.y)<6))continue
       if(landmarks.length>=900)break
       landmarks.push({id:nextId++,desc:f.desc,kind:f.kind,eye,last:eye,ray:ray(pose,f.uv),
-        point:unproject(pose,f.uv,at(f.x,f.y)),views:1,time,seq})
+        point:unproject(pose,f.uv,at(f.x,f.y)),pending:!depth,views:1,time,seq})
     }
     if(landmarks.length>720){
       landmarks.sort((a,b)=>b.seq-a.seq || b.views-a.views)
@@ -446,10 +473,13 @@ export function createReconstruction(seed={}){
       if(anchors.length>160)anchors=anchors.slice(-160)
     }
     // Keep the boundary sample budget independent of the pose landmarks.
+    // A straight edge cannot be triangulated without a unique match.
+    // Only sample it when the image supplies independent relative depth.
+    if(depth)outline=outline.filter(l=>!l.pending)
     const projected=outline.map(p=>image(pose,p.point)).filter(Boolean)
-    for(const f of edges.slice(0,120)){
+    for(const f of edges.slice(0,depth || !frame.persist?120:0)){
       if(projected.some(q=>Math.hypot((q[0]-f.uv[0])*fx*W,(q[1]-f.uv[1])*fy*H)<5))continue
-      outline.push({id:nextId++,point:unproject(pose,f.uv,at(f.x,f.y)),kind:f.kind,views:1,time})
+      outline.push({id:nextId++,pending:!depth,point:unproject(pose,f.uv,at(f.x,f.y)),kind:f.kind,views:1,time})
       projected.push(f.uv)
     }
     if(outline.length>120)outline=outline.slice(-120)
@@ -457,23 +487,24 @@ export function createReconstruction(seed={}){
       const estimate=floorFit(boxes,uv,at,pose,eye,objects,seq)
       floor=agreeFloor(floor,estimate,eye)
     }else floor=undefined
-    return snapshot(good.length?'tracking':'initial',good,sizeHints(current))
+    return snapshot(good.length?'tracking':'initial',good,sizeHints(frame.persist?current.filter(item=>!item.obj.pending):current))
 
     function snapshot(state,matches,hints){
-      const points=[...objects,...landmarks,...outline].map(l=>({
+      const samples=[...objects,...landmarks,...outline]
+      const points=samples.filter(l=>!frame.persist || !l.pending).map(l=>({
         ...coords(l.point),id:l.id,name:l.name??(l.kind==='corner'?'Corner':l.kind==='edge'?'Edge':'Visual feature'),
         ...(l.kind?{kind:l.kind}:{}),source:l.name?'object':'feature',
         views:l.views,time:l.time,...(l.name?{width:l.width??null,size:l.size??null,score:l.score,clipped:l.clipped,visible:l.seq===seq}:{})
       }))
       if(cameraKnown)points.push({...coords(centre(pose)),source:'camera',name:'Camera estimate',id:0,time,views:1})
-      return {schema:sceneSchema,state,source,seq,accepted,time,ratio,matchedIds:matches.map(m=>m.l.id),matched:matches.length,depth:!!depth,
+      return {schema:sceneSchema,state,source,seq,accepted,time,ratio,pending:samples.filter(l=>l.pending).length,matchedIds:matches.map(m=>m.l.id),matched:matches.length,depth:!!depth,
         // Row-major world-to-camera rotation and translation, in native camera axes.
         floor:floor?.views>=3?floor:null,
         pose:cameraKnown?{R:pose.R.map(row=>[...row]),t:[...pose.t]}:null,
         direction:cameraKnown?coords(pose.R[2]):null,points,hints}
     }
   }
-  process.checkpoint=()=>({pose,landmarks,objects,ratio,source,accepted,nextId,keyframes,anchors,outline,floor,id:seed.id})
+  process.checkpoint=()=>({depthVersion:1,pose,landmarks,objects,ratio,source,accepted,nextId,keyframes,anchors,outline,floor,id:seed.id})
   return process
 }
 

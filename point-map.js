@@ -1,5 +1,5 @@
 // The points island consumes world-aligned observations. It never owns room storage.
-import {readSurvey,alignment} from './world-map.js?v=33'
+import {readSurvey,alignment} from './world-map.js?v=34'
 
 export const schema='sbs.points/1'
 export const sources=['depth','surface','wall','item','floor','manual']
@@ -139,4 +139,32 @@ export function floorSpacing(floor,point,camera){
   const base=foot(point),origin=camera && foot(camera)
   return {base,origin,height:above(point),
     distance:origin?Math.hypot(...base.map((v,i)=>v-origin[i])):null}
+}
+
+// A dominant thin surface stays thin when the viewer rotates. Test a
+// deterministic sample of feature positions, excluding cameras and boxes.
+export function mostlyPlanar(points){
+  const features=points.filter(p=>p.source==='feature')
+  if(features.length<24)return false
+  const n=Math.min(features.length,256)
+  const sample=Array.from({length:n},(_,i)=>{
+    const p=features[Math.floor(i*features.length/n)]
+    return [p.x,p.y,p.height]
+  })
+  const delta=(p,q)=>p.map((x,i)=>x-q[i])
+  const lengths=sample.map((p,i)=>Math.hypot(...delta(p,sample[(i+Math.floor(n/2))%n]))).sort((a,b)=>a-b)
+  const span=lengths[Math.floor(n*.75)]
+  if(span<1e-6)return true
+  let seed=71
+  const pick=()=>sample[(seed=seed*16807%2147483647)%n]
+  for(let i=0;i<36;i++){
+    const a=pick(),u=delta(pick(),a),v=delta(pick(),a)
+    const x=u[1]*v[2]-u[2]*v[1],y=u[2]*v[0]-u[0]*v[2],z=u[0]*v[1]-u[1]*v[0]
+    const length=Math.hypot(x,y,z)
+    if(length<.03*span*span)continue
+    const offset=x*a[0]+y*a[1]+z*a[2]
+    const close=sample.filter(p=>Math.abs(x*p[0]+y*p[1]+z*p[2]-offset)<.05*span*length)
+    if(close.length>=n*.85)return true
+  }
+  return false
 }

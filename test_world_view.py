@@ -63,6 +63,47 @@ with sync_playwright() as pw:
     viewer.reload()
     viewer.wait_for_function("worldTotal.textContent.includes('2 visual joins')")
     assert '81 of 81' in viewer.inner_text('#count')
+    # Reset is reversible by selecting an archived world. The active camera
+    # cannot match the archived world or write back from a previous epoch.
+    page.evaluate("""async()=>{
+      const db=await import('./world-store.js')
+      window.oldWriter=db.visit(()=>{})
+      await oldWriter.epoch
+    }""")
+    viewer.once('dialog',lambda d:d.dismiss())
+    viewer.click('#newWorld')
+    assert '81 of 81' in viewer.inner_text('#count')
+    viewer.once('dialog',lambda d:d.accept())
+    viewer.click('#newWorld')
+    viewer.wait_for_function("document.querySelector('#empty').textContent.includes('Empty world')")
+    viewer.select_option('#room','archive0')
+    viewer.wait_for_function("mode.textContent.includes('Archived world')")
+    assert '81 of 81' in viewer.inner_text('#count')
+    assert page.evaluate("""async()=>{
+      const db=await import('./world-store.js')
+      return !(await db.areas()).length && (await db.areas(0)).length===4 &&
+        !(await db.visit(()=>{}).candidates(4/3)).length
+    }""")
+    page.evaluate('saveFragment(18,64,.001,90)')
+    viewer.reload()
+    viewer.wait_for_function("document.querySelector('#count').textContent.includes('46 of 46')")
+    viewer.once('dialog',lambda d:d.dismiss())
+    viewer.click('#deleteWorld')
+    assert '46 of 46' in viewer.inner_text('#count')
+    viewer.once('dialog',lambda d:d.accept())
+    viewer.click('#deleteWorld')
+    viewer.wait_for_function("worldResult.textContent.includes('deleted')")
+    assert page.evaluate("""async()=>{
+      const db=await import('./world-store.js')
+      const old=await oldWriter.save({time:1,accepted:1,state:'tracking',points:[]},{landmarks:[],objects:[],nextId:1})
+      await db.rememberJoin({from:'gone',to:'also-gone',support:20})
+      const data=await db.library()
+      return !old && !data.list.length && !(await db.joins()).length && data.epoch===2
+    }""")
+    viewer.reload()
+    viewer.wait_for_function("document.querySelector('#empty').textContent.includes('Empty world')")
+    assert viewer.locator('#room option').count()==1
+    print('Confirmed reset, archive isolation, cancel, delete all and stale writer protection passed')
     assert not errors,errors
     print('All pages, one world, GPS uncertainty, heading, bridge, deduplication and reopen passed')
     browser.close()

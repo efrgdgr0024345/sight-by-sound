@@ -104,8 +104,8 @@
     },
     "live-map": {
       "files": ["live-map.js", "world-store.js", "map-location.js", "test_live_map.py", "test_map.py", "docs/RECONSTRUCTION.md"],
-      "entry": "publisher and subscribe for sbs.live/1, visit, areas and savedArea for local persistence",
-      "consult": "Viewer discovery, feed visibility, retained geometry, matching checkpoints or recovery across visits.",
+      "entry": "publisher and subscribe for sbs.live/1, visit, areas, savedArea and changeWorld for local persistence",
+      "consult": "Viewer discovery, feed visibility, retained geometry, reset, deletion, matching checkpoints or recovery across visits.",
       "uses": ["reconstruction"],
       "rule": "Keep footage out of storage and matching data off the viewer channel. Preserve earlier areas on failed joins."
     },

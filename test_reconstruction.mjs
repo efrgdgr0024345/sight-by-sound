@@ -241,3 +241,27 @@ test('retired corner descriptors can recover a known view but never leave the ch
   assert.ok(scene.matched>=16)
   assert.ok(!JSON.stringify(scene).match(/"anchors"|"desc"|"rgba"/))
 })
+
+test('live unmatched depth stays out of the map until the model resolves it, including a resumed visit',()=>{
+  const first=createMapper()
+  const scene=first({...frame(1),persist:true})
+  assert.ok(scene.pending>70)
+  assert.equal(scene.points.filter(p=>p.source!=='camera').length,0)
+  const seed=structuredClone(scene.checkpoint)
+  const next=createMapper()
+  const depth=Float32Array.from({length:19200},(_,i)=>i%160<80?1:2)
+  const fresh=next({...frame(1),persist:true,depth,candidates:[{...seed,id:'A'}]})
+  assert.equal(fresh.checkpoint.id,'A')
+  const points=fresh.points.filter(p=>p.source==='feature')
+  assert.ok(points.length>70)
+  const ys=points.map(p=>p.y)
+  assert.ok(Math.max(...ys)-Math.min(...ys)>.6)
+  const repeat=next({...frame(2),persist:true})
+  assert.deepEqual(repeat.points.filter(p=>p.source==='feature').map(p=>p.y),ys)
+  // Previous releases did not mark the unit-depth fallback.
+  delete seed.depthVersion
+  for(const p of seed.landmarks)delete p.pending
+  const repaired=createMapper()({...frame(1),persist:true,depth,candidates:[{...seed,id:'old'}]})
+  assert.equal(repaired.checkpoint.id,'old')
+  assert.ok(repaired.points.filter(p=>p.source==='feature' && Math.abs(p.y+1)>.1).length>40)
+})

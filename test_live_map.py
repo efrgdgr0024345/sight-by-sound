@@ -174,6 +174,38 @@ with sync_playwright() as pw:
     assert '2 of 2' in monitor.inner_text('#count') and 'Area changed' in monitor.inner_text('#notice')
     assert monitor.get_attribute('#top','aria-pressed')=='true'
     print('Corners, edges, floor spacing, restart continuity and area separation passed')
+    # A reset restarts the mapper without stopping video. Deletion stops
+    # further writes even when the camera keeps sending frames.
+    monitor.close()
+    saved.close()
+    page.evaluate("hideTest(false)")
+    page.click('#camera')
+    control=new_view()
+    frame(control,2)
+    old=control.evaluate("""async()=> (await (await import('./world-store.js')).areas()).map(a=>a.id)""")
+    control.once('dialog',lambda d:d.accept())
+    control.click('#newWorld')
+    control.wait_for_function("worldResult.textContent.includes('New world')")
+    control.wait_for_function("liveStats.textContent.includes('Relative depth')",timeout=90000)
+    control.wait_for_function("""async old=>{
+      const db=await import('./world-store.js')
+      const list=await db.areas()
+      return list.length && !list.some(a=>old.includes(a.id)) && (await db.areas(0)).length &&
+        (await db.savedArea(list[0].id)).points.length>30
+    }""",arg=old,timeout=15000)
+    control.once('dialog',lambda d:d.accept())
+    control.click('#deleteWorld')
+    control.wait_for_function("worldResult.textContent.includes('deleted')")
+    page.wait_for_function("mapStop.disabled && !mapStart.disabled && mapSave.disabled")
+    page.wait_for_timeout(1300)
+    assert page.evaluate("document.querySelector('#field video').srcObject.active")
+    assert control.evaluate("""async()=>{
+      const db=await import('./world-store.js')
+      return (await db.library()).list.length===0 && !(await db.joins()).length &&
+        !(await db.checkpoint('missing')) && !document.querySelector('#count').textContent
+    }""")
+    page.click('#stop')
+    print('Live reset started an isolated world. Delete stopped mapping and left video running.')
     assert not errors,errors
     print('Window lifecycle, visibility, pause, restart, storage and hidden stop passed')
     browser.close()

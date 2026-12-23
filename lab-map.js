@@ -1,8 +1,8 @@
 // The studio hands off one aligned image and its detection list at a time.
 // Optional workers never block the tap loop or write room or review data.
-import {frameSchema,projections} from './reconstruction.js?v=33'
-import {visit} from './world-store.js?v=33'
-import {publisher} from './live-map.js?v=33'
+import {frameSchema,projections} from './reconstruction.js?v=34'
+import {visit,watchWorld} from './world-store.js?v=34'
+import {publisher} from './live-map.js?v=34'
 const $=id=>document.getElementById(id)
 
 export function observation(source,boxes,ratio,seq,time,context,origin){
@@ -94,6 +94,8 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null}){
     if(active){
       if(active.live)hold('ended')
       clearTimeout(active.timer)
+      clearTimeout(active.initTimer)
+      clearTimeout(active.retry)
       active.depth?.terminate()
       active.engine?.terminate()
       active=null
@@ -117,7 +119,7 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null}){
     if(!panel.open || !latest)return
     if(viewer.hidden){
       viewer.hidden=false
-      viewer.src='./point-map.html?v=33&estimate'
+      viewer.src='./point-map.html?v=34&estimate'
     }else send()
   }
   panel.addEventListener('toggle',()=>{
@@ -126,6 +128,7 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null}){
   })
   function display(data,area){
     showPreview(data)
+    if(active.live && !data.depth)data.depthState=active.depthReady?'weak':active.depth?'loading':'unavailable'
     data.segment=active.segment
     if(area)data.area=area
     latest=data
@@ -136,7 +139,9 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null}){
     const pose=position?'Phone / camera (u) '+[position.x,position.y,position.height].map(n=>n.toFixed(2)).join(', '):
       'Tracking lost · map frozen · return to a familiar view'
     $('mapQuality').textContent=data.source+' · '+pose+' · '+data.matched+' matches · '+refined+' points with parallax · '+
-      data.accepted+' accepted frames · '+(data.depth?'relative depth':'flat initial depth assumption')
+      data.accepted+' accepted frames · '+(data.depth?'relative depth':
+        (active.depthReady?'No depth contrast':active.depth?'Depth loading':'Depth unavailable · retrying')+
+        ' · '+data.pending+' awaiting depth')
     const items=data.points.filter(p=>p.source==='object' && p.visible)
     const rows=items.map(p=>{
       const dims=p.clipped?'cropped · full size unknown':p.width===null?'extent unknown':
@@ -162,20 +167,21 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null}){
     }
     $('mapQuality').textContent=$('sceneSizes').textContent=''
     const job=active={photo,segment:crypto.randomUUID?.()??String(Date.now()),seq:0,last:-Infinity,live:streaming && !photo}
-    const storage=text=>{
+    const storage=job.storage=text=>{
       const label=$('worldStorage')
-      if(active===job || !active){
+      if(active===job || (!active && job.change===lastChange)){
         label.textContent=text
         label.hidden=false
       }
     }
-    job.visit=visit(storage)
+    job.change=lastChange
+    if(job.live)job.visit=visit(storage)
     job.misses=0
     if(job.live)publish('loading')
     sync()
     const fail=message=>{if(active===job)stop(message)}
     try{
-      job.engine=new Worker(new URL('./reconstruction.js?v=33',import.meta.url),{type:'module'})
+      job.engine=new Worker(new URL('./reconstruction.js?v=34',import.meta.url),{type:'module'})
       job.engine.onerror=()=>fail('Mapping worker unavailable. Analysis can continue.')
       job.engine.onmessage=async ({data})=>{
         if(active!==job)return
@@ -190,11 +196,13 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null}){
         job.waiting=false
         const {checkpoint,...scene}=data
         if(job.live){
+          scene.epoch=await job.visit.epoch
+          if(active!==job)return
           if(scene.state==='lost')job.misses++
           else job.misses=0
           if(scene.rebased){
             delete scene.rebased
-            job.visit=visit(storage)
+            job.visit=visit(storage,job.visit.epoch)
             job.area=null
             job.segment=crypto.randomUUID?.()??String(Date.now())
           }
@@ -227,15 +235,18 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null}){
       }
       function fallback(){
         if(active!==job || !job.depth)return
+        clearTimeout(job.initTimer)
         job.depth.terminate()
         job.depth=null
+        job.depthReady=false
         job.ready=true
-        status.textContent='Depth unavailable. Starting with an approximate flat view.'
-        process(null)
+        status.textContent='Ready · depth unavailable. Move sideways for overlapping views.'
+        if(job.pending)process(null)
+        if(!photo)job.retry=setTimeout(loadDepth,30000)
       }
       function request(){
         if(!job.ready || !job.pending)return
-        if(!job.depth)return process(null)
+        if(!job.depthReady)return process(null)
         job.depth.postMessage(job.pending.rgba)
         job.timer=setTimeout(fallback,12000)
       }
@@ -254,23 +265,49 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null}){
         request()
       }
       status.textContent='Loading depth model locally…'
-      job.depth=new Worker(new URL('./motion.js?v=33',import.meta.url),{type:'module'})
-      job.depth.onerror=fallback
-      job.depth.onmessage=({data})=>{
-        if(job!==active || !job.depth)return
-        clearTimeout(job.timer)
-        if(data==='error')return fallback()
-        if(data==='ready'){
-          job.ready=true
-          status.textContent=photo?'Estimating photo…':job.live?'Ready · waiting for live video.':'Ready · start video reanalysis.'
-          request()
-        }else process(data.values)
+      function loadDepth(){
+        if(job!==active)return
+        const worker=job.depth=new Worker(new URL('./motion.js?v=34',import.meta.url),{type:'module'})
+        worker.onerror=()=>{if(job.depth===worker)fallback()}
+        worker.onmessage=({data})=>{
+          if(job!==active || job.depth!==worker)return
+          if(data==='error')return fallback()
+          if(data==='ready'){
+            clearTimeout(job.initTimer)
+            job.depthReady=job.ready=true
+            status.textContent=photo?'Estimating photo…':job.live?'Ready · waiting for live video.':'Ready · start video reanalysis.'
+            request()
+          }else process(data.values)
+        }
+        // Slow downloads should not turn a whole visit into a flat map.
+        // Keep matching while a live model loads in the background.
+        if(job.live)job.ready=true
+        job.initTimer=setTimeout(fallback,120000)
+        worker.postMessage('init')
       }
-      job.timer=setTimeout(fallback,60000)
-      job.depth.postMessage('init')
+      loadDepth()
       return job
     }catch{fail('Mapping unavailable in this browser.')}
   }
+  let lastChange=0
+  watchWorld(({action,epoch})=>{
+    if(!Number.isSafeInteger(epoch) || epoch<=lastChange || !['reset','delete'].includes(action))return
+    lastChange=epoch
+    const restart=active?.live && action==='reset'
+    if(active?.live)stop('Mapping stopped.')
+    if(latest?.source==='live'){
+      latest=null
+      viewer.hidden=true
+      viewer.removeAttribute('src')
+      $('mapQuality').textContent=$('sceneSizes').textContent=''
+      sync()
+    }
+    const text=action==='delete'?'World maps deleted. Mapping stopped.':'Previous world archived. New world ready.'
+    $('worldStorage').textContent=text
+    $('worldStorage').hidden=false
+    if(!active)status.textContent=text
+    if(restart)begin(false)
+  })
   function pause(){
     clearPreview()
     buffer.width=0
@@ -365,6 +402,7 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null}){
       if(on){
         if(active && !active.photo && !active.seq){
           active.live=true
+          active.visit=visit(active.storage)
           publish('loading')
         }else begin(false)
       }else{

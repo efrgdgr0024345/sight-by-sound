@@ -66,3 +66,7 @@ The [native iPhone experiment](../ios/README.md) instead raycasts onto detected 
 ## Testing
 
 Run `node --test test_points.mjs` and `python3 test_points.py http://127.0.0.1:3000/` with the repository served locally. Simulated poses test projection, tracking loss, reset, sparse capture, storage and UI. A normal video lacks XR pose and metric depth, so it cannot validate this producer. On supported hardware, first test seated with a sighted helper. Aim down, forward and up at independently measured stationary targets. Check repeated returns, blank surfaces, tracking loss, false surfaces, orientation changes and drift. Avoid people. This prototype has no loop closure, permanent street positioning, cross-session registration or validated navigation function.
+
+## World controls
+
+**Reset view** only changes the viewing angle and zoom. **Reset world map** archives the active world and starts a fresh one after confirmation. **Delete all world maps** asks before permanently removing the active world and all archives for this installation in this browser. It leaves separately stored scans, rooms, recordings and external files alone. See [reset and deletion](WORLD_LAYOUT.md#reset-and-deletion). [Depth recovery](RECONSTRUCTION.md#depth-recovery--build-34) explains thin-surface warnings and the limits of monocular depth.

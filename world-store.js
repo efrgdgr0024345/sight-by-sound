@@ -1,6 +1,6 @@
 // Private to the analysis browser. Stored feature descriptors are sensitive.
 // Only the geometry goes to a viewer, never the matching checkpoint.
-import {readFix} from './map-location.js?v=33'
+import {readFix} from './map-location.js?v=34'
 const areaStore='sbs.world/1:'+new URL('.',import.meta.url).pathname
 let connection
 function open(){
@@ -14,16 +14,61 @@ function open(){
   })
   return connection
 }
-export async function areas(){
+// A numeric key cannot collide with area UUIDs or array-valued join keys.
+// All pre-34 areas belong to the first world.
+export async function library(){
   const db=await open()
   return new Promise((resolve,reject)=>{
-    const req=db.transaction('areas').objectStore('areas').getAll()
-    req.onsuccess=()=>resolve(req.result.sort((a,b)=>b.updated-a.updated))
-    req.onerror=()=>reject(req.error)
+    const tx=db.transaction(['areas','anchors'])
+    const req=tx.objectStore('areas').getAll(),version=tx.objectStore('anchors').get(0)
+    tx.oncomplete=()=>resolve({epoch:version.result??0,list:req.result.sort((a,b)=>b.updated-a.updated)})
+    tx.onabort=()=>reject(tx.error)
   })
 }
-async function recent(ratio){
-  const list=(await areas()).filter(a=>Math.abs(ratio/a.ratio-1)<=.025 && a.features>=16).slice(0,4)
+export async function areas(epoch){
+  const data=await library()
+  return data.list.filter(a=>(a.epoch??0)===(epoch??data.epoch))
+}
+
+export function watchWorld(listener){
+  // Notify sibling pages only after the transaction commits. No map data
+  // or control commands come from the camera peer.
+  let channel
+  try{channel=new BroadcastChannel(areaStore)}catch{}
+  if(channel)channel.onmessage=e=>listener(e.data)
+  else window.addEventListener('storage',e=>{
+    if(e.key===areaStore && e.newValue)listener(JSON.parse(e.newValue))
+  })
+}
+
+export async function changeWorld(action,expected){
+  if(!['reset','delete'].includes(action))throw Error('Unknown action')
+  const db=await open()
+  const change=await new Promise((resolve,reject)=>{
+    const tx=db.transaction(['areas','anchors','points'],'readwrite')
+    const anchors=tx.objectStore('anchors'),version=anchors.get(0)
+    version.onsuccess=()=>{
+      if((version.result??0)!==expected){tx.abort();return}
+      if(action==='delete'){
+        tx.objectStore('areas').clear()
+        tx.objectStore('points').clear()
+        anchors.clear()
+      }
+      anchors.put(expected+1,0)
+    }
+    tx.oncomplete=()=>resolve({action,epoch:expected+1})
+    tx.onabort=()=>reject(tx.error??Error('The active world changed. Try again.'))
+  })
+  try{
+    const channel=new BroadcastChannel(areaStore)
+    channel.postMessage(change)
+    channel.close()
+  }catch{try{localStorage.setItem(areaStore,JSON.stringify(change))}catch{}}
+  return change
+}
+
+async function recent(ratio,epoch){
+  const list=(await areas(epoch)).filter(a=>Math.abs(ratio/a.ratio-1)<=.025 && a.features>=16).slice(0,4)
   const db=await open()
   return new Promise((resolve,reject)=>{
     const tx=db.transaction('anchors')
@@ -46,12 +91,15 @@ export async function savedArea(id,page=0){
 }
 // Preserve retired feature IDs as the tracker evicts them. Use one transaction
 // for geometry and matching state, so a quota failure leaves the last visit intact.
-async function commit(id,scene,checkpoint,previous,fix){
+async function commit(id,scene,checkpoint,previous,fix,epoch){
   const db=await open()
   return new Promise((resolve,reject)=>{
     const tx=db.transaction(['areas','points','anchors'],'readwrite')
+    let count
+    const version=tx.objectStore('anchors').get(0)
     const table=tx.objectStore('areas'),get=table.get(id)
     get.onsuccess=()=>{
+      if((version.result??0)!==epoch || (get.result && (get.result.epoch??0)!==epoch)){tx.abort();return}
       // A second camera may be updating the same area. Never overwrite its work.
       if((get.result?.accepted??0)!==previous){tx.abort();return}
       const points=tx.objectStore('points')
@@ -67,22 +115,27 @@ async function commit(id,scene,checkpoint,previous,fix){
         const {lat,lon,accuracy,heading}=sample
         location={lat,lon,accuracy,heading,forward:scene.direction,at:scene.time,x:camera.x,y:camera.y,height:camera.height}
       }
-      table.put({id,created:get.result?.created??get.result?.updated??scene.time,location,floor:scene.floor,updated:scene.time,accepted:scene.accepted,ratio:scene.ratio,
-        features:checkpoint.landmarks.length,lastId:checkpoint.nextId-1,count:checkpoint.nextId-1+checkpoint.objects.length},id)
+      count=points.count(IDBKeyRange.bound([id],[id,2]))
+      count.onsuccess=()=>table.put({id,epoch,created:get.result?.created??get.result?.updated??scene.time,location,floor:scene.floor,updated:scene.time,accepted:scene.accepted,ratio:scene.ratio,
+        features:checkpoint.landmarks.length,lastId:checkpoint.nextId-1,count:count.result},id)
     }
-    tx.oncomplete=resolve
+    tx.oncomplete=()=>resolve(count.result)
     tx.onabort=()=>reject(tx.error)
   })
 }
-export function visit(report){
+export function visit(report,generation){
+  // Pin the producer to one epoch before it sees its first frame. Even a
+  // suspended tab with a queued write cannot resurrect a deleted world.
+  const epoch=generation??library().then(data=>data.epoch).catch(()=>null)
   let id,previous=0,failed=false
   function unavailable(){
     failed=true
     report('Map updates are temporary. Check browser storage or close other active cameras. Earlier saved areas are unchanged.')
   }
   return {
+    epoch,
     async candidates(ratio){
-      try{return await recent(ratio)}catch{unavailable();return []}
+      try{return await recent(ratio,await epoch)}catch{unavailable();return []}
     },
     async save(scene,checkpoint,fix){
       if(failed || !checkpoint || scene.state==='lost')return
@@ -91,10 +144,10 @@ export function visit(report){
           id=checkpoint.id || crypto.randomUUID()
           previous=scene.accepted-1
         }
-        await commit(id,scene,checkpoint,previous,fix)
+        const count=await commit(id,scene,checkpoint,previous,fix,await epoch)
         previous=scene.accepted
         report('Saved on this browser · World map · '+(checkpoint.id?'Recognised area':'Current view')+' · '+
-          (checkpoint.nextId-1+checkpoint.objects.length)+' points')
+          count+' points')
         return id
       }catch{unavailable()}
     }
@@ -122,9 +175,11 @@ export async function joins(){
 export async function rememberJoin(edge){
   const db=await open()
   return new Promise((resolve,reject)=>{
-    const tx=db.transaction('anchors','readwrite'),store=tx.objectStore('anchors')
+    const tx=db.transaction(['areas','anchors'],'readwrite'),store=tx.objectStore('anchors')
+    const from=tx.objectStore('areas').get(edge.from),to=tx.objectStore('areas').get(edge.to)
     const key=['join',edge.from,edge.to],prior=store.get(key)
     prior.onsuccess=()=>{
+      if(!from.result || !to.result || (from.result.epoch??0)!==(to.result.epoch??0))return
       const old=prior.result
       if(!old || edge.support>old.support || (edge.support===old.support && edge.error<old.error))
         store.put(edge,key)
