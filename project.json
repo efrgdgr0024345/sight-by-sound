@@ -180,6 +180,14 @@
         "Both live Build 28 pages delivered the expected JavaScript. Firefox paired successfully. A WebKit phone viewport with a simulated rear camera reached the six-digit check, while a separate canvas-only WebKit run failed to establish a direct ICE path. The cause on the reported handset remains unknown. The previous 25-second service timeout also ran during the camera permission prompt. Build 29 separates those stages, serves the verified library locally and adds optional Cloudflare STUN address discovery. Direct-only video still requires a working network route.",
         "The WebKit simulated rear camera and a Firefox laptop reached live tracking on the development build. A separate canvas-only WebKit feed without real camera capture still timed out on this network. Two Firefox sessions using the public hallway clip recorded 90 tracking updates and two 300 Hz requests. Recording controls, marker export, disconnect and replay passed. These are transport checks. The detector and tapping logic are unchanged. Physical iPhone, Android, hotspot and audio delivery checks remain outstanding."
       ]
+    },
+    {
+      "heading": "Build 30 connection diagnostics",
+      "items": [
+        "The first WebKit phone simulation with the new diagnostics displayed a preview timeout. The private timeline showed granted permission, a live rear track at 640 × 480 and a stalled preview with zero video width. With the additional status controls, the preview top was 673.5 px on a 664 px viewport. Collapsing the setup text and exposing the camera before playback moved it to 369.5 px. The same WebKit viewport then played 640 px video with logging on and off. A WebKit simulated camera and Firefox lab reached live tracking with logging enabled. Physical iPhone behaviour remains unverified.",
+        "A separate canvas-only WebKit test failed direct connectivity after signalling. Both private reports were saved and linked. The lab reported two local routes and zero remote routes at the last check. In a successful run a STUN error coexisted with a working route. Diagnose the whole sequence. These controlled runs cannot identify the cause on another network.",
+        "Two Firefox sessions using the public hallway WebM recorded 91 tracking updates and three 300 Hz requests. The transport, marker, replay, disconnect and mixed recording tests passed. The warning algorithm is unchanged. Chromium and a local PHP server verified opting out, denial before connection, retry after a blocked upload, administrator access, selection, export and deletion. Server logging requires the optional reviews.php installer selection."
+      ]
     }
   ],
   "implementation": [
@@ -222,6 +230,13 @@
         "6. Look for Live laptop tracking on the phone. The phone displays the laptop's boxes and the strongest state in each third of the frame. Each box contributes to the third containing its centre. White means new, green means still, yellow means moving and red marks an approach warning. A red panel can also come from expanding features without a box. A dash means no current result for that zone. Keep using normal mobility aids. This is a seated test only.",
         "After sharing is confirmed, a second direct WebRTC connection returns box geometry, colour states and the selected warning zone to the phone. Both connections use the same temporary browser identity for the pairing. The phone draws these results over its own preview. Detection and tapping run on the laptop. The phone polls every 150 ms and clears results after 600 ms, counting from the laptop analysis frame and allowing for the return trip. The preview can run ahead of the boxes. The app does not send laptop replays or files to the phone. If tracking is unavailable, check that both pages are current, pair again and confirm sharing.",
         "Pairing loads an integrity-checked copy of PeerJS 1.5.5 from the site. The vendored library includes the MIT licence. Its upstream package is peerjs@1.5.5/dist/peerjs.min.js from jsDelivr. Verify the upstream bytes and update the integrity hash in setupLink when upgrading. PeerJS Cloud handles signalling. Help find a direct connection is on by default. It uses Cloudflare STUN to discover a network address. Disable it on both pages before pairing to omit STUN. Signalling still requires internet access. The camera track stays disabled for transmission until the six digits are confirmed. Only the direct encrypted WebRTC connection carries video. There is no microphone or TURN relay."
+      ]
+    },
+    {
+      "heading": "Connection reports",
+      "items": [
+        "Build 30 needs the reviews.php update in Loader v5 to save logs. Leave Save private connection reports selected on each device to send connection events, browser, device, camera and transport details to the site's private server on pairing. Reports can be saved before video connects. No camera images, audio, maps, PINs or pairing codes go in the reports. Uncheck the option before pairing to opt out.",
+        "In Admin, sign in and open Connection reports. Select the phone and laptop attempts to export together. If the offer got through, both show the same Pair reference. Otherwise compare server times. Server reports expire after seven days. Failed uploads can retry for 24 hours. Using and interpreting the logs."
       ]
     },
     {
@@ -313,7 +328,7 @@
       "heading": "Camera recovery",
       "items": [
         "Build 13 requests 640 × 480 video at 15 fps and limits detector input to 480 pixels on the longer side. If object detection fails or repeatedly takes over 500 ms, the camera stays open in Motion and outlines mode. This mode uses a different detection method and can give different warnings.",
-        "Camera diagnostics keep up to 24 events on the device, including timestamps, browser information, capture resolution, startup stages and errors. No automatic upload, images or audio. Use Copy report to share the text or Clear report to delete it. An unfinished camera session selects Motion and outlines on the next load when storage is available."
+        "Separate from connection reports, the local camera diagnostics keep up to 24 events on the device, including timestamps, browser information, capture resolution, startup stages and errors. No automatic upload, images or audio. Use Copy report to share the text or Clear report to delete it. An unfinished camera session selects Motion and outlines on the next load when storage is available."
       ]
     },
     {

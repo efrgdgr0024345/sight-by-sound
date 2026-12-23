@@ -112,6 +112,14 @@ Both live Build 28 pages delivered the expected JavaScript. Firefox paired succe
 
 The WebKit simulated rear camera and a Firefox laptop reached live tracking on the development build. A separate canvas-only WebKit feed without real camera capture still timed out on this network. Two Firefox sessions using the public hallway clip recorded 90 tracking updates and two 300 Hz requests. Recording controls, marker export, disconnect and replay passed. These are transport checks. The detector and tapping logic are unchanged. Physical iPhone, Android, hotspot and audio delivery checks remain outstanding.
 
+## Build 30 connection diagnostics
+
+The first WebKit phone simulation with the new diagnostics displayed a preview timeout. The private timeline showed granted permission, a live rear track at 640 × 480 and a stalled preview with zero video width. With the additional status controls, the preview top was 673.5 px on a 664 px viewport. Collapsing the setup text and exposing the camera before playback moved it to 369.5 px. The same WebKit viewport then played 640 px video with logging on and off. A WebKit simulated camera and Firefox lab reached live tracking with logging enabled. Physical iPhone behaviour remains unverified.
+
+A separate canvas-only WebKit test failed direct connectivity after signalling. Both private reports were saved and linked. The lab reported two local routes and zero remote routes at the last check. In a successful run a STUN error coexisted with a working route. Diagnose the whole sequence. These controlled runs cannot identify the cause on another network.
+
+Two Firefox sessions using the public hallway WebM recorded 91 tracking updates and three 300 Hz requests. The transport, marker, replay, disconnect and mixed recording tests passed. The warning algorithm is unchanged. Chromium and a local PHP server verified opting out, denial before connection, retry after a blocked upload, administrator access, selection, export and deletion. Server logging requires the optional reviews.php installer selection.
+
 ## Reproduce the test
 
 The [replay script](test_video.py) uses Chromium and Python Playwright. It holds the opening frame during model loading, then plays the selected segment at normal speed through a canvas camera stream. The deployed detector and tapping code run unchanged. The script observes the overlay statistics and Web Audio starts. It does not measure Bluetooth latency. Use public footage on a trusted page only.

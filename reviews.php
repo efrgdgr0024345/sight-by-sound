@@ -45,6 +45,113 @@ function listing(string $dir): array {
     usort($rows,fn($a,$b)=>$b['saved']<=>$a['saved']);
     return $rows;
 }
+// Pairing reports have their own bounded store. No video, SDP, ICE strings,
+// code, peer identifier, stack or arbitrary error text belongs in this schema.
+const PAIR_TTL=7*86400;
+const PAIR_FIELDS='ms kind side state reason error constraint peerType channel ice gathering signal dtls protocol candidate remoteCandidate localCandidate candidateCount localCount remoteCount pairs failed portError role stage permission route quality width height fps aspect facing enabled muted ready online visible focused effectiveType rtt downlink saveData networkType bytesSent bytesReceived packetsSent packetsReceived packetsLost framesSent framesReceived framesDecoded framesDropped framesEncoded freezeCount jitterMs roundTripMs availableKbps requests responses nominated codec videoWidth videoHeight readyState videoMs bufferedAmount elapsedMs delayMs count code localType remoteType connectionState initiator verified audioState mode frequency volume sampleRate fpsLimit widthLimit heightLimit cameras microphones trackState number line column';
+const PAIR_DEVICE='browser browserVersion os osVersion platform platformVersion architecture model bitness mobile webview standalone language touch cores memory screenWidth screenHeight viewportWidth viewportHeight pixelRatio orientation secure embedded webRTC webSocket mediaDevices getUserMedia certificates crypto mediaRecorder requestVideoFrameCallback cameraPolicy cookieEnabled peerLibrary appBuild motionBuild documentBuild activation autoplay connectionAPI';
+function pairFields($fields,string $allow): void {
+    if(!is_array($fields) || count($fields)>50)reject('Invalid diagnostic fields.');
+    foreach($fields as $name=>$value){
+        if(!is_string($name) || !in_array($name,explode(' ',$allow),true))reject('Unexpected diagnostic field.');
+        if(is_bool($value) || ((is_int($value)||is_float($value)) && abs($value)<1e15))continue;
+        if(!is_string($value) || !preg_match('~^[a-zA-Z0-9_ .+()/-]{1,72}$~D',$value))reject('Invalid diagnostic value.');
+    }
+}
+function pairCheck($r): void {
+    if(!is_array($r) || array_diff(array_keys($r),['schema','id','role','started','revision','device','events','phone','skipped']) ||
+       ($r['schema']??'')!=='sbs.pair/1' || !in_array($r['role']??null,['lab','phone'],true) ||
+       !is_string($r['id']??null) || !preg_match('/^[a-f0-9]{32}$/D',$r['id']) ||
+       (array_key_exists('phone',$r) && ($r['role']!=='lab' || !is_string($r['phone']) || !preg_match('/^[a-f0-9]{32}$/D',$r['phone']))) ||
+       !is_int($r['started']??null) || $r['started']<1 || $r['started']>8640000000000000 ||
+       !is_int($r['revision']??null) || $r['revision']<1 || $r['revision']>10000000 ||
+       !is_int($r['skipped']??null) || $r['skipped']<0 ||
+       !is_array($r['events']??null) || !array_is_list($r['events']) || !$r['events'] || count($r['events'])>180)
+        reject('Invalid pairing report.');
+    pairFields($r['device']??null,PAIR_DEVICE);
+    $prev=-1;
+    foreach($r['events'] as $event){
+        pairFields($event,PAIR_FIELDS);
+        if(!is_int($event['ms']??null) || $event['ms']<$prev || !is_string($event['kind']??null) ||
+            !preg_match('/^[a-z][a-zA-Z0-9_.-]{0,47}$/D',$event['kind']))reject('Invalid pairing event.');
+        $prev=$event['ms'];
+    }
+}
+function pairStore(string $base,string $op,string $id): never {
+    $dir=$base.'/pairing';
+    if(is_link($dir) || (!is_dir($dir) && !mkdir($dir,0700) && !is_dir($dir)))reject('Log storage unavailable.',503);
+    if($op==='pairWrite'){
+        // An attempted connection must be diagnosable before either peer can sign in.
+        // Require same-origin JSON, a non-simple header and an independent write key.
+        $origin=$_SERVER['HTTP_ORIGIN']??'';
+        $key=$_SERVER['HTTP_X_SBS_REPORT']??'';
+        if(($_SERVER['HTTP_SEC_FETCH_SITE']??'same-origin')!=='same-origin' ||
+            $origin!==((PHP_SAPI==='cli-server'?'http://':'https://').$_SERVER['HTTP_HOST']) ||
+            ($_SERVER['CONTENT_TYPE']??'')!=='application/json' || !preg_match('/^[a-f0-9]{64}$/D',$key))
+            reject('Local report submission required.',403);
+        if((int)($_SERVER['CONTENT_LENGTH']??0)>49152)reject('Report too large.',413);
+        $raw=file_get_contents('php://input',false,null,0,49153);
+        if(!$raw || strlen($raw)>49152)reject('Invalid report size.',413);
+        $r=json_decode($raw,true,8);
+        pairCheck($r);
+        $id=$r['id'];
+    }
+    $lock=fopen($dir.'/reports.lock','c');
+    if(!$lock || !flock($lock,LOCK_EX))reject('Log store busy.',503);
+    $now=microtime(true);
+    $files=[];
+    $totalFiles=0;
+    foreach(glob($dir.'/*.json') as $file){
+        if(filemtime($file)<$now-PAIR_TTL){@unlink($file);continue;}
+        $totalFiles++;
+        // Deleted reports are small timestamp-only tombstones.
+        if(filesize($file)>64)$files[]=$file;
+    }
+    if($op==='pairList'){
+        $rows=[];
+        foreach($files as $file){
+            $entry=readMeta($file);
+            if(!isset($entry['report']))continue;
+            $r=$entry['report'];
+            $rows[]=['id'=>$r['id'],'role'=>$r['role'],'phone'=>$r['phone']??null,
+                'received'=>$entry['received'],'saved'=>$entry['saved'],'started'=>$r['started'],
+                'browser'=>$r['device']['browser']??'Unknown','os'=>$r['device']['os']??'Unknown',
+                'build'=>$r['device']['appBuild']??null,'last'=>end($r['events']),'count'=>count($r['events'])];
+        }
+        usort($rows,fn($a,$b)=>$b['saved']<=>$a['saved']);
+        respond(['reports'=>$rows]);
+    }
+    if($id==='')reject('Missing report.');
+    $file=$dir.'/'.$id.'.json';
+    $entry=is_file($file)?readMeta($file):null;
+    if($op==='pairWrite'){
+        $hash=hash('sha256',$key);
+        if($entry){
+            if(!isset($entry['report']))reject('Report removed.',410);
+            if(!hash_equals($entry['writeHash'],$hash))reject('Cannot update this report.',403);
+            $old=$entry['report'];
+            if($r['started']!==$old['started'] || $r['role']!==$old['role'])reject('Report identity changed.',409);
+            if($r['revision']<=$old['revision'])respond(['saved'=>$old['revision']]);
+        }elseif(count($files)>=300 || $totalFiles>=1000)reject('Report storage full.',507);
+        // A site-wide quota keeps anonymous writes bounded without saving IP addresses.
+        $rate=$dir.'/writes';
+        $bucket=is_file($rate)?readMeta($rate):[];
+        if(($bucket['until']??0)<=$now)$bucket=['until'=>$now+60,'new'=>0,'writes'=>0];
+        if(++$bucket['writes']>360 || (!$entry && ++$bucket['new']>20))reject('Report rate limit reached.',429);
+        writeMeta($rate,$bucket);
+        writeMeta($file,['writeHash'=>$hash,'received'=>$entry['received']??$now,'saved'=>$now,'report'=>$r]);
+        respond(['saved'=>$r['revision']]);
+    }
+    if(!isset($entry['report']))reject('Report unavailable.',404);
+    if($op==='pairDelete'){
+        // A late keepalive or offline retry must not recreate a deleted report.
+        writeMeta($file,['removed'=>$now]);
+        respond(['deleted'=>true]);
+    }
+    unset($entry['writeHash']);
+    respond($entry);
+}
+
 function inspectArchive(string $path): array {
     $zip=new ZipArchive();
     if ($zip->open($path,ZipArchive::RDONLY)!==true || $zip->numFiles!==6) reject('Expected a native review ZIP.');
@@ -101,6 +208,7 @@ try {
     $id=$_GET['id']??'';
     if(!is_string($id) || ($id!=='' && !preg_match('/^[a-f0-9]{32}$/D',$id)))reject('Invalid recording.');
     $name=$dir.'/'.$id;
+    if($op==='pairWrite')pairStore($base,$op,'');
     if($op!=='shared'){
         $sessions=$base.'/review-sessions';
         if(is_link($sessions) || (!is_dir($sessions) && !mkdir($sessions,0700) && !is_dir($sessions)))
@@ -153,6 +261,7 @@ try {
         if(!$signed)reject('Sign in to Admin first.',401);
     }
 
+    if(in_array($op,['pairList','pairRead','pairDelete'],true))pairStore($base,$op,$id);
     $lock=fopen($dir.'/library.lock','c');
     if(!$lock || !flock($lock,LOCK_EX))reject('Library unavailable.',503);
     if($op==='status' || $op==='login')respond(['signedIn'=>true,'csrf'=>$csrf,'reviews'=>listing($dir)]);

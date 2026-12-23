@@ -2,7 +2,7 @@
   "schema": "sbs.islands/1",
   "repository": "efrgdgr0024345/sight-by-sound",
   "rules": "docs/INTERFACES.md",
-  "website": ["app.js", "assets/peerjs-1-5-5.js", "handheld.js", "index.html", "lab-map.js", "live-map.js", "world-store.js", "motion.js", "point-map.html", "point-map.js", "point-view.js", "public.php", "reconstruction.js", "review-zip.js", "reviews.php", "room-map.js", "world-map.js", "xr-survey.js"],
+  "website": ["app.js", "pair-log.js", "assets/peerjs-1-5-5.js", "handheld.js", "index.html", "lab-map.js", "live-map.js", "world-store.js", "motion.js", "point-map.html", "point-map.js", "point-view.js", "public.php", "reconstruction.js", "review-zip.js", "reviews.php", "room-map.js", "world-map.js", "xr-survey.js"],
   "islands": {
     "runtime": {
       "files": ["index.html", "app.js", "test_camera_recovery.py"],
@@ -29,7 +29,7 @@
       "files": ["app.js", "assets/peerjs-1-5-5.js", "test_pair.py", "test_pair_start.py"],
       "entry": "setupLink, attachTracking, phoneDisplay and phoneRecorder",
       "consult": "Peer identity, verification, video transport, remote control, marker or overlay messages.",
-      "uses": ["tracking", "studio"],
+      "uses": ["tracking", "studio", "pair-logs"],
       "rule": "Keep video disabled until confirmation. Drop stale overlays. Never send maps on tracking-v1."
     },
     "studio": {
@@ -45,6 +45,13 @@
       "consult": "Review file names, validation, media, log schema, coordinates or compatibility.",
       "uses": [],
       "rule": "Bound input, validate before playback and preserve older recordings. Treat imported text as data."
+    },
+    "pair-logs": {
+      "files": ["pair-log.js", "reviews.php", "test_pair_log.py", "docs/PAIR_LOGS.md"],
+      "entry": "sbsPairLog.begin, admin and pairStore in reviews.php. Contracts sbs.pair/1 and sbs.pair-bundle/1.",
+      "consult": "Connection events, upload permissions, anonymous writes, report visibility, retention or recovery.",
+      "uses": ["library", "release"],
+      "rule": "Keep reports outside recordings. Never log media, addresses, pairing codes, session descriptions or credentials. Keep pairing independent of upload success."
     },
     "library": {
       "files": ["reviews.php", "app.js", "test_library.py"],

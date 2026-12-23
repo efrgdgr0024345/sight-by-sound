@@ -1,8 +1,8 @@
 // The studio hands off one aligned image and its detection list at a time.
 // Optional workers never block the tap loop or write room or review data.
-import {frameSchema,projections} from './reconstruction.js?v=29'
-import {visit} from './world-store.js?v=29'
-import {publisher} from './live-map.js?v=29'
+import {frameSchema,projections} from './reconstruction.js?v=30'
+import {visit} from './world-store.js?v=30'
+import {publisher} from './live-map.js?v=30'
 const $=id=>document.getElementById(id)
 
 export function observation(source,boxes,ratio,seq,time,context,origin){
@@ -109,7 +109,7 @@ export function createLabMap({photoBoxes,download}){
     if(!panel.open || !latest)return
     if(viewer.hidden){
       viewer.hidden=false
-      viewer.src='./point-map.html?v=29&estimate'
+      viewer.src='./point-map.html?v=30&estimate'
     }else send()
   }
   panel.addEventListener('toggle',()=>{
@@ -163,7 +163,7 @@ export function createLabMap({photoBoxes,download}){
     sync()
     const fail=message=>{if(active===job)stop(message)}
     try{
-      job.engine=new Worker(new URL('./reconstruction.js?v=29',import.meta.url),{type:'module'})
+      job.engine=new Worker(new URL('./reconstruction.js?v=30',import.meta.url),{type:'module'})
       job.engine.onerror=()=>fail('Mapping worker unavailable. Analysis can continue.')
       job.engine.onmessage=async ({data})=>{
         if(active!==job)return
@@ -234,7 +234,7 @@ export function createLabMap({photoBoxes,download}){
         request()
       }
       status.textContent='Loading depth model locally…'
-      job.depth=new Worker(new URL('./motion.js?v=29',import.meta.url),{type:'module'})
+      job.depth=new Worker(new URL('./motion.js?v=30',import.meta.url),{type:'module'})
       job.depth.onerror=fallback
       job.depth.onmessage=({data})=>{
         if(job!==active || !job.depth)return

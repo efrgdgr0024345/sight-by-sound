@@ -1,4 +1,4 @@
-import {readEstimate,openMaps,readPoints,roomPoints,sources} from './point-map.js?v=29'
+import {readEstimate,openMaps,readPoints,roomPoints,sources} from './point-map.js?v=30'
 
 const $=id=>document.getElementById(id)
 const canvas=$('plot'),ctx=canvas.getContext('2d')
@@ -11,7 +11,7 @@ const palette={
   floor:['Floor estimates','#b6a1ff'],manual:['Manual plan','#e0ee9b']
 }
 let following=false,liveStream,liveRun,liveArea,liveSeq=0,history=new Map()
-const world=import('./world-store.js?v=29').catch(()=>null)
+const world=import('./world-store.js?v=30').catch(()=>null)
 let map,visible=[],hits=[],selected=0,view,zoom=1,bounds,yaw=32,pitch=30
 let rooms=[],scans=[],previews=[],volatile,loading=0,example=false
 const layers=new Map()
@@ -425,7 +425,7 @@ if(embedded){
   })
 }else{
   load(initial?'room'+initial[1]:undefined)
-  if(!initial)import('./live-map.js?v=29').then(({subscribe})=>{
+  if(!initial)import('./live-map.js?v=30').then(({subscribe})=>{
     liveStream=subscribe(onLive)
     if(liveStream && location.hash.startsWith('#feed=') && !following){
       $('liveBar').hidden=false
@@ -532,7 +532,7 @@ function onLive({state,run,scene}){
 
 async function setup(){
   if(!await navigator.xr?.isSessionSupported('immersive-ar'))throw Error()
-  const {walk}=await import('./handheld.js?v=29')
+  const {walk}=await import('./handheld.js?v=30')
   $('support').textContent='Scan without warning taps. Use a sighted helper. AR is available. The browser must also offer depth or surface tracking. Depth samples the whole view. Sparse mode measures the centre cross only.'
   const button=$('scan')
   button.disabled=false
