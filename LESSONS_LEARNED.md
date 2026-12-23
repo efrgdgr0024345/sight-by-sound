@@ -118,7 +118,7 @@ The first WebKit phone simulation with the new diagnostics displayed a preview t
 
 A separate canvas-only WebKit test failed direct connectivity after signalling. Both private reports were saved and linked. The lab reported two local routes and zero remote routes at the last check. In a successful run a STUN error coexisted with a working route. Diagnose the whole sequence. These controlled runs cannot identify the cause on another network.
 
-Two Firefox sessions using the public hallway WebM recorded 91 tracking updates and three 300 Hz requests. The transport, marker, replay, disconnect and mixed recording tests passed. The warning algorithm is unchanged. Chromium and a local PHP server verified opting out, denial before connection, retry after a blocked upload, administrator access, selection, export and deletion. Server logging requires the optional reviews.php installer selection.
+Two Firefox sessions using the public hallway WebM recorded 91 tracking updates and three 300 Hz requests. The transport, marker, replay, disconnect and mixed recording tests passed. The warning algorithm is unchanged. Chromium and a local PHP server verified opting out, denial before connection, retry after a blocked upload, administrator access, selection, export and deletion. Loader v5 required a separate selection to update reviews.php for server logging. Loader v6 installs it with the browser changes.
 
 ## Reproduce the test
 

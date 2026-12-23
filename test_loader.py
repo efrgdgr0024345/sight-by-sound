@@ -92,7 +92,7 @@ $release = plan('valid', $staged);
 check(array_key_last($release['changes']) === 'index.html', 'entry last');
 // Simulate a failed final rename by removing a staged file after verification.
 unlink($staged['index.html']);
-rejects(fn() => @loader_install($release, $staged, true), 'rolled back');
+rejects(fn() => @loader_install($release, $staged), 'rolled back');
 loader_cleanup($staged);
 original();
 check(!file_exists(loader_journal(true)), 'completed rollback');
@@ -102,28 +102,41 @@ $release = plan('valid', $staged);
 loader_backup($release['changes']);
 loader_publish('app.js', $staged['app.js'], $release['changes']['app.js']['after']);
 loader_cleanup($staged);
-rejects(fn() => loader_install($release, [], true), 'Recover');
+rejects(fn() => loader_install($release, []), 'Recover');
 loader_restore(true);
 original();
-foreach ([false,true] as $includePHP) {
-    $staged = [];
-    $release = plan('valid', $staged);
-    loader_install($release, $staged, $includePHP);
-    loader_cleanup($staged);
-    check(is_file('assets/styles/theme.css') && !file_exists('unlisted.txt'), 'manifest scope');
-    check(is_file('reviews.php') === $includePHP, 'optional PHP');
-    check(count(plan('valid')['changes']) === ($includePHP ? 0 : 2), 'repeat install');
-    $app = file_get_contents('app.js');
-    file_put_contents('app.js', 'private edit');
-    rejects(fn() => loader_restore(false), 'local edits');
-    check(file_get_contents('app.js') === 'private edit', 'restore respects edits');
-    file_put_contents('app.js', $app);
-    loader_restore(false);
-    original();
-}
+$staged = [];
+$release = plan('valid', $staged);
+loader_install($release, $staged);
+loader_cleanup($staged);
+check(is_file('assets/styles/theme.css') && !file_exists('unlisted.txt'), 'manifest scope');
+check(is_file('reviews.php') && file_get_contents('public.php') !== 'custom', 'both server files updated');
+check(plan('valid')['changes'] === [], 'repeat install');
+$app = file_get_contents('app.js');
+file_put_contents('app.js', 'private edit');
+rejects(fn() => loader_restore(false), 'local edits');
+check(file_get_contents('app.js') === 'private edit', 'restore respects edits');
+file_put_contents('app.js', $app);
+loader_restore(false);
+original();
+
+// A server-only change uses the same update and restore path.
+$staged = [];
+$release = plan('valid', $staged);
+loader_install($release, $staged);
+loader_cleanup($staged);
+file_put_contents('reviews.php', 'older server');
+$staged = [];
+$release = plan('valid', $staged);
+check(array_keys($release['changes']) === ['reviews.php'], 'PHP-only preview');
+loader_install($release, $staged);
+loader_cleanup($staged);
+check(plan('valid')['changes'] === [], 'PHP-only update');
+loader_restore(false);
+check(file_get_contents('reviews.php') === 'older server' && file_get_contents('app.js') === $app, 'PHP-only restore');
 check($loader === hash_file('sha256', 'loader.php'), 'self-update');
 check(!glob(loader_private_dir() . '/stage-*'), 'temporary file cleanup');
-echo "Archive, manifest, preview, staging, rollback, interruption, restore and PHP opt-in passed.\n";
+echo "Archive, manifest, preview, staging, rollback, interruption, restore, mixed and PHP-only updates passed.\n";
 '''
 
 with tempfile.TemporaryDirectory() as tmp:

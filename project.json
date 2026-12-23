@@ -186,7 +186,7 @@
       "items": [
         "The first WebKit phone simulation with the new diagnostics displayed a preview timeout. The private timeline showed granted permission, a live rear track at 640 × 480 and a stalled preview with zero video width. With the additional status controls, the preview top was 673.5 px on a 664 px viewport. Collapsing the setup text and exposing the camera before playback moved it to 369.5 px. The same WebKit viewport then played 640 px video with logging on and off. A WebKit simulated camera and Firefox lab reached live tracking with logging enabled. Physical iPhone behaviour remains unverified.",
         "A separate canvas-only WebKit test failed direct connectivity after signalling. Both private reports were saved and linked. The lab reported two local routes and zero remote routes at the last check. In a successful run a STUN error coexisted with a working route. Diagnose the whole sequence. These controlled runs cannot identify the cause on another network.",
-        "Two Firefox sessions using the public hallway WebM recorded 91 tracking updates and three 300 Hz requests. The transport, marker, replay, disconnect and mixed recording tests passed. The warning algorithm is unchanged. Chromium and a local PHP server verified opting out, denial before connection, retry after a blocked upload, administrator access, selection, export and deletion. Server logging requires the optional reviews.php installer selection."
+        "Two Firefox sessions using the public hallway WebM recorded 91 tracking updates and three 300 Hz requests. The transport, marker, replay, disconnect and mixed recording tests passed. The warning algorithm is unchanged. Chromium and a local PHP server verified opting out, denial before connection, retry after a blocked upload, administrator access, selection, export and deletion. Loader v5 required a separate selection to update reviews.php for server logging. Loader v6 installs it with the browser changes."
       ]
     }
   ],
@@ -235,7 +235,7 @@
     {
       "heading": "Connection reports",
       "items": [
-        "Build 30 needs the reviews.php update in Loader v5 to save logs. Leave Save private connection reports selected on each device to send connection events, browser, device, camera and transport details to the site's private server on pairing. Reports can be saved before video connects. No camera images, audio, maps, PINs or pairing codes go in the reports. Uncheck the option before pairing to opt out.",
+        "Loader v6 updates reviews.php along with the browser files for connection reports. Leave Save private connection reports selected on each device to send connection events, browser, device, camera and transport details to the site's private server on pairing. Reports can be saved before video connects. No camera images, audio, maps, PINs or pairing codes go in the reports. Uncheck the option before pairing to opt out.",
         "In Admin, sign in and open Connection reports. Select the phone and laptop attempts to export together. If the offer got through, both show the same Pair reference. Otherwise compare server times. Server reports expire after seven days. Failed uploads can retry for 24 hours. Using and interpreting the logs."
       ]
     },
@@ -244,7 +244,7 @@
       "items": [
         "Open the current build in a full browser on each device. Create a fresh code and leave both pages visible. Avoid private codes in support messages. The phone requests the rear camera before loading the pairing library. It allows two minutes for permission, then gives the preview, library, signalling and direct link separate timeouts.",
         "Camera permission blocked means the phone browser needs camera permission for this site. Close other video calls if the camera is busy.",
-        "Pairing software did not load means the browser could not load the site's verified local asset. Check the installation in Loader v5 and reload.",
+        "Pairing software did not load means the browser could not load the site's verified local asset. Check the installation in Loader v6 and reload.",
         "Laptop code unavailable calls for a fresh three-digit code. If PeerJS is unavailable, check both devices have internet access.",
         "No direct video path means the devices could not complete the direct connection. Try a shared, non-guest Wi-Fi network with local access allowed. Some hotspots, VPNs and isolated networks prevent direct links even with STUN enabled.",
         "Tracking link unavailable after sharing means the return link could not be verified or kept open. Disconnect and reopen both pages before pairing again.",
@@ -268,7 +268,7 @@
       "items": [
         "After stopping a recording on either device, use Save to Admin or share by link on the laptop. Sign in with the site installer PIN. Save privately stores one copy in the library. Save & create link also grants read access to that recording. Select Copy link and paste the full URL into a private chat. Never send the PIN. The link opens the recorded decisions and lets the recipient download the original video, tracking, tapping, error and performance logs, session details, note and impact markers. The room map stays in its own browser.",
         "Open Admin to review, download or delete recordings. Stop live analysis before watching. Anyone with a link can access that recording for seven days. The link is shown when created. Replace link invalidates the previous URL. Revoke link makes the recording private again. These actions cannot recall copies already downloaded. Sign out when finished. Sessions expire after 30 minutes of inactivity.",
-        "The site owner installs reviews.php once beside loader.php over HTTPS on PHP 8.1+ with ZipArchive, after setting the installer PIN. Loader v5 can install or replace the two supported PHP endpoints when explicitly selected. The endpoint saves recordings outside the document root and keeps them until the admin deletes them. The library limit is 1 GiB, including space reserved for pending uploads. The next upload cleans up partial uploads idle for more than an hour. Each review can contain up to 128 MiB of video in a 180 MiB package. Use a strong unique PIN and restrict access to the installer. Keep the storage folder and server backups private."
+        "Loader v6 installs reviews.php beside loader.php over HTTPS on PHP 8.1+ with ZipArchive. The endpoint saves recordings outside the document root and keeps them until the admin deletes them. The library limit is 1 GiB, including space reserved for pending uploads. The next upload cleans up partial uploads idle for more than an hour. Each review can contain up to 128 MiB of video in a 180 MiB package. Use a strong unique PIN and restrict access to the installer. Keep the storage folder and server backups private."
       ]
     },
     {
