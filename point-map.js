@@ -1,5 +1,5 @@
 // The points island consumes world-aligned observations. It never owns room storage.
-import {readSurvey,alignment} from './world-map.js?v=31'
+import {readSurvey,alignment} from './world-map.js?v=32'
 
 export const schema='sbs.points/1'
 export const sources=['depth','surface','wall','item','floor','manual']
@@ -105,6 +105,7 @@ export function readEstimate(data,limit=1100){
       'Invalid estimated point.')
     const {x,y,height,source,name,time,id,views}=p
     const item={x,y,height,source,name,time,id,views}
+    if(typeof p.region==='string' && p.region.length<=80)item.region=p.region
     if(p.kind!=null){
       check(source==='feature' && ['corner','edge'].includes(p.kind),'Invalid feature type.')
       item.kind=p.kind

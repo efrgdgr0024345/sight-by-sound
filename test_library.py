@@ -24,7 +24,7 @@ def run(site, archive, folder):
     for page in (admin, viewer):
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.set_default_timeout(20000)
-    admin.goto(origin+"index.html?laboratory&v=31")
+    admin.goto(origin+"index.html?laboratory&v=32")
     admin.set_input_files("#openReview", archive)
     admin.click("#closeHistory")
     admin.click("#uploadReview")

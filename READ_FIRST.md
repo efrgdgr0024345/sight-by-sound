@@ -25,6 +25,7 @@ A browser prototype for people with sight loss. A phone camera supplies images. 
 | XR | [xr-survey.js](xr-survey.js) · scanRoom | Tracked surface points and optional vertical planes become a survey |
 | World | [world-map.js](world-map.js) · buildMap | Validated metric surveys become room estimates |
 | Live map | [live-map.js](live-map.js), [world-store.js](world-store.js) | Local viewer updates, saved areas and private matching checkpoints |
+| World layout | [world-layout.js](world-layout.js), [world-worker.js](world-worker.js), [map-location.js](map-location.js) | [Visual joins, optional phone location and compass, one evolving world view](docs/WORLD_LAYOUT.md) |
 | Lab map | [lab-map.js](lab-map.js) · createLabMap, observation | Aligned pixels and detector boxes from a photo, feed or replay |
 | Reconstruction | [reconstruction.js](reconstruction.js) · createReconstruction | [Observed features → estimated scene and camera pose](docs/RECONSTRUCTION.md) |
 | iPhone | [Xcode project and verification](ios/README.md), [SightMeasure.swift](ios/SightMeasure.swift) | Two ARKit plane hits → local metric endpoint file for Point map |

@@ -18,8 +18,8 @@ with sync_playwright() as pw:
         model=Path(sys.argv[sys.argv.index('--model')+1])
         p.route('https://huggingface.co/**',lambda route:route.fulfill(path=model,
             headers={'access-control-allow-origin':'*'}))
-    p.goto(sys.argv[1]+'?laboratory&v=31')
-    p.get_by_text('Build 31 · Current',exact=True).wait_for()
+    p.goto(sys.argv[1]+'?laboratory&v=32')
+    p.get_by_text('Build 32 · Current',exact=True).wait_for()
     p.click('#mapLink')
     for selector,value in [('roomName','Test room'),('roomWidth','5'),('roomLength','4')]:
         p.fill('#'+selector,value)
@@ -146,7 +146,7 @@ with sync_playwright() as pw:
             p.click('#unlink')
             viewer.wait_for_function("liveBar.dataset.state==='ended'")
             viewer.click('#liveToggle')
-            viewer.wait_for_function("mode.textContent.includes('Saved world area')")
+            viewer.wait_for_function("mode.textContent.includes('World map · relative units')")
             saved=viewer.evaluate("document.querySelector('#room').value")
             p.click('#pairButton')
             p.wait_for_function("!document.querySelector('#verify').hidden")
@@ -154,9 +154,9 @@ with sync_playwright() as pw:
             p.wait_for_function("worldStorage.textContent.includes('Recognised area')", timeout=70000)
             p.click('#unlink')
             viewer.reload()
-            viewer.wait_for_function("mode.textContent.includes('Saved world area')")
+            viewer.wait_for_function("mode.textContent.includes('World map · relative units')")
             assert viewer.evaluate("document.querySelector('#room').value")==saved
-            assert viewer.locator('#room option[value^=area]').count()==1
+            assert viewer.locator('#room option[value=world]').count()==1
             print('Re-pairing recognised and extended the saved world area')
             assert p.is_hidden('#mapPreview') and p.is_disabled('#mapStop')
             viewer.close()

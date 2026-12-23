@@ -1,4 +1,5 @@
-import {floorSpacing,readEstimate,openMaps,readPoints,roomPoints,sources} from './point-map.js?v=31'
+import {combine} from './world-layout.js?v=32'
+import {floorSpacing,readEstimate,openMaps,readPoints,roomPoints,sources} from './point-map.js?v=32'
 
 const $=id=>document.getElementById(id)
 const canvas=$('plot'),ctx=canvas.getContext('2d')
@@ -12,7 +13,7 @@ const palette={
   floor:['Floor estimates','#b6a1ff'],manual:['Manual plan','#e0ee9b']
 }
 let following=false,liveStream,liveRun,liveArea,liveSeq=0,history=new Map()
-const world=import('./world-store.js?v=31').catch(()=>null)
+const world=import('./world-store.js?v=32').catch(()=>null)
 let map,visible=[],hits=[],selected=0,view,zoom=1,bounds,yaw=32,pitch=30
 let rooms=[],scans=[],previews=[],volatile,loading=0,example=false
 const layers=new Map()
@@ -209,7 +210,7 @@ function filter(keep){
   $('flatHint').hidden=!map.points.some(p=>p.height===null)
   $('empty').hidden=!!visible.length
   $('empty').textContent=map.points.length?'No matching points. Check layers or search.':'No measured points in this room yet.'
-  inspect(before?Math.max(0,visible.findIndex(p=>p.source===before.source && p.id===before.id)):0)
+  inspect(before?Math.max(0,visible.findIndex(p=>p.region===before.region && p.source===before.source && p.id===before.id)):0)
 }
 function all(){
   $('search').value=''
@@ -309,14 +310,7 @@ async function load(preferred){
   const add=(text,id)=>pick.add(new Option(text,id))
   if(volatile)add('Unsaved scan','volatile')
   previews.forEach((m,i)=>add('File · '+(m.room?.name??m.name),'file'+i))
-  for(const area of areas){
-    const pages=Math.max(1,Math.ceil(area.lastId/storage.pageSize))
-    for(let i=0;i<pages;i++){
-      const suffix=pages>1?' · Part '+(i+1)+' of '+pages:''
-      add('World area '+area.id.slice(0,6)+' · '+new Date(area.updated).toLocaleString()+' · '+area.count+' points'+suffix,
-        'area'+area.id+'/'+i)
-    }
-  }
+  if(areas.length)add('World map','world')
   rooms.forEach((r,i)=>add(r.name,'room'+i))
   scans.forEach(id=>add('Handheld scan '+id,'scan'+id))
   if(!pick.length)add('No saved maps','')
@@ -327,6 +321,8 @@ async function load(preferred){
 
 async function choose(){
   const token=++loading
+  paintLive=null
+  $('worldPanel').hidden=true
   report('')
   const id=$('room').value,idx=Number(id.slice(4))
   const scan=id.startsWith('scan'),file=id.startsWith('file')
@@ -346,13 +342,9 @@ async function choose(){
   $('empty').hidden=false
   $('empty').textContent=id?'Loading points…':'No saved points yet. Start a handheld scan, open a survey file or add a room in the editor.'
   try{
-    if(id.startsWith('area')){
-      const [key,page]=id.slice(4).split('/')
-      const scene=await (await world).savedArea(key,Number(page))
-      if(token!==loading)return
-      showEstimate(scene,true)
-      $('mode').textContent='Saved world area · relative units'
-      $('notice').textContent='Saved geometry only. Camera position unknown. Each area has its own origin and scale.'
+    if(id==='world'){
+      await refreshWorld()
+      if(token===loading)showWorld()
       return
     }
     const data=scan?await store(t=>t.get(idx)):file?previews[idx]:id==='volatile'?volatile:
@@ -447,7 +439,7 @@ window.addEventListener('storage',event=>{
 const initial=location.hash.match(/^#room=(\d+)$/)
 function showEstimate(data,local=false){
   const first=!isEstimate(map)
-  map=readEstimate(data,local?5200:1100)
+  map=readEstimate(data,local?30000:1100)
   const next=extents(map)
   if(first || !bounds)bounds=next
   else for(const k of Object.keys(next))bounds[k]=(k.endsWith('0')?Math.min:Math.max)(bounds[k],next[k])
@@ -458,6 +450,108 @@ function showEstimate(data,local=false){
   if(first)all()
   else filter(true)
 }
+// The worker can be shared across refreshes without copying image descriptors
+// into UI messages. A failed background update leaves the last view intact.
+let atlas,worker,inFlight,lastRead=0,paintLive,focusRegion
+function refreshWorld(){
+  if(inFlight)return inFlight
+  lastRead=Date.now()
+  inFlight=new Promise((resolve,reject)=>{
+    worker??=new Worker(new URL('./world-worker.js?v=32',import.meta.url),{type:'module'})
+    worker.onerror=()=>{worker.terminate();worker=null;reject(Error('World worker unavailable'))}
+    worker.onmessage=({data})=>{
+      if(data.error)return reject(Error('World storage unavailable'))
+      atlas=data
+      resolve(data)
+    }
+    worker.postMessage('refresh')
+  }).finally(()=>{inFlight=null})
+  return inFlight
+}
+const contains=(group,id)=>group.parts.some(p=>p.id===id)
+function gpsPlot(pins){
+  const plot=$('pins')
+  plot.hidden=!pins.length
+  if(!pins.length)return
+  const w=340,h=150,g=plot.getContext('2d')
+  plot.width=2*w;plot.height=2*h;g.scale(2,2)
+  const xs=pins.map(p=>p.east),ys=pins.map(p=>p.north)
+  const cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2
+  const scale=Math.min(...pins.map(p=>Math.min(135/(Math.abs(p.east-cx)+p.accuracy),52/(Math.abs(p.north-cy)+p.accuracy))))
+  g.font='bold 12px system-ui'
+  g.fillStyle='#e7fff7';g.fillText('↑ N',12,20)
+  const m=10**Math.floor(Math.log10(90/scale))
+  g.fillRect(12,132,m*scale,2)
+  g.fillText(m>=1000?m/1000+' km':m+' m',12,128)
+  for(const p of pins){
+    const x=w/2+(p.east-cx)*scale,y=h/2-(p.north-cy)*scale
+    const colour=p.current?'#ffbc72':'#78ecdb'
+    g.strokeStyle=colour;g.fillStyle=colour
+    g.beginPath();g.arc(x,y,p.accuracy*scale,0,2*Math.PI)
+    g.globalAlpha=.13;g.fill();g.globalAlpha=.65;g.stroke();g.globalAlpha=1
+    g.beginPath();g.arc(x,y,4,0,2*Math.PI);g.fill()
+    if(p.heading!=null){
+      g.save();g.translate(x,y);g.rotate(p.heading*Math.PI/180)
+      g.beginPath();g.moveTo(0,-21);g.lineTo(-5,-7);g.lineTo(5,-7);g.fill();g.restore()
+    }
+    g.fillText(String(p.number),x+9,y-7)
+  }
+}
+function overview(focus){
+  if(!atlas?.groups.length || !focus){$('worldPanel').hidden=true;return}
+  const {groups,total}=atlas
+  const parts=groups.reduce((s,g)=>s+g.parts.length,0)
+  $('worldPanel').hidden=false
+  const joins=parts-groups.length
+  $('worldTotal').textContent=total.toLocaleString()+' saved point observations · '+joins+(joins===1?' visual join':' visual joins')
+  const pins=[],regions=$('regions'),nodes=[]
+  for(const [i,group] of groups.entries()){
+    const current=group===focus
+    const anchors=group.parts.filter(p=>p.pin).map(p=>p.pin)
+    for(const pin of anchors)pins.push({...pin,current,number:i+1})
+    if(groups.length===1 && !anchors.length)continue
+    const button=document.createElement('button'),mini=document.createElement('canvas')
+    button.setAttribute('aria-pressed',String(current))
+    mini.width=260;mini.height=124;mini.setAttribute('aria-hidden','true')
+    const g=mini.getContext('2d'),b=extents(group)
+    const s=Math.min(236/(b.x1-b.x0),104/(b.y1-b.y0))
+    for(const p of group.points){
+      g.fillStyle=palette[layerFor(p)]?.[1]??'#76edde'
+      g.fillRect(130+(p.x-(b.x0+b.x1)/2)*s,62+(p.y-(b.y0+b.y1)/2)*s,3,3)
+    }
+    const label=document.createElement('small'),pin=anchors.sort((a,b)=>a.accuracy-b.accuracy)[0]
+    label.textContent=pin?'±'+Math.ceil(pin.accuracy)+' m · '+(pin.heading==null?'No heading':Math.round(pin.heading)%360+'°'):'Awaiting overlap'
+    button.append(mini,(i+1)+' · '+group.parts.length+(group.parts.length===1?' section':' joined sections'),label)
+    if(embedded)button.disabled=true
+    button.onclick=()=>{
+      if(current)return
+      focusRegion=group.parts[0].id
+      if(following){browse();load('world')}
+      else showWorld()
+    }
+    nodes.push(button)
+  }
+  const scroll=regions.scrollLeft
+  regions.replaceChildren(...nodes)
+  regions.scrollLeft=scroll
+  regions.hidden=!nodes.length
+  gpsPlot(pins)
+  $('worldHint').textContent=(focus.oriented?'Top view faces approximate north. ':'')+(groups.length>1?'Unjoined views stay separate until landmarks match. ':'')+
+    (pins.length?'The location inset shows camera headings and uncertainty circles.':
+     groups.length>1?'View the same corners from both sides to connect them.':'Matched features update as the camera moves.')
+}
+function showWorld(){
+  const group=atlas.groups.find(g=>contains(g,focusRegion))??atlas.groups[0]
+  if(!group)throw Error('No saved geometry')
+  focusRegion=group.parts[0].id
+  bounds=null
+  showEstimate(combine(group),true)
+  overview(group)
+  $('mode').textContent='World map · relative units'
+  $('notice').textContent='Saved geometry · Camera position unknown. Distances within the point cloud use relative units.'
+  $('roomSize').textContent='Saved in this browser. Matched points are combined. Large maps show a sample.'
+}
+
 // Both viewers retain retired landmarks. A bounded, deterministic sample
 // keeps older parts visible instead of dropping a whole section at once.
 let frameKey,previousArea
@@ -480,21 +574,26 @@ function showFrame(scene,key){
   }
   for(const p of current.points)if(p.source!=='camera')remember(p)
   trim()
+  const persistent=scene.source==='live' && typeof scene.area==='string'
   function paint(){
     const points=new Map(prior)
     for(const p of current.points)points.set(p.source+p.id,p)
-    showEstimate({...current,points:[...points.values()]},true)
+    const active={...current,points:[...points.values()]}
+    const group=persistent && atlas?.groups.find(g=>contains(g,key))
+    showEstimate(group?combine(group,active,key):active,true)
+    if(changed && !group)$('worldPanel').hidden=true
   }
+  paintLive=paint
   paint()
-  if(changed && scene.source==='live' && typeof scene.area==='string'){
-    // Never revive a camera or replace a newer observation on a late read.
-    const shown=map
-    world.then(db=>db?.savedArea(scene.area)).then(saved=>{
-      if(prior!==history)return
-      for(const p of saved?.points??[])if(!prior.has(p.source+p.id))remember(p)
-      trim()
-      if(map===shown && map.direction && (embedded || following))paint()
-    }).catch(()=>{})
+  if(persistent && (changed || Date.now()-lastRead>6000)){
+    refreshWorld().then(result=>{
+      if(prior!==history || !paintLive)return
+      const group=result.groups.find(g=>contains(g,key))
+      if(!group)return
+      if(changed)bounds=null
+      paintLive()
+      overview(group)
+    }).catch(()=>report('World overview unavailable. Live mapping continues.'))
   }
 }
 if(embedded){
@@ -506,7 +605,7 @@ if(embedded){
   })
 }else{
   load(initial?'room'+initial[1]:undefined)
-  if(!initial)import('./live-map.js?v=31').then(({subscribe})=>{
+  if(!initial)import('./live-map.js?v=32').then(({subscribe})=>{
     liveStream=subscribe(onLive)
     if(liveStream && location.hash.startsWith('#feed=') && !following){
       $('liveBar').hidden=false
@@ -521,6 +620,7 @@ function browse(){
   if(!liveStream)return
   liveStream.pause()
   following=false
+  paintLive=null
   document.body.classList.remove('following')
   $('liveBar').hidden=false
   $('liveBar').dataset.state='saved'
@@ -535,7 +635,8 @@ $('liveToggle').onclick=()=>{
   if(!following && $('liveToggle').textContent==='Stay on saved maps'){browse();return}
   if(following){
     browse()
-    load(liveArea?'area'+liveArea+'/0':undefined)
+    focusRegion=liveArea
+    load('world')
   }else{
     liveRun=null
     onLive({state:'waiting'})
@@ -556,11 +657,12 @@ function onLive({state,run,scene}){
     document.body.classList.add('following')
     $('subtitle').textContent='Live camera · Estimated positions in relative units · Never use for navigation'
     $('liveBar').hidden=false
-    $('liveToggle').textContent='Saved maps & scans'
+    $('liveToggle').textContent='Browse world & scans'
     $('count').removeAttribute('role')
     $('detail').setAttribute('aria-live','off')
     if(!continuing){
       liveArea=frameKey=previousArea=null
+      $('worldPanel').hidden=true
       $('floorStatus').hidden=true
       $('scope').hidden=$('flatHint').hidden=$('notice').hidden=true
       for(const layer of layers.values())layer.row.hidden=true
@@ -583,10 +685,11 @@ function onLive({state,run,scene}){
     state=map.state
     const refined=map.points.filter(p=>p.source==='feature' && p.views>1).length
     $('liveStats').textContent='Frame '+liveSeq+' · '+scene.matched+' matches · '+refined+' refined points'+
-      (scene.area?' · Area '+scene.area.slice(0,6):' · Temporary area')
-    $('notice').textContent=(previousArea?'Area changed. Earlier saved areas are under Saved maps & scans. ':'')+
+      (scene.area?' · World map':' · Temporary view')
+    $('notice').textContent=(previousArea?'Area changed. Earlier views remain in the world map. ':'')+
       'Orange diamonds mark corners. Blue squares mark edges. Pink marks the camera. Amber labels are object estimates.'
   }else if(map){
+    paintLive=null
     map.points=map.points.filter(p=>p.source!=='camera')
     for(const p of map.points)if(p.source==='object')p.visible=false
     map.direction=null
@@ -602,7 +705,7 @@ function onLive({state,run,scene}){
 
 async function setup(){
   if(!await navigator.xr?.isSessionSupported('immersive-ar'))throw Error()
-  const {walk}=await import('./handheld.js?v=31')
+  const {walk}=await import('./handheld.js?v=32')
   $('support').textContent='Scan without warning taps. Use a sighted helper. AR is available. The browser must also offer depth or surface tracking. Depth samples the whole view. Sparse mode measures the centre cross only.'
   const button=$('scan')
   button.disabled=false

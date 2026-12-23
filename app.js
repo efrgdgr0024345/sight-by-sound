@@ -1,4 +1,4 @@
-import {floorProjection,boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=31'
+import {floorProjection,boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=32'
 const $=s=>document.querySelector(s)
 const video=$('#field video'), status=$('#status'), volume=$('#volume'), growth=$('#growth')
 const zones=[...document.querySelectorAll('.zone')]
@@ -17,6 +17,35 @@ function trace(event,details,error){
 const params=new URLSearchParams(location.search)
 const lab=params.has('laboratory'),sender=!lab && params.has('camera')
 let remoteStream=null,studio=null,replaying=false,phoneFrame=null
+// Only the camera device supplies location. Keep the sensor adapter optional.
+let sensors,remoteFix,locationAPI,rearLens=false
+const placeWorld=$('#placeWorld')
+if(!lab && !params.has('review') && !params.has('project')){
+  if(sender)$('#phoneSetup').append($('#placeOption'))
+  import('./map-location.js?v=32').then(api=>{
+    locationAPI=api
+    $('#placeOption').hidden=false
+  }).catch(()=>{})
+}
+if(lab)import('./map-location.js?v=32').then(api=>{locationAPI=api}).catch(()=>{})
+function startLocation(){
+  if(!lab && !sensors && placeWorld.checked && locationAPI){
+    try{sensors=locationAPI.observeLocation($('#placeStatus'))}catch{}
+  }
+}
+function endLocation(){
+  sensors?.stop()
+  sensors=remoteFix=null
+}
+placeWorld.onchange=()=>{
+  if(!placeWorld.checked)endLocation()
+  else if(!lab && (analysisLive || $('#pair').classList.contains('sharing')))startLocation()
+}
+function mapFix(){
+  if(!lab)return sensors?.sample(sender || rearLens)??null
+  if(!remoteFix)return null
+  return locationAPI?.readFix({...remoteFix,age:remoteFix.age+performance.now()-remoteFix.received})??null
+}
 let mapper,analysisLive=false,sharedPreview=null,pairTrace
 // Preview and analysis are two views of the same confirmed phone stream.
 // Switching between them must not restart reconstruction.
@@ -139,6 +168,7 @@ video.addEventListener('resize',fitCamera)
 new ResizeObserver(fitCamera).observe(stageArea)
 
 function stop(message='Stopped'){
+  if(!lab && !sender)endLocation()
   phoneFrame=null
   comparing=false
   toneState.textContent=modeLabel()
@@ -358,7 +388,7 @@ async function start(side,compare=false,replay=false){
   const id=session
   cameraActive=side<0
   replaying=replay
-  if(cameraActive && !replay)liveSettings(true)
+  if(cameraActive && !replay){liveSettings(true);if(!sender)startLocation()}
   if(replay)syncMap()
   if(cameraActive)studio?.begin(replay)
   if(cameraActive)cameraEvent('Build '+appBuild+' · Starting '+mode.value+' · '+navigator.userAgent.slice(0,180))
@@ -448,6 +478,7 @@ async function start(side,compare=false,replay=false){
       video.srcObject=stream
       const track=stream.getVideoTracks()[0]
       const facing=lab?'environment':track.getSettings().facingMode || choice
+      rearLens=facing==='environment'
       mirror=facing==='user'
       video.style.transform=mirror?'scaleX(-1)':''
       $('#actual').textContent=lab?'Phone camera · Direct video':(track.label || source.selectedOptions[0].textContent)+
@@ -805,7 +836,7 @@ function startDepth(){
     $('#depthState').textContent='Depth unavailable. Motion and edges still active.'
   }
   try{
-    worker=new Worker(new URL('./motion.js?v=31',import.meta.url),{type:'module'})
+    worker=new Worker(new URL('./motion.js?v=32',import.meta.url),{type:'module'})
     $('#depthState').textContent='Loading depth model and runtime…'
     watchdog=setTimeout(fail,90000)
     worker.onerror=fail
@@ -902,7 +933,7 @@ $('#clear').onclick=()=>$('#events').replaceChildren()
 
 // Compare the loaded modules with this page, then check the live HTML.
 // Leave any camera session running until the user chooses to reload.
-const appBuild=31
+const appBuild=32
 async function checkBuild(){
   const version=$('#version')
   if(String(appBuild)!==document.documentElement.dataset.build || appBuild!==motionBuild){
@@ -937,11 +968,11 @@ function download(blob,name){
 // Optional map code must never block the camera, tapping or review routes.
 let rooms
 if(!sender && !params.has('project') && !params.has('review')){
-  import('./lab-map.js?v=31').then(({createLabMap})=>{
-    mapper=createLabMap({photoBoxes:async image=>detectObjects(await loadModel(),image),download})
+  import('./lab-map.js?v=32').then(({createLabMap})=>{
+    mapper=createLabMap({mapFix,photoBoxes:async image=>detectObjects(await loadModel(),image),download})
     syncMap()
   }).catch(()=>{$('#sceneLink').textContent='Live map unavailable'})
-  import('./room-map.js?v=31').then(({createRoomMap})=>{
+  import('./room-map.js?v=32').then(({createRoomMap})=>{
     rooms=createRoomMap({download,video,W,H,floorProjection,lab,
       live:()=>cameraActive && !replaying,stop})
     for(const link of [$('#mapLink'),$('#surveyLink')]){
@@ -953,7 +984,7 @@ if(!sender && !params.has('project') && !params.has('review')){
       $("#roomMap").scrollIntoView()
     }
   }).catch(()=>{
-    $('#mapStorage').textContent='Map unavailable. Check that all Build 31 files are installed.'
+    $('#mapStorage').textContent='Map unavailable. Check that all Build 32 files are installed.'
     $('#roomMap').hidden=false
     $('#newRoom').hidden=$('#lookup').hidden=true
   })
@@ -1150,7 +1181,7 @@ function setupLink(){
   function loadPeer(){
     if(!library)library=new Promise((resolve,reject)=>{
       const script=document.createElement('script')
-      script.src='./assets/peerjs-1-5-5.js?v=31'
+      script.src='./assets/peerjs-1-5-5.js?v=32'
       script.integrity='sha384-s8kOP7fbSCH9X2zkoDXIeOjkPeBDaLGYf5hccNbdZ9F48NNyPLl+UhmvhzY/suG8'
       script.onload=()=>typeof window.Peer==='function'?resolve():script.onerror()
       script.onerror=()=>{library=null;script.remove();reject(new Error('Pairing library unavailable'))}
@@ -1162,9 +1193,11 @@ function setupLink(){
     const link=current
     if(!link)return
     current=null
+    endLocation()
     link.log?.emit('connection.closing',{visible:!document.hidden,online:navigator.onLine,state:link.call?.peerConnection?.connectionState})
     link.log?.finish(reason)
     pairTrace=null
+    if(sender)$('#phoneSetup').append($('#placeOption'))
     $('#pair').classList.remove('connecting')
     $('#pairLogging').disabled=false
     clearInterval(link.meter)
@@ -1268,10 +1301,12 @@ function setupLink(){
     if(!current?.outgoing || current.call.peerConnection?.connectionState!=='connected')return
     clearTimeout(current.deadline)
     current.outgoing.enabled=true
+    startLocation()
     current.log?.emit('sharing.confirmed',{enabled:current.outgoing.enabled})
     verify.hidden=share.hidden=true
     state.textContent='Sharing rear camera · Keep this page visible.'
     $('#pair').classList.add('sharing')
+    $('#pair').append($('#placeOption'))
     controls.reset('connecting')
     monitorUI.clear('Connecting to laptop tracking…')
     $('#pair').scrollIntoView({block:'start'})
@@ -1294,6 +1329,7 @@ function setupLink(){
     function closed(){
       if(!active())return
       link.log?.emit('tracking.closed')
+      endLocation()
       link.tracking=null
       clearInterval(link.poll)
       clearTimeout(link.connectTimer)
@@ -1327,6 +1363,11 @@ function setupLink(){
         let ack=0,markerAck=0,marked
         channel.on('data',request=>{
           if(!active() || !Number.isFinite(request?.time))return
+          if(request.time>(link.lastFixTime??-1)){
+            link.lastFixTime=request.time
+            const fix=locationAPI?.readFix(request.mapFix)
+            remoteFix=fix?{...fix,received:performance.now()}:null
+          }
           if(Array.isArray(request.markers)){
             for(const m of request.markers.slice(0,8)){
               if(!Number.isSafeInteger(m?.id) || m.id<=markerAck)continue
@@ -1367,7 +1408,11 @@ function setupLink(){
             controls.shown(packet.shownAt)
           }
         })
-        const poll=()=>send({time:performance.now(),command:controls.command(),markers:controls.markers()})
+        const poll=()=>{
+          if(!active())return
+          const fix=mapFix()
+          send({time:performance.now(),command:controls.command(),markers:controls.markers(),...(fix?{mapFix:fix}:{})})
+        }
         link.poll=setInterval(poll,150)
         monitorUI.clear('Waiting for laptop tracking…')
         poll()
@@ -1883,7 +1928,7 @@ function createStudio(){
         files.push(['video.'+selected.ext,selected.blob])
         if(selected.recorded && current.source==='replay' && !original)addLogs(selected.recorded,'original/')
       }
-      const {diagnosticZip}=await import('./review-zip.js?v=31')
+      const {diagnosticZip}=await import('./review-zip.js?v=32')
       const zip=await diagnosticZip(files)
       if(upload){
         output.textContent='Review prepared for Admin.'
@@ -2002,7 +2047,7 @@ function createStudio(){
 }
 
 async function readReview(file){
-  const archive=await import('./review-zip.js?v=31')
+  const archive=await import('./review-zip.js?v=32')
   return archive.readReview(file,{W,H,boxColours})
 }
 

@@ -4,9 +4,13 @@
 
 ## Automatic live view
 
-Open Point map in the same browser profile, origin and site directory as the active analysis page. The camera link follows that specific producer. Opening the viewer directly discovers a current producer. Live mode accepts only estimated geometry and shows a pink camera while a current pose exists. Choose Saved maps & scans to browse without live updates taking over. Follow live map reconnects. An explicit room link opens that room.
+Open Point map in the same browser profile, origin and site directory as the active analysis page. The camera link follows that specific producer. Opening the viewer directly discovers a current producer. Live mode accepts only estimated geometry and shows a pink camera while a current pose exists. Choose Browse world & scans to browse without live updates taking over. Follow live map reconnects. An explicit room link opens that room.
 
-Saved world areas appear alongside rooms and handheld scans. They are read-only and use relative coordinates. Large areas are split into pages of 4,000 feature IDs with object estimates on the first page. Live display keeps a bounded window of points while older points stay on disk. See [the local transport and storage rules](RECONSTRUCTION.md).
+The World map entry appears alongside rooms and handheld scans. It uses relative coordinates. The worker reads pages of 4,000 feature IDs with object estimates on the first page. Live display keeps a bounded window of points while older points stay on disk. See [the local transport and storage rules](RECONSTRUCTION.md).
+
+## One world map
+
+The [world layout](WORLD_LAYOUT.md) loads earlier saved point pages automatically, joins regions with matching landmarks and shows remaining groups together in the overview. Camera fixes can add approximate location and north. Measured scans and room plans retain their own frames.
 
 ## Laptop estimates are separate
 
