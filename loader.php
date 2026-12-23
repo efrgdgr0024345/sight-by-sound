@@ -8,7 +8,7 @@
  */
 declare(strict_types=1);
 
-const LOADER_VERSION = '5';
+const LOADER_VERSION = '6';
 const LEGACY_MAIN = '786875dd431299d8594006c8d0bcf70221d52145';
 const FIRST_RELEASE = 'f6708660b07c72ac9b839757ed423c301e07a9c8';
 const FIRST_MANIFEST = '14d5b32c855368433c1efe63f6f22339e2921153b63f59f1dc8d2ab1823bc1fa';
@@ -535,17 +535,14 @@ function loader_cleanup(array $staged): void
     }
 }
 
-function loader_install(array $release, array $staged, bool $withPhp): string
+function loader_install(array $release, array $staged): string
 {
     if (is_file(loader_journal(true))) {
         throw new RuntimeException('Recover the interrupted update first.');
     }
     $changes = $release['changes'];
-    if (!$withPhp) {
-        unset($changes['reviews.php'], $changes['public.php']);
-    }
     if (!$changes) {
-        return 'No selected changes.';
+        return 'All website files match.';
     }
     $backup = loader_backup($changes);
     try {
@@ -556,7 +553,7 @@ function loader_install(array $release, array $staged, bool $withPhp): string
             loader_publish($name, $staged[$name], $item['after']);
         }
         foreach ($release['paths'] as $name => $row) {
-            if (($withPhp || !loader_server($name)) && loader_current($name) !== $row['sha256']) {
+            if (loader_current($name) !== $row['sha256']) {
                 throw new RuntimeException('Final check failed for ' . $name);
             }
         }
@@ -571,7 +568,7 @@ function loader_install(array $release, array $staged, bool $withPhp): string
         }
         throw new RuntimeException('Changes rolled back. ' . $error->getMessage());
     }
-    return 'Installed Build ' . $release['build'] . '. Verified the selected files. Private backup ' . $backup;
+    return 'Installed Build ' . $release['build'] . '. Verified all website files. Private backup ' . $backup;
 }
 
 function loader_sync(): string
@@ -587,7 +584,7 @@ function loader_sync(): string
         if (!hash_equals($release['token'], $token)) {
             throw new RuntimeException('The site or GitHub release has changed. Check the new preview.');
         }
-        return loader_install($release, $staged, ($_POST['php'] ?? '') === 'yes');
+        return loader_install($release, $staged);
     } finally {
         loader_cleanup($staged);
     }
@@ -781,8 +778,6 @@ function loader_render(?array $pin): void
         try {
             $status = loader_release();
             $changes = $status['changes'];
-            $php = array_filter(array_keys($changes), 'loader_server');
-            $browser = count($changes) - count($php);
             $source = $status['sha'] === FIRST_RELEASE ? 'Pinned upgrade' : 'GitHub main';
             $body .= '<section class="card"><h2>Build ' . $status['build'] . ' · ' . $source . '</h2>'
                 . '<p class="muted">GitHub revision ' . substr($status['sha'], 0, 12) . ' · '
@@ -791,20 +786,14 @@ function loader_render(?array $pin): void
                 $body .= '<p class="ok">Up to date. All website files match.</p>';
             } else {
                 $_SESSION['preview'] = $status['token'];
-                $body .= '<p>' . $browser . ' browser files to install · ' . count($php) . ' optional PHP changes</p><ul>';
+                $body .= '<p>' . count($changes) . (count($changes) === 1 ? ' file to update' : ' files to update') . '</p><ul>';
                 foreach ($changes as $name => $change) {
-                    $body .= '<li>' . ($change['before'] === null ? 'Add ' : 'Replace ') . loader_h($name)
-                        . (loader_server($name) ? ' (optional)' : '') . '</li>';
+                    $body .= '<li>' . ($change['before'] === null ? 'Add ' : 'Replace ') . loader_h($name) . '</li>';
                 }
                 $body .= '</ul><form method="post">' . loader_field($csrf)
                     . '<input type="hidden" name="action" value="update">'
                     . '<input type="hidden" name="preview" value="' . $status['token'] . '">';
-                if ($php) {
-                    $body .= '<p><label><input type="checkbox" name="php" value="yes" ' . ($browser ? '' : 'required')
-                        . '> Also install the server code for ' . loader_h(implode(', ', $php)) . '</label>'
-                        . '<br><span class="muted">This replaces any local edits to the listed PHP scripts. Recordings stay private.</span></p>';
-                }
-                $body .= '<p class="muted">A private backup is verified before publication. Update when nobody is recording. Reload open tabs afterwards.</p>'
+                $body .= '<p class="muted">Update backs up and replaces all listed files, including local edits. Update when nobody is recording. Reload open tabs afterwards.</p>'
                     . '<button type="submit">Update</button></form>';
             }
             $body .= '</section>';

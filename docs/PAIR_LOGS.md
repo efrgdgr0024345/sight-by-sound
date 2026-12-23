@@ -4,7 +4,7 @@ The pairing diagnostics island covers the phone and Laptop lab from the pairing 
 
 ## Using the reports
 
-1. In Loader v5, install the Build 30 browser files **and select the optional reviews.php update**. Keep your existing PIN and private directory. Reopen both tabs and check their builds.
+1. In Loader v6 choose **Update**. Reopen both tabs and check their builds.
 2. Leave **Save private connection reports** selected on both devices. Choosing Create code or Pair camera starts reporting. No sign-in on the phone is needed. Deselect before pairing to opt out on that device. Avoid leaving the phone page while the connection is starting.
 3. Wait for **Saved privately** and the short report reference. If an upload fails, try **Retry upload** or **Download my report** on that device. An old reviews.php cannot store these reports.
 4. Sign into **Admin** with the installer PIN. In **Connection reports**, use Refresh logs and Inspect. Check the browser and build, failing stage and timeline. Server receipt times are displayed in the admin browser's timezone. Look for the same Pair reference on both rows. Select both and use Download selected reports to export one JSON file. Treat exported files as private.

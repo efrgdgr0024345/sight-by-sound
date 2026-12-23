@@ -54,7 +54,7 @@ Pairing loads an integrity-checked copy of PeerJS 1.5.5 from the site. [The vend
 
 ### Connection reports
 
-Build 30 needs the **reviews.php** update in Loader v5 to save logs. Leave **Save private connection reports** selected on each device to send connection events, browser, device, camera and transport details to the site's private server on pairing. Reports can be saved before video connects. No camera images, audio, maps, PINs or pairing codes go in the reports. Uncheck the option before pairing to opt out.
+Loader v6 updates **reviews.php** along with the browser files for connection reports. Leave **Save private connection reports** selected on each device to send connection events, browser, device, camera and transport details to the site's private server on pairing. Reports can be saved before video connects. No camera images, audio, maps, PINs or pairing codes go in the reports. Uncheck the option before pairing to opt out.
 
 In [Admin](https://easyai.com.au/sightBYsound/index.html?laboratory&admin&v=30), sign in and open **Connection reports**. Select the phone and laptop attempts to export together. If the offer got through, both show the same Pair reference. Otherwise compare server times. Server reports expire after seven days. Failed uploads can retry for 24 hours. [Using and interpreting the logs](docs/PAIR_LOGS.md).
 
@@ -63,7 +63,7 @@ In [Admin](https://easyai.com.au/sightBYsound/index.html?laboratory&admin&v=30),
 Open the current build in a full browser on each device. Create a fresh code and leave both pages visible. Avoid private codes in support messages. The phone requests the rear camera before loading the pairing library. It allows two minutes for permission, then gives the preview, library, signalling and direct link separate timeouts.
 
 - **Camera permission blocked** means the phone browser needs camera permission for this site. Close other video calls if the camera is busy.
-- **Pairing software did not load** means the browser could not load the site's verified local asset. Check the installation in Loader v5 and reload.
+- **Pairing software did not load** means the browser could not load the site's verified local asset. Check the installation in Loader v6 and reload.
 - **Laptop code unavailable** calls for a fresh three-digit code. If PeerJS is unavailable, check both devices have internet access.
 - **No direct video path** means the devices could not complete the direct connection. Try a shared, non-guest Wi-Fi network with local access allowed. Some hotspots, VPNs and isolated networks prevent direct links even with STUN enabled.
 - **Tracking link unavailable** after sharing means the return link could not be verified or kept open. Disconnect and reopen both pages before pairing again.
@@ -88,7 +88,7 @@ After stopping a recording on either device, use **Save to Admin or share by lin
 
 Open [Admin](https://easyai.com.au/sightBYsound/index.html?laboratory&admin&v=30) to review, download or delete recordings. Stop live analysis before watching. Anyone with a link can access that recording for seven days. The link is shown when created. **Replace link** invalidates the previous URL. **Revoke link** makes the recording private again. These actions cannot recall copies already downloaded. Sign out when finished. Sessions expire after 30 minutes of inactivity.
 
-The site owner installs [reviews.php](reviews.php) once beside loader.php over HTTPS on PHP 8.1+ with ZipArchive, after setting the installer PIN. Loader v5 can install or replace the two supported PHP endpoints when explicitly selected. The endpoint saves recordings outside the document root and keeps them until the admin deletes them. The library limit is 1 GiB, including space reserved for pending uploads. The next upload cleans up partial uploads idle for more than an hour. Each review can contain up to 128 MiB of video in a 180 MiB package. Use a strong unique PIN and restrict access to the installer. Keep the storage folder and server backups private.
+Loader v6 installs [reviews.php](reviews.php) beside loader.php over HTTPS on PHP 8.1+ with ZipArchive. The endpoint saves recordings outside the document root and keeps them until the admin deletes them. The library limit is 1 GiB, including space reserved for pending uploads. The next upload cleans up partial uploads idle for more than an hour. Each review can contain up to 128 MiB of video in a 180 MiB package. Use a strong unique PIN and restrict access to the installer. Keep the storage folder and server backups private.
 
 ### Mark an impact or near miss
 
@@ -187,14 +187,14 @@ The headphone panel shows the browser's default output name when available. **Ch
 ### Upgrade an existing installation
 
 1. Save the previous loader privately. Stop recording, then replace only [loader.php](loader.php) in the original site folder beside index.html. Use a restricted hosting file manager or SFTP. Keep the folder name and the private directory above the document root unchanged. Never copy PIN files or backups into the website.
-2. Open loader.php over HTTPS and verify **Loader v5**. Sign in with the existing PIN. Missing PIN state stops the upgrade. Check the original folder and permissions before doing anything else.
-3. Review the revision, file count and new or replaced paths. The first release includes 13 browser files and two optional server endpoints. Select PHP changes only if you want to install or replace reviews.php or public.php. Keep existing server customisations unless you intend to overwrite them.
+2. Open loader.php over HTTPS and verify **Loader v6**. Sign in with the existing PIN. Missing PIN state stops the upgrade. Check the original folder and permissions before doing anything else.
+3. Review the list of changes. **Update** installs every new or changed website file in the verified release, including reviews.php and public.php. It replaces local edits to listed files.
 4. Choose **Update**. Check the success message and reopen index.html with a fresh browser tab. Check the build number, laptop lab, point map and any affected features. Sign out. Website file verification cannot establish that a camera or AR device works.
 5. **Restore previous files** reverses the last installation. **Recover interrupted installation** is available after an interrupted write. These actions work without GitHub. Both refuse to overwrite changed local files. Keep an independent hosting backup. Move older private backups off the host as needed.
 
 ### Source and installation boundaries
 
-Loader v5 trusts this repository's main branch over HTTPS. While main is exactly Build 23 revision 786875dd431299d8594006c8d0bcf70221d52145, it uses the verified Build 27 migration revision f6708660b07c72ac9b839757ed423c301e07a9c8 with a pinned manifest hash. Later main revisions require [site-release.json](site-release.json) at the same commit as the website files. Other branches cannot be selected from the form. Protect repository write access. Checksums catch mismatches and cannot authenticate a compromised source branch.
+Loader v6 trusts this repository's main branch over HTTPS. While main is exactly Build 23 revision 786875dd431299d8594006c8d0bcf70221d52145, it uses the verified Build 27 migration revision f6708660b07c72ac9b839757ed423c301e07a9c8 with a pinned manifest hash. Later main revisions require [site-release.json](site-release.json) at the same commit as the website files. Other branches cannot be selected from the form. Protect repository write access. Checksums catch mismatches and cannot authenticate a compromised source branch.
 
 The installer verifies the full archive selection and checks that the preview still matches before writing. Staging, rollback records and verified backup ZIPs for changed paths live outside the document root beside the PIN state. Publication uses individual file replacements with index.html last. This is not an atomic switch of the whole site. Schedule updates outside active sessions. The loader attempts rollback on caught publication failures. Newly created files are removed on rollback. It leaves unlisted paths, private recordings, server configuration and itself alone. Restore addresses the most recent installation only. Manual recovery uses the previous file contents in backup ZIPs and the restore.json list of additions.
 
@@ -208,7 +208,7 @@ The release island owns sbs.release/1. Register each path with its island and th
 
 [Read the JSON directly](https://raw.githubusercontent.com/efrgdgr0024345/sight-by-sound/main/project.json) or share that address with a chatbot that can retrieve public URLs. The record includes goals, project rules, lessons, test findings, technical notes and source links.
 
-To publish the HTML version, upload [public.php](public.php) once alongside index.html on a PHP 8.3 host with cURL and outbound HTTPS to raw.githubusercontent.com. Open public.php for server-rendered HTML or public.php?format=json for JSON. No login, JavaScript or camera access is required. Loader v5 also offers this page as an optional PHP change. GitHub and browser caches may delay updates.
+Loader v6 installs [public.php](public.php) alongside index.html. The page requires PHP 8.3 with cURL and outbound HTTPS to raw.githubusercontent.com. Open public.php for server-rendered HTML or public.php?format=json for JSON. No login, JavaScript or camera access is required. GitHub and browser caches may delay updates.
 
 After changes to the rules, lessons or prototype documentation, run `python3 build_project.py`, review the public diff and commit project.json with the source changes. Run `python3 build_project.py --check` to check freshness. The generator includes the README sections before the installer instructions, the project rules and lessons before the replay instructions. Keep these sections public and free of private details.
 
