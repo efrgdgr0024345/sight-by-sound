@@ -16,6 +16,7 @@ A browser prototype for people with sight loss. A phone camera supplies images. 
 | Runtime | [index.html](index.html), [app.js](app.js) · start, stop, draw | Routes and owns the live media lifecycle |
 | Tracking | [motion.js](motion.js) · createDetector, createBoxTracker | Image features or boxes become a zone and urgency |
 | Tapping | motion.js · cue, app.js · scheduleTap | Zone and urgency become stereo timing and gain |
+| Connection reports | [pair-log.js](pair-log.js), [reviews.php](reviews.php) · pairStore | Independent phone and laptop timelines, private [sbs.pair/1 storage](docs/PAIR_LOGS.md) and Admin export |
 | Pairing | app.js · setupLink, phoneDisplay, phoneRecorder | Confirmed phone video goes to the lab. Overlays and recording status return |
 | Studio | app.js · createStudio, createHistory | Clip, timestamped evidence, replay and markers |
 | Archive | [review-zip.js](review-zip.js), [review_session.py](review_session.py) | Stored ZIP entries and validated review data |

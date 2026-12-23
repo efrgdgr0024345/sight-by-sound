@@ -1,4 +1,4 @@
-import {floorProjection,boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=29'
+import {floorProjection,boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=30'
 const $=s=>document.querySelector(s)
 const video=$('#field video'), status=$('#status'), volume=$('#volume'), growth=$('#growth')
 const zones=[...document.querySelectorAll('.zone')]
@@ -17,7 +17,7 @@ function trace(event,details,error){
 const params=new URLSearchParams(location.search)
 const lab=params.has('laboratory'),sender=!lab && params.has('camera')
 let remoteStream=null,studio=null,replaying=false,phoneFrame=null
-let mapper,analysisLive=false,sharedPreview=null
+let mapper,analysisLive=false,sharedPreview=null,pairTrace
 // Preview and analysis are two views of the same confirmed phone stream.
 // Switching between them must not restart reconstruction.
 function syncMap(){
@@ -386,6 +386,8 @@ async function start(side,compare=false,replay=false){
       if(id!==session)return
     }
     clearTimeout(resumeTimer)
+    if(lab && cameraActive && !replay)pairTrace?.emit('analysis.audio',{audioState:context.state,sampleRate:context.sampleRate,
+      frequency:Number(frequency.value),volume:Number(volume.value)})
     trace('Audio ready',{state:context.state,route:sink?'selected':'system'})
     if(context.state!=='running')throw new Error('Audio context '+context.state)
     audio.onstatechange=()=>{
@@ -489,6 +491,7 @@ async function start(side,compare=false,replay=false){
       approachMeter.textContent='Approach 0%'
       mode.value='motion'
       updateMode()
+      if(lab && !replay)pairTrace?.emit('analysis.fallback',{mode:'motion'})
       cameraNotice(message+' Switched to Motion and outlines.')
       cameraEvent(notice.textContent+(error?' · '+error.name:''))
       trace('Motion fallback',{message},error)
@@ -630,6 +633,7 @@ async function start(side,compare=false,replay=false){
         }
         if(decision){
           if(firstFrame){
+            if(lab && !replay)pairTrace?.emit('analysis.firstFrame',{mode:mode.value,delayMs:Math.round(performance.now()-now)})
             cameraEvent('Tracking · '+mode.value+' · '+Math.round(performance.now()-now)+' ms')
             firstFrame=false
           }
@@ -655,6 +659,7 @@ async function start(side,compare=false,replay=false){
     },150)
   }catch(error){
     if(id!==session)return
+    if(lab && cameraActive && !replay)pairTrace?.error(stage,error)
     trace('Startup failed',{stage,state:audio?.state},error)
     if(cameraActive)cameraEvent(stage+' · '+error.name)
     if(stage==='replay')return stop('Unable to play clip. Choose a supported video.')
@@ -800,7 +805,7 @@ function startDepth(){
     $('#depthState').textContent='Depth unavailable. Motion and edges still active.'
   }
   try{
-    worker=new Worker(new URL('./motion.js?v=29',import.meta.url),{type:'module'})
+    worker=new Worker(new URL('./motion.js?v=30',import.meta.url),{type:'module'})
     $('#depthState').textContent='Loading depth model and runtime…'
     watchdog=setTimeout(fail,90000)
     worker.onerror=fail
@@ -897,7 +902,7 @@ $('#clear').onclick=()=>$('#events').replaceChildren()
 
 // Compare the loaded modules with this page, then check the live HTML.
 // Leave any camera session running until the user chooses to reload.
-const appBuild=29
+const appBuild=30
 async function checkBuild(){
   const version=$('#version')
   if(String(appBuild)!==document.documentElement.dataset.build || appBuild!==motionBuild){
@@ -932,11 +937,11 @@ function download(blob,name){
 // Optional map code must never block the camera, tapping or review routes.
 let rooms
 if(!sender && !params.has('project') && !params.has('review')){
-  import('./lab-map.js?v=29').then(({createLabMap})=>{
+  import('./lab-map.js?v=30').then(({createLabMap})=>{
     mapper=createLabMap({photoBoxes:async image=>detectObjects(await loadModel(),image),download})
     syncMap()
   }).catch(()=>{$('#sceneLink').textContent='Live map unavailable'})
-  import('./room-map.js?v=29').then(({createRoomMap})=>{
+  import('./room-map.js?v=30').then(({createRoomMap})=>{
     rooms=createRoomMap({download,video,W,H,floorProjection,lab,
       live:()=>cameraActive && !replaying,stop})
     for(const link of [$('#mapLink'),$('#surveyLink')]){
@@ -948,7 +953,7 @@ if(!sender && !params.has('project') && !params.has('review')){
       $("#roomMap").scrollIntoView()
     }
   }).catch(()=>{
-    $('#mapStorage').textContent='Map unavailable. Check that all Build 29 files are installed.'
+    $('#mapStorage').textContent='Map unavailable. Check that all Build 30 files are installed.'
     $('#roomMap').hidden=false
     $('#newRoom').hidden=$('#lookup').hidden=true
   })
@@ -1145,7 +1150,7 @@ function setupLink(){
   function loadPeer(){
     if(!library)library=new Promise((resolve,reject)=>{
       const script=document.createElement('script')
-      script.src='./assets/peerjs-1-5-5.js?v=29'
+      script.src='./assets/peerjs-1-5-5.js?v=30'
       script.integrity='sha384-s8kOP7fbSCH9X2zkoDXIeOjkPeBDaLGYf5hccNbdZ9F48NNyPLl+UhmvhzY/suG8'
       script.onload=()=>typeof window.Peer==='function'?resolve():script.onerror()
       script.onerror=()=>{library=null;script.remove();reject(new Error('Pairing library unavailable'))}
@@ -1153,10 +1158,15 @@ function setupLink(){
     })
     return library
   }
-  function disconnect(message){
+  function disconnect(message,reason="disconnected"){
     const link=current
     if(!link)return
     current=null
+    link.log?.emit('connection.closing',{visible:!document.hidden,online:navigator.onLine,state:link.call?.peerConnection?.connectionState})
+    link.log?.finish(reason)
+    pairTrace=null
+    $('#pair').classList.remove('connecting')
+    $('#pairLogging').disabled=false
     clearInterval(link.meter)
     clearInterval(link.poll)
     clearTimeout(link.connectTimer)
@@ -1186,12 +1196,13 @@ function setupLink(){
     code.textContent=$('#matchCode').textContent=join.value=''
     state.textContent=message
   }
-  leave.onclick=()=>disconnect('Disconnected. Create a new code to reconnect.')
-  window.addEventListener('pagehide',()=>disconnect('Disconnected.'))
-  closeHiddenLink=()=>disconnect('Page hidden. Pair again to resume.')
+  leave.onclick=()=>disconnect('Disconnected. Create a new code to reconnect.','user')
+  window.addEventListener('pagehide',()=>disconnect('Disconnected.','page-exit'))
+  closeHiddenLink=()=>disconnect('Page hidden. Pair again to resume.','page-hidden')
   function startShared(link){
     if(current!==link || !link.shared || !remoteStream?.active || link.started)return
     link.started=true
+    link.log?.emit('analysis.start',{mode:mode.value})
     sharedPreview=preview
     syncMap()
     state.textContent='Video shared · Mapping and warning taps start automatically.'
@@ -1205,9 +1216,10 @@ function setupLink(){
     start(-1)
     $('#desk').scrollIntoView({block:'start'})
   }
-  function deadline(link,ms,message){
+  function deadline(link,ms,message,stage){
+    link.log?.emit("waiting",{stage,delayMs:ms})
     clearTimeout(link.deadline)
-    link.deadline=setTimeout(()=>{if(current===link)disconnect(message)},ms)
+    link.deadline=setTimeout(()=>{if(current===link)disconnect(message,stage+'-timeout')},ms)
   }
   // Compare the two negotiated DTLS identities before enabling camera pixels.
   async function showDigits(link,pc){
@@ -1215,6 +1227,7 @@ function setupLink(){
       d.sdp.match(/^a=fingerprint:sha-256 ([0-9a-f:]+)/im)[1].toUpperCase()).sort()
     const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(fingerprints.join('|')))
     if(current!==link)return
+    link.log?.emit('verification.shown')
     const digits=new DataView(hash).getUint32(0)%1000000
     $('#matchCode').textContent=String(digits).padStart(6,'0')
     verify.hidden=false
@@ -1225,7 +1238,7 @@ function setupLink(){
       analyse.hidden=true
       studio.sync()
       clearTimeout(link.deadline)
-    }else deadline(link,300000,'Confirmation expired. Pair again.')
+    }else deadline(link,300000,'Confirmation expired. Pair again.','verification')
     link.meter=setInterval(async()=>{
       try{
         const report=await pc.getStats()
@@ -1239,6 +1252,7 @@ function setupLink(){
             dropped=r.framesDropped
           }
         }
+        link.log?.stats(report)
         studio?.network({fps,rttMs:ms,framesDropped:dropped,width:preview.videoWidth,height:preview.videoHeight,
           previewDelayMs:performance.now()-link.sampled<1500?link.age:null})
         stats.hidden=false
@@ -1254,6 +1268,7 @@ function setupLink(){
     if(!current?.outgoing || current.call.peerConnection?.connectionState!=='connected')return
     clearTimeout(current.deadline)
     current.outgoing.enabled=true
+    current.log?.emit('sharing.confirmed',{enabled:current.outgoing.enabled})
     verify.hidden=share.hidden=true
     state.textContent='Sharing rear camera · Keep this page visible.'
     $('#pair').classList.add('sharing')
@@ -1262,6 +1277,7 @@ function setupLink(){
     $('#pair').scrollIntoView({block:'start'})
     const link=current
     const unavailable=()=>{
+      link.log?.emit('tracking.unavailable')
       controls.reset('offline')
       monitorUI.clear('Tracking link unavailable. Reload both pages and pair again.')
     }
@@ -1272,9 +1288,12 @@ function setupLink(){
   }
   function attachTracking(link,channel){
     link.tracking=channel
+    link.log?.emit('tracking.created')
+    link.log?.watch(channel.peerConnection,'tracking')
     const active=()=>current===link && link.tracking===channel
     function closed(){
       if(!active())return
+      link.log?.emit('tracking.closed')
       link.tracking=null
       clearInterval(link.poll)
       clearTimeout(link.connectTimer)
@@ -1282,12 +1301,14 @@ function setupLink(){
       monitorUI?.clear('Tracking link unavailable. Reload both pages and pair again.')
     }
     channel.on('close',closed)
-    channel.on('error',closed)
+    channel.on('error',e=>{link.log?.error('tracking',e);closed()})
     channel.on('open',()=>{
       if(!active())return channel.close()
+      link.log?.emit('tracking.open')
       // Only return tracking to the peer verified on the video call.
       const identity=pc=>pc?.remoteDescription?.sdp.match(/^a=fingerprint:sha-256 ([0-9a-f:]+)/im)?.[1].toUpperCase()
       const peer=identity(link.call.peerConnection)
+      link.log?.emit('tracking.identity',{verified:!!peer && peer===identity(channel.peerConnection)})
       if(!peer || peer!==identity(channel.peerConnection)){
         closed()
         return channel.close()
@@ -1299,6 +1320,7 @@ function setupLink(){
       }
       if(lab){
         // The phone opens this verified return link only after Share video.
+        link.log?.emit('tracking.verified')
         link.shared=true
         startShared(link)
         // Polls may be repeated or arrive out of order. Apply each command at most once.
@@ -1331,6 +1353,7 @@ function setupLink(){
         channel.on('data',packet=>{
           if(!active() || !Number.isFinite(packet?.time) || packet.time<=last)return
           const elapsed=performance.now()-packet.time
+          if(!link.firstReply){link.firstReply=true;link.log?.emit('tracking.firstReply',{roundTripMs:Math.round(elapsed)})}
           if(elapsed<0 || elapsed>600)return
           last=packet.time
           controls.update(packet.recording,elapsed)
@@ -1339,6 +1362,7 @@ function setupLink(){
           // The phone clock measures the round trip. No clock synchronisation needed.
           const age=packet.age+elapsed
           if(Number.isFinite(age) && age>=0 && age<600){
+            if(!link.firstOverlay){link.firstOverlay=true;link.log?.emit('tracking.firstOverlay',{delayMs:Math.round(age)})}
             monitorUI.draw(packet,600-age)
             controls.shown(packet.shownAt)
           }
@@ -1353,16 +1377,19 @@ function setupLink(){
   function monitor(link,call){
     link.call=call
     const pc=call.peerConnection
-    const end=()=>{if(current===link)disconnect(link.connected?'Connection ended. Pair again.':noRoute)}
+    link.log?.watch(pc,'video')
+    const end=()=>{if(current===link)disconnect(link.connected?'Connection ended. Pair again.':noRoute,
+      link.connected?'link-ended':'direct-failed')}
     call.on('close',end)
-    call.on('error',end)
+    call.on('error',error=>{link.log?.error('call',error);end()})
     call.on('stream',stream=>{
       if(current!==link || !lab || remoteStream)return
       if(stream.getAudioTracks().length || stream.getVideoTracks().length!==1)return end()
+      link.log?.track(stream.getVideoTracks()[0],'received')
       remoteStream=stream
       preview.srcObject=stream
       preview.hidden=false
-      preview.play().catch(end)
+      preview.play().catch(error=>{link.log?.error('remote-preview',error);end()})
       if(preview.requestVideoFrameCallback){
         const sample=(_,frame)=>{
           if(current!==link)return
@@ -1383,13 +1410,14 @@ function setupLink(){
       if(['failed','closed','disconnected'].includes(pc.connectionState))return end()
       if(pc.connectionState==='connected' && !link.connected){
         link.connected=true
-        showDigits(link,pc).catch(end)
+        link.log?.emit('video.connected')
+        showDigits(link,pc).catch(error=>{link.log?.error('verification',error);end()})
       }
     }
     pc.addEventListener('connectionstatechange',change)
     code.hidden=true
     state.textContent='Connecting directly…'
-    deadline(link,30000,noRoute)
+    deadline(link,30000,noRoute,'direct')
     change()
   }
   async function rearCamera(link,height){
@@ -1397,9 +1425,11 @@ function setupLink(){
       width:{ideal:height===480?640:height*16/9},frameRate:{ideal:height===480?15:height===360?12:20}}
     try{return await navigator.mediaDevices.getUserMedia({audio:false,video})}
     catch(error){
+      link.log?.error('camera-exact',error)
       if(current!==link || !['OverconstrainedError','NotFoundError'].includes(error.name))throw error
       // Some mobile providers reject exact constraints even with a back lens.
       // A relaxed request must still prove which way the camera points.
+      link.log?.emit('camera.relaxed')
       const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'}}})
       if(stream.getVideoTracks()[0]?.getSettings?.().facingMode==='environment')return stream
       stream.getTracks().forEach(t=>t.stop())
@@ -1429,26 +1459,35 @@ function setupLink(){
   }
   pair.onclick=async()=>{
     if(current)return
+    const log=window.sbsPairLog?.begin(lab?'lab':'phone',appBuild,motionBuild,
+      {route:findRoute.checked,quality:sender?Number(quality.value):undefined,mode:lab?mode.value:undefined},download)
+    if(!log)$('#logState').textContent='Connection logging unavailable. Check the site update.'
     const pin=lab?String(crypto.getRandomValues(new Uint32Array(1))[0]%1000).padStart(3,'0'):
       join.value.replace(/\s/g,'')
     if(!/^\d{3}$/.test(pin)){
+      log?.finish('invalid-code-length')
       state.textContent='Enter all three digits shown on the laptop.'
       join.focus()
       return
     }
     if(!window.isSecureContext || !window.RTCPeerConnection || !crypto.subtle){
+      log?.finish('unsupported-browser')
       state.textContent='Open the HTTPS site directly in Safari, Chrome or Firefox with WebRTC enabled.'
       return
     }
     if(sender && !navigator.mediaDevices?.getUserMedia){
+      log?.finish('camera-api-unavailable')
       state.textContent='Camera access unavailable in this browser. Open the site directly in Safari or Chrome.'
       return
     }
-    const link=current={}
+    const link=current={log}
+    pairTrace=log
+    $('#pairLogging').disabled=true
+    $('#pair').classList.add('connecting')
     // Unlock audio on the existing laptop gesture. Nothing plays during pairing.
     if(lab)try{
       primedAudio=new (window.AudioContext || window.webkitAudioContext)()
-      primedAudio.resume().catch(()=>{})
+      primedAudio.resume().then(()=>log?.emit('audio.primed')).catch(e=>log?.error('audio',e))
     }catch{} // The normal start path reports unavailable audio.
     pair.hidden=findRoute.disabled=quality.disabled=join.disabled=true
     leave.hidden=false
@@ -1457,46 +1496,62 @@ function setupLink(){
       if(sender){
         // Request the camera within the original gesture, before loading any script.
         state.textContent='Allow access to your rear camera.'
-        deadline(link,120000,'Camera permission timed out. Allow Camera for this site and try again.')
+        deadline(link,120000,'Camera permission timed out. Allow Camera for this site and try again.','camera')
         const stream=await rearCamera(link,Number(quality.value))
         if(current!==link){stream.getTracks().forEach(t=>t.stop());return}
         link.local=stream
         stage='preview'
         state.textContent='Starting the rear camera preview…'
-        deadline(link,15000,'Camera preview timed out. Close other camera apps and try again.')
+        deadline(link,15000,'Camera preview timed out. Close other camera apps and try again.','preview')
         const track=stream.getVideoTracks()[0]
-        track.onended=()=>{if(current===link)disconnect('Camera stopped. Pair again.')}
+        log?.track(track,'camera')
+        track.onended=()=>{if(current===link)disconnect('Camera stopped. Pair again.','camera-ended')}
         preview.srcObject=stream
         preview.hidden=false
         monitorUI.show()
+        // WebKit can stall a live preview that starts below the visible area.
+        // Expose the camera before play(), even with the keyboard still open.
+        const rect=preview.getBoundingClientRect()
+        const limit=window.visualViewport?.height || innerHeight
+        if(rect.top>limit-100 || rect.bottom<100)preview.scrollIntoView({block:'center',behavior:'instant'})
+        const top=preview.getBoundingClientRect().top
+        log?.emit('preview.layout',{height:Math.round(limit),visible:top<limit && top+rect.height>0})
         await preview.play()
         if(current!==link)return
         link.outgoing=track.clone()
         link.outgoing.enabled=false
+        log?.track(link.outgoing,'outgoing')
       }
       stage='library'
       state.textContent='Loading pairing software…'
-      deadline(link,15000,'Pairing software timed out. Check your connection and reload the page.')
+      deadline(link,15000,'Pairing software timed out. Check your connection and reload the page.','library')
       await loadPeer()
       if(current!==link)return
+      log?.emit('library.ready')
       stage='service'
       state.textContent='Contacting pairing service…'
-      deadline(link,25000,'PeerJS pairing service timed out. Check internet access on both devices.')
+      deadline(link,25000,'PeerJS pairing service timed out. Check internet access on both devices.','service')
       const room='sbs-lab-test-'+pin
       // Both WebRTC connections use the same temporary identity for this pairing.
       // STUN discovers a network address. No relay credentials or media server.
       const config={iceServers:findRoute.checked?[{urls:'stun:stun.cloudflare.com:3478'}]:[]}
       try{
         config.certificates=[await RTCPeerConnection.generateCertificate({name:'ECDSA',namedCurve:'P-256'})]
-      }catch{} // Keep video working when a browser cannot share a certificate.
+      }catch(error){log?.error('certificate',error)}
+      log?.emit('rtc.config',{route:findRoute.checked,verified:!!config.certificates})
       if(current!==link)return
       const cameraId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')
       const peer=link.peer=new window.Peer(lab?room:'sbs-cam-'+cameraId(),{
         host:'0.peerjs.com',port:443,secure:true,config,debug:0
       })
+      log?.signal(peer)
+      log?.emit('service.connect')
+      peer.on('disconnected',()=>log?.emit('service.disconnected'))
+      peer.on('close',()=>log?.emit('service.closed'))
       peer.on('error',error=>{
+        log?.emit('service.error',{peerType:error.type})
         if(current!==link || link.connected)return
-        disconnect(peerFailure(error.type))
+        disconnect(peerFailure(error.type),'service-error')
       })
       peer.on('connection',channel=>{
         if(!lab || current!==link || !link.connected || channel.peer!==link.call.peer ||
@@ -1505,25 +1560,31 @@ function setupLink(){
       })
       peer.on('call',call=>{
         if(current!==link || !lab || link.call){call.close();return}
+        log?.partner(call.metadata?.attempt)
+        log?.emit('call.incoming')
         try{
           call.answer()
+          log?.emit('call.answered')
           monitor(link,call)
-        }catch{disconnect('Video connection failed. Pair again.')}
+        }catch(error){log?.error('answer',error);disconnect('Video connection failed. Pair again.','answer-failed')}
       })
       peer.on('open',()=>{
+        log?.emit('service.open')
         if(current!==link)return
         if(lab){
           code.textContent=pin
           code.hidden=false
           state.textContent='Waiting for the phone…'
-          deadline(link,300000,'Code expired. Create a new code.')
+          deadline(link,300000,'Code expired. Create a new code.','code')
         }else{
-          try{monitor(link,peer.call(room,new MediaStream([link.outgoing])))}
-          catch{disconnect('Video connection failed. Pair again.')}
+          log?.emit('call.outgoing')
+          try{monitor(link,peer.call(room,new MediaStream([link.outgoing]),log?.id?{metadata:{attempt:log.id}}:{}))}
+          catch(error){log?.error('call',error);disconnect('Video connection failed. Pair again.','call-failed')}
         }
       })
     }catch(error){
-      if(current===link)disconnect(startupError(stage,error))
+      log?.error(stage,error)
+      if(current===link)disconnect(startupError(stage,error),stage+'-failed')
     }
   }
 }
@@ -1822,7 +1883,7 @@ function createStudio(){
         files.push(['video.'+selected.ext,selected.blob])
         if(selected.recorded && current.source==='replay' && !original)addLogs(selected.recorded,'original/')
       }
-      const {diagnosticZip}=await import('./review-zip.js?v=29')
+      const {diagnosticZip}=await import('./review-zip.js?v=30')
       const zip=await diagnosticZip(files)
       if(upload){
         output.textContent='Review prepared for Admin.'
@@ -1941,7 +2002,7 @@ function createStudio(){
 }
 
 async function readReview(file){
-  const archive=await import('./review-zip.js?v=29')
+  const archive=await import('./review-zip.js?v=30')
   return archive.readReview(file,{W,H,boxColours})
 }
 
@@ -2239,17 +2300,19 @@ function createLibrary(history,download,prepare,canWatch){
       },30*60*1000)
     }
   }
+  const reports=window.sbsPairLog?.admin(post,run,download)
   function state(data){
     clearTimeout(idleTimer)
     signed=!!data.signedIn
     csrf=data.csrf||''
     rows=data.reviews||[]
+    reports?.(signed)
     form.hidden=signed || !csrf
     $('#adminSigned').hidden=$('#adminList').hidden=!signed
     retry.hidden=!!csrf
     clearLink()
     render()
-    say(signed?'Choose a recording below or save a finished clip.':'Sign in to manage recordings.')
+    say(signed?'View connection reports or manage recordings.':'Sign in to manage recordings.')
   }
   async function refresh(){
     state({})

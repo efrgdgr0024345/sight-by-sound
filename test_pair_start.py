@@ -13,6 +13,14 @@ with sync_playwright() as pw:
     p.route('https://cdn.jsdelivr.net/**',lambda r: r.abort())
     p.goto(sys.argv[1]+'?camera')
     p.evaluate("""()=>{
+      const play=HTMLVideoElement.prototype.play
+      HTMLVideoElement.prototype.play=function(){
+        if(this.id==='preview'){
+          const box=this.getBoundingClientRect()
+          window.inView=box.top<innerHeight && box.bottom>0
+        }
+        return play.call(this)
+      }
       window.calls=[]
       window.results=[]
       const timeout=window.setTimeout
@@ -59,6 +67,7 @@ with sync_playwright() as pw:
     p.route('**/assets/peerjs-*.js*',lambda r:r.abort())
     start('back')
     failed('Pairing software did not load')
+    assert p.evaluate('window.inView')
     p.unroute('**/assets/peerjs-*.js*')
     # Keep the actual integrity-checked script. Replace only the signalling client.
     p.evaluate("""()=>{

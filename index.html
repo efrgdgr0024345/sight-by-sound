@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-build="29">
+<html lang="en" data-build="30">
 <meta charset="utf-8">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -119,7 +119,9 @@ body.expanded{overflow:hidden}
 #pair .row{flex-wrap:wrap;margin-top:12px}
 #linkState{font-weight:700;margin-top:14px}
 #previewSlot{min-width:0}
-#pair.sharing #phoneSetup,#pair.sharing .note,#pair.sharing #routeOptions{display:none}
+#pair.connecting #phoneSetup,#pair.connecting .note,#pair.connecting #routeOptions,#pair.connecting #logOptions{display:none}
+#pair.connecting #phoneFrame #preview{min-height:120px}
+.labPage #pairLogStatus{grid-column:1/-1}
 #phoneRecorder{margin:0 0 12px}
 #phoneRecorder .row{margin:0;gap:8px;flex-wrap:nowrap}
 #phoneRecorder button{font-size:15px;min-height:52px;line-height:1.2;padding:10px 4px}
@@ -239,6 +241,14 @@ body.expanded{overflow:hidden}
 #floorPicture{width:auto;max-width:100%;height:auto;margin:auto}
 #deleteRoom{color:#a51b30}
 #library{background:#fff;color:#102f32;padding:20px;border:1px solid #aec6c1;margin:12px auto;max-width:850px;overflow-wrap:anywhere}
+#pairLogStatus{font-size:14px;overflow-wrap:anywhere}
+#pairLogStatus button{font-size:14px;padding:8px;min-height:44px}
+#pairAdmin{border-block:1px solid #afc4c0;padding:12px 0;margin:16px 0}
+#reportRows{max-height:365px;overflow:auto}
+#reportRows article{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border-top:1px solid #c9dbd6;padding:6px 0}
+#reportRows label{display:flex;align-items:center;gap:10px;min-width:0;flex:1 1 320px;font-size:15px}
+#reportRows input{flex:none;width:20px}
+#reportDetail pre{font:14px/1.5 monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:460px;overflow:auto;background:#edf6f3;padding:12px}
 #library h2{margin:0}
 #library h3{margin:12px 0 4px}
 #library p{font-size:15px;margin:8px 0 14px}
@@ -269,17 +279,17 @@ body.expanded{overflow:hidden}
 </style>
 <main>
 <header><a class="projectTab" href="./public.php">Project</a><span>◖))) Sight by Sound</span><small>SHOKZ S661</small></header>
-<div id="release"><span id="version" role="status">Build 29 · Loading…</span><a id="reload" href="./index.html?v=29">Reload latest</a></div>
+<div id="release"><span id="version" role="status">Build 30 · Loading…</span><a id="reload" href="./index.html?v=30">Reload latest</a></div>
 <nav id="links" aria-label="Setup">
-<a href="./index.html?v=29">Single device</a>
-<a href="./index.html?laboratory&amp;v=29">Laptop lab</a>
-<a href="./index.html?camera&amp;v=29">Phone camera</a>
-<a id="adminTab" href="./index.html?laboratory&amp;admin&amp;v=29">Admin</a>
+<a href="./index.html?v=30">Single device</a>
+<a href="./index.html?laboratory&amp;v=30">Laptop lab</a>
+<a href="./index.html?camera&amp;v=30">Phone camera</a>
+<a id="adminTab" href="./index.html?laboratory&amp;admin&amp;v=30">Admin</a>
 <a id="surveyLink" href="#roomMap" hidden>Room map</a>
-<a id="pointLink" href="./point-map.html?v=29" target="_blank" rel="noopener">Point map ↗</a>
+<a id="pointLink" href="./point-map.html?v=30" target="_blank" rel="noopener">Point map ↗</a>
 </nav>
 <section id="library" hidden aria-labelledby="libraryTitle">
-<div class="row"><h2 id="libraryTitle" tabindex="-1">Recording admin</h2><button id="closeLibrary">Close</button></div>
+<div class="row"><h2 id="libraryTitle" tabindex="-1">Site admin</h2><button id="closeLibrary">Close</button></div>
 <p>Private library on this website. Recordings stay on your laptop unless you choose to upload them.</p>
 <form id="adminLogin" hidden>
 <label for="adminPin">Site installer PIN</label>
@@ -299,6 +309,14 @@ body.expanded{overflow:hidden}
 </div>
 </div>
 <p id="adminMessage" role="status"></p>
+<section id="pairAdmin" hidden aria-labelledby="pairHeading">
+<h3 id="pairHeading">Connection reports</h3>
+<p>Private diagnostics from the last seven days. Select the phone and laptop attempts to download together. Linked reports share an attempt ID. Other attempts can be compared by server time.</p>
+<div class="row"><button id="pairExport" class="primary">Download selected reports</button><button id="pairRefresh">Refresh logs</button></div>
+<p id="reportCount" role="status"></p>
+<div id="reportRows"></div>
+<div id="reportDetail"></div>
+</section>
 <div id="adminList" hidden>
 <h3>Saved recordings</h3>
 <p>Links expire after 7 days. Replacing or revoking a link stops future access. Previously downloaded copies remain. Recordings stay here until deleted.</p>
@@ -327,6 +345,10 @@ body.expanded{overflow:hidden}
 <label class="toggle"><input type="checkbox" id="findRoute" checked aria-describedby="routeInfo"> Help find a direct connection</label>
 <p class="note" id="routeInfo">PeerJS Cloud handles pairing. This option also lets Cloudflare STUN see your network address. Turn it off on both devices to skip STUN. Encrypted video goes directly to the laptop. No microphone.</p>
 </div>
+<div id="logOptions">
+<label class="toggle"><input type="checkbox" id="pairLogging" checked aria-describedby="logNotice"> Save private connection reports</label>
+<p class="note" id="logNotice">Pairing sends device, browser, camera settings, connection events and errors to site Admin for 7 days. Failed uploads can retry for 24 hours. No footage, audio, maps or codes.</p>
+</div>
 <div class="row"><button class="primary" id="pairButton">Create code</button><button id="unlink" hidden>Disconnect</button></div>
 <p role="status" id="linkState">Ready to pair.</p>
 <div id="verify" hidden>
@@ -350,6 +372,7 @@ body.expanded{overflow:hidden}
 <p id="phoneHint">Boxes come from the laptop and may lag behind the picture. Red means approach. A blank zone can still contain hazards.</p>
 </div>
 </div>
+<div id="pairLogStatus"><span id="logState"></span> <button id="logRetry" hidden>Retry upload</button> <button id="logDownload" hidden>Download my report</button></div>
 <div id="transport" hidden></div>
 <button id="labStart" hidden>Resume analysis and tapping</button>
 </div>
@@ -398,7 +421,7 @@ body.expanded{overflow:hidden}
 <div class="bar">
 <label class="toggle"><input type="checkbox" id="withVideo" autocomplete="off" disabled> Include video in ZIP</label>
 <button id="exportRun" class="strong" disabled>Export diagnostic session</button>
-<p class="hint">Tracking, taps, errors and performance stay here until you export or upload. Including an imported video shares the entire original file, including any audio and metadata.</p>
+<p class="hint">Full recording logs stay here until export or upload. Connection reports are separate. Including an imported video shares the entire original file, including any audio and metadata.</p>
 <p id="exportState" role="status"></p>
 </div>
 </div>
@@ -451,7 +474,7 @@ body.expanded{overflow:hidden}
 <p id="surveyTotal"></p>
 <p id="surveyStatus" role="status"></p>
 </details>
-<p><a id="viewPoints" target="_blank" rel="noopener" href="./point-map.html?v=29">Open this room’s 3D point map in a new tab ↗</a></p>
+<p><a id="viewPoints" target="_blank" rel="noopener" href="./point-map.html?v=30">Open this room’s 3D point map in a new tab ↗</a></p>
 <div class="planGrid">
 <div>
 <h3 id="planTitle">Floor plan</h3>
@@ -568,7 +591,7 @@ body.expanded{overflow:hidden}
 <div id="key"><span>Still</span><span>Moving</span><span>Approach</span></div>
 </div>
 <p>Colours show changes in the image. Red indicates an approach warning. A collision is uncertain.</p>
-<p id="reportInfo">Camera diagnostics stay on this device. No footage or audio is saved automatically. Live mapping saves geometry and visual features on this browser.</p>
+<p id="reportInfo">This camera report stays on this device. Pairing can send a separate connection report. No footage or audio is saved automatically. Live mapping saves geometry and visual features on this browser.</p>
 <details id="cameraReport"><summary>Camera diagnostics</summary>
 <p>Last 24 events, including browser, startup stages and errors. Copy to share with support.</p>
 <textarea id="cameraLog" rows="7" readonly aria-label="Camera report" style="width:100%"></textarea>
@@ -830,7 +853,7 @@ if(new URLSearchParams(location.search).has('review')){
   window.addEventListener('pagehide',stopFile)
   window.addEventListener('error',e=>{
     if(e.target===get('appModule')){
-      get('version').textContent='Build 29 · Code failed to load'
+      get('version').textContent='Build 30 · Code failed to load'
       trace('App module failed',{},new Error('Check network and JavaScript module loading'))
       get('status').textContent='Camera controls failed to load. Reload the page or try the file test.'
     }
@@ -840,5 +863,6 @@ if(new URLSearchParams(location.search).has('review')){
   get('downloadFile').href=URL.createObjectURL(tapFile())
 })()
 </script>
-<script id="appModule" type="module" src="./app.js?v=29"></script>
+<script defer src="./pair-log.js?v=30"></script>
+<script id="appModule" type="module" src="./app.js?v=30"></script>
 </html>
