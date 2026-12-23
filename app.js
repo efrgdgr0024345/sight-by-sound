@@ -1,4 +1,4 @@
-import {floorProjection,boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=30'
+import {floorProjection,boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=31'
 const $=s=>document.querySelector(s)
 const video=$('#field video'), status=$('#status'), volume=$('#volume'), growth=$('#growth')
 const zones=[...document.querySelectorAll('.zone')]
@@ -805,7 +805,7 @@ function startDepth(){
     $('#depthState').textContent='Depth unavailable. Motion and edges still active.'
   }
   try{
-    worker=new Worker(new URL('./motion.js?v=30',import.meta.url),{type:'module'})
+    worker=new Worker(new URL('./motion.js?v=31',import.meta.url),{type:'module'})
     $('#depthState').textContent='Loading depth model and runtime…'
     watchdog=setTimeout(fail,90000)
     worker.onerror=fail
@@ -902,7 +902,7 @@ $('#clear').onclick=()=>$('#events').replaceChildren()
 
 // Compare the loaded modules with this page, then check the live HTML.
 // Leave any camera session running until the user chooses to reload.
-const appBuild=30
+const appBuild=31
 async function checkBuild(){
   const version=$('#version')
   if(String(appBuild)!==document.documentElement.dataset.build || appBuild!==motionBuild){
@@ -937,11 +937,11 @@ function download(blob,name){
 // Optional map code must never block the camera, tapping or review routes.
 let rooms
 if(!sender && !params.has('project') && !params.has('review')){
-  import('./lab-map.js?v=30').then(({createLabMap})=>{
+  import('./lab-map.js?v=31').then(({createLabMap})=>{
     mapper=createLabMap({photoBoxes:async image=>detectObjects(await loadModel(),image),download})
     syncMap()
   }).catch(()=>{$('#sceneLink').textContent='Live map unavailable'})
-  import('./room-map.js?v=30').then(({createRoomMap})=>{
+  import('./room-map.js?v=31').then(({createRoomMap})=>{
     rooms=createRoomMap({download,video,W,H,floorProjection,lab,
       live:()=>cameraActive && !replaying,stop})
     for(const link of [$('#mapLink'),$('#surveyLink')]){
@@ -953,7 +953,7 @@ if(!sender && !params.has('project') && !params.has('review')){
       $("#roomMap").scrollIntoView()
     }
   }).catch(()=>{
-    $('#mapStorage').textContent='Map unavailable. Check that all Build 30 files are installed.'
+    $('#mapStorage').textContent='Map unavailable. Check that all Build 31 files are installed.'
     $('#roomMap').hidden=false
     $('#newRoom').hidden=$('#lookup').hidden=true
   })
@@ -1150,7 +1150,7 @@ function setupLink(){
   function loadPeer(){
     if(!library)library=new Promise((resolve,reject)=>{
       const script=document.createElement('script')
-      script.src='./assets/peerjs-1-5-5.js?v=30'
+      script.src='./assets/peerjs-1-5-5.js?v=31'
       script.integrity='sha384-s8kOP7fbSCH9X2zkoDXIeOjkPeBDaLGYf5hccNbdZ9F48NNyPLl+UhmvhzY/suG8'
       script.onload=()=>typeof window.Peer==='function'?resolve():script.onerror()
       script.onerror=()=>{library=null;script.remove();reject(new Error('Pairing library unavailable'))}
@@ -1883,7 +1883,7 @@ function createStudio(){
         files.push(['video.'+selected.ext,selected.blob])
         if(selected.recorded && current.source==='replay' && !original)addLogs(selected.recorded,'original/')
       }
-      const {diagnosticZip}=await import('./review-zip.js?v=30')
+      const {diagnosticZip}=await import('./review-zip.js?v=31')
       const zip=await diagnosticZip(files)
       if(upload){
         output.textContent='Review prepared for Admin.'
@@ -2002,7 +2002,7 @@ function createStudio(){
 }
 
 async function readReview(file){
-  const archive=await import('./review-zip.js?v=30')
+  const archive=await import('./review-zip.js?v=31')
   return archive.readReview(file,{W,H,boxColours})
 }
 

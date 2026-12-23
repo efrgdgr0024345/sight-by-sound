@@ -35,13 +35,103 @@ export function validateFrame(frame){
       b.score<0 || b.score>1))throw Error('Invalid observation frame.')
 }
 
+// Look for sustained contrast across rays leaving a patch. Opposing arms
+// describe one straight boundary. Non-collinear arms indicate a junction.
+const arms=Array.from({length:16},(_,i)=>{
+  const a=i*Math.PI/8,c=Math.cos(a),s=Math.sin(a)
+  return [2,3,4,5].map(r=>[-1,1].map(side=>
+    Math.round(r*c-side*s*1.5)+W*Math.round(r*s+side*c*1.5)))
+})
+function boundary(gray,x,y){
+  const base=y*W+x,lines=[]
+  for(let i=0;i<arms.length;i++){
+    let sign=0
+    for(const [a,b] of arms[i]){
+      const diff=gray[base+a]-gray[base+b]
+      if(Math.abs(diff)<24 || sign*diff<0){sign=0;break}
+      sign=diff
+    }
+    if(!sign)continue
+    for(const j of lines){
+      const angle=(i-j)%8
+      if(angle>=3 && angle<=5)return 'corner'
+    }
+    lines.push(i)
+  }
+  return lines.some(i=>lines.includes(i+8))?'edge':null
+}
+
+// Inverse depth on a plane is linear in image coordinates. Fit the lower
+// field robustly, excluding detected objects and checking spread in both axes.
+// A sloping tabletop can still imitate a floor without gravity or metric depth.
+function floorFit(boxes,uv,at,pose,eye,objects,seq){
+  const samples=[]
+  for(let y=70;y<=115;y+=5)for(let x=8;x<=152;x+=8){
+    if(boxes.some(b=>Math.abs(x/W-b.x)<b.w/2+.02 && Math.abs(y/H-b.y)<b.h/2+.02))continue
+    const [u,v]=uv(x/W,y/H)
+    samples.push({u,v,z:1/at(x,y),x,y})
+  }
+  if(samples.length<55)return
+  function fit(rows){
+    let x=0,y=0,z=0
+    for(const p of rows){x+=p.u;y+=p.v;z+=p.z}
+    x/=rows.length;y/=rows.length;z/=rows.length
+    let xx=0,xy=0,yy=0,xz=0,yz=0
+    for(const p of rows){
+      const u=p.u-x,v=p.v-y,w=p.z-z
+      xx+=u*u;xy+=u*v;yy+=v*v;xz+=u*w;yz+=v*w
+    }
+    const d=xx*yy-xy*xy
+    if(d<1e-10)return
+    const a=(yy*xz-xy*yz)/d,b=(xx*yz-xy*xz)/d
+    return [a,b,z-a*x-b*y]
+  }
+  let best=[]
+  // Deterministic hypotheses keep replay repeatable.
+  let seed=37
+  const pick=()=>samples[(seed=seed*16807%2147483647)%samples.length]
+  for(let i=0;i<56;i++){
+    const plane=fit([pick(),pick(),pick()])
+    if(!plane)continue
+    const [a,b,c]=plane
+    if(b<=0 || Math.abs(a)>b*.75 || c<-.15*b || c>1.7*b)continue
+    const inliers=samples.filter(p=>Math.abs(a*p.u+b*p.v+c-p.z)<p.z*.045)
+    if(inliers.length>best.length)best=inliers
+  }
+  if(best.length<Math.max(48,samples.length*.55) ||
+    best.filter(p=>p.y>=105).length<10 || best.filter(p=>p.y<=85).length<10 ||
+    best.filter(p=>p.x<55).length<8 || best.filter(p=>p.x>105).length<8)return
+  const result=fit(best)
+  if(!result)return
+  const [a,b,c]=result,k=Math.hypot(a,b,c)
+  if(b/k<.5 || Math.abs(a)>b*.75 || c<-.15*b || c>1.7*b)return
+  const n=mul(transpose(pose.R),[a/k,b/k,c/k])
+  // A candidate passing close to a recently seen desktop item is ambiguous.
+  // Suppress that fit rather than presenting a work surface as the ground.
+  const offset=1/k+dot(n,eye)
+  if(objects.some(o=>o.seq>0 && seq-o.seq<=6 && o.score>=.5 &&
+    ['laptop','keyboard','mouse','cup','table','dining table'].includes(o.name) &&
+    (offset-dot(n,o.point))*k<.4))return
+  return {normal:[n[0],-n[2],-n[1]],offset,views:1}
+}
+
+function agreeFloor(last,next,eye){
+  if(!last || !next)return next
+  const position=[eye[0],-eye[2],-eye[1]]
+  const height=f=>f.offset-dot(f.normal,position)
+  if(dot(last.normal,next.normal)<.98 || Math.abs(height(last)-height(next))>.18*height(next))return next
+  const weight=1/Math.min(12,last.views+1)
+  const normal=unit(plus(last.normal,sub(next.normal,last.normal),weight))
+  return {normal,offset:dot(normal,position)+height(last)*(1-weight)+height(next)*weight,views:last.views+1}
+}
+
 // Select a textured corner per tile. Keep an appearance descriptor, not the frame.
 function features({rgba,boxes},uv){
-  const gray=new Float32Array(W*H),result=[]
+  const gray=new Float32Array(W*H),result=[],edges=[]
   for(let i=0;i<gray.length;i++)gray[i]=(rgba[4*i]+2*rgba[4*i+1]+rgba[4*i+2])*.25
   const masks=boxes.filter(b=>moving.has(b.label))
   for(let ty=5;ty<H-5;ty+=8)for(let tx=5;tx<W-5;tx+=8){
-    let best=420,x,y
+    let best=420,x,y,strength=11000,ex,ey
     for(let j=ty;j<Math.min(H-5,ty+8);j++)for(let i=tx;i<Math.min(W-5,tx+8);i++){
       let xx=0,xy=0,yy=0
       for(const k of [-W-1,-W+1,W-1,W+1,0]){
@@ -49,9 +139,18 @@ function features({rgba,boxes},uv){
         xx+=a*a;xy+=a*b;yy+=b*b
       }
       const quality=(xx*yy-xy*xy)/(xx+yy+1)
+      if(xx+yy>strength){strength=xx+yy;ex=i;ey=j}
       if(quality>best){best=quality;x=i;y=j}
     }
+    // A plain edge has no unique position along its length. Map it, but
+    // never let it vote for pose or count as an independent match.
+    if(!x && ex){x=ex;y=ey}
     if(!x || masks.some(b=>Math.abs(b.x-x/W)<b.w/2+.025 && Math.abs(b.y-y/H)<b.h/2+.035))continue
+    const kind=boundary(gray,x,y)
+    if(best===420){
+      if(kind)edges.push({x,y,uv:uv(x/W,y/H),kind})
+      continue
+    }
     const desc=new Float32Array(49)
     let mean=0,n=0,sum=0
     for(let j=-3;j<=3;j++)for(let i=-3;i<=3;i++)mean+=(desc[n++]=gray[(y+j)*W+x+i])/49
@@ -59,9 +158,9 @@ function features({rgba,boxes},uv){
     if(sum<1600)continue
     const norm=Math.sqrt(sum)
     for(let i=0;i<49;i++)desc[i]/=norm
-    result.push({x,y,uv:uv(x/W,y/H),desc})
+    result.push({x,y,uv:uv(x/W,y/H),desc,kind})
   }
-  return result
+  return {feats:result,edges}
 }
 
 function match(landmarks,features,pose,span){
@@ -236,17 +335,18 @@ export function projections(scene){
     if(!uv)continue
     const x=.5+uv[0]*fx,y=.5+uv[1]*fy
     if(x>=0 && x<=1 && y>=0 && y<=1)
-      out.push({x,y,id:point.id,label:point.source==='object'?point.name:null,refined:point.views>1})
+      out.push({x,y,id:point.id,label:point.source==='object'?point.name:null,kind:point.kind,refined:point.views>1})
   }
   return out
 }
 
 export function createReconstruction(seed={}){
   const keyframes=seed.keyframes??[identity()]
+  let anchors=seed.anchors??[]
   let {pose=identity(),landmarks=[],objects=[],ratio,source,accepted=0,nextId=1}=seed
-  let lastSeq=0,cameraKnown=false
+  let lastSeq=0,cameraKnown=false,outline=seed.outline??[],floor=seed.floor
   // Sequence numbers belong to the new feed. Old objects are never current.
-  for(const item of [...landmarks,...objects])item.seq=0
+  for(const item of [...landmarks,...objects,...anchors])item.seq=0
   function process(frame){
     validateFrame(frame)
     const {seq,time,boxes}=frame
@@ -259,7 +359,7 @@ export function createReconstruction(seed={}){
     // Approximate pinhole model. A longer-axis focal length of .8 image lengths.
     const fx=.8*Math.max(1,1/ratio),fy=fx*ratio
     const uv=(x,y)=>[(x-.5)/fx,(y-.5)/fy]
-    const feats=features(frame,uv),depth=depthReader(frame.depth)
+    const {feats,edges}=features(frame,uv),depth=depthReader(frame.depth)
     let good=[]
     if(landmarks.length>=10){
       let fit=locate(pose,match(landmarks,feats,pose,.16))
@@ -274,6 +374,38 @@ export function createReconstruction(seed={}){
           fit=locate(p,wide)
           if(fit)break
         }
+        // A quick pan can move a whole group outside the local search window.
+        // Try a coherent displacement seed, then verify against ALL matches.
+        if(!fit && wide.length>=16){
+          const shifts=wide.map(m=>{
+            const pred=image(pose,m.point)
+            return pred && sub(m.uv,pred)
+          })
+          let group=[]
+          for(const shift of shifts){
+            if(!shift)continue
+            const close=wide.filter((m,i)=>shifts[i] && Math.hypot(...sub(shifts[i],shift))<.075)
+            if(close.length>group.length)group=close
+          }
+          if(group.length>=12){
+            const guess=locate(pose,group)
+            if(guess)fit=locate(guess.pose,wide)
+          }
+        }
+      }
+      // Re-check junctions from earlier views only after normal tracking
+      // fails. Never spend the active landmark budget on the recovery set.
+      if(!fit && anchors.length>=16){
+        const pairs=match(anchors,feats,identity(),Infinity)
+        for(const p of keyframes){
+          const recovery=locate(p,pairs)
+          if(!recovery || recovery.good.length<16)continue
+          fit=recovery
+          const back=new Set(fit.good.map(m=>m.l))
+          landmarks.push(...back)
+          anchors=anchors.filter(l=>!back.has(l))
+          break
+        }
       }
       if(!fit){
         cameraKnown=false
@@ -287,7 +419,7 @@ export function createReconstruction(seed={}){
       }
     }else if(accepted){
       // There was never enough texture to connect views. Replace the isolated image.
-      objects=[];landmarks=[]
+      objects=[];landmarks=[];outline=[];floor=undefined
     }
     cameraKnown=true
     accepted++
@@ -296,31 +428,52 @@ export function createReconstruction(seed={}){
     const at=(x,y)=>clamp(depth?depth(x,y)*scale:1,.1,10)
     for(const {l,f} of good){
       refine(l,eye,ray(pose,f.uv),time)
+      if(f.kind==='corner' || !l.kind)l.kind=f.kind
+      l.repeat=true
       l.seq=seq;seen.add(f)
     }
     const current=objectsInFrame(boxes,uv,at,pose,eye,objects,seq,time,good)
     for(const f of feats){
       if(seen.has(f) || good.some(m=>Math.hypot(m.f.x-f.x,m.f.y-f.y)<6))continue
       if(landmarks.length>=900)break
-      landmarks.push({id:nextId++,desc:f.desc,eye,last:eye,ray:ray(pose,f.uv),
+      landmarks.push({id:nextId++,desc:f.desc,kind:f.kind,eye,last:eye,ray:ray(pose,f.uv),
         point:unproject(pose,f.uv,at(f.x,f.y)),views:1,time,seq})
     }
-    if(landmarks.length>720)landmarks=landmarks.sort((a,b)=>b.seq-a.seq || b.views-a.views).slice(0,680)
+    if(landmarks.length>720){
+      landmarks.sort((a,b)=>b.seq-a.seq || b.views-a.views)
+      const retired=landmarks.splice(680)
+      anchors.push(...retired.filter(l=>l.repeat && l.kind==='corner'))
+      if(anchors.length>160)anchors=anchors.slice(-160)
+    }
+    // Keep the boundary sample budget independent of the pose landmarks.
+    const projected=outline.map(p=>image(pose,p.point)).filter(Boolean)
+    for(const f of edges.slice(0,120)){
+      if(projected.some(q=>Math.hypot((q[0]-f.uv[0])*fx*W,(q[1]-f.uv[1])*fy*H)<5))continue
+      outline.push({id:nextId++,point:unproject(pose,f.uv,at(f.x,f.y)),kind:f.kind,views:1,time})
+      projected.push(f.uv)
+    }
+    if(outline.length>120)outline=outline.slice(-120)
+    if(depth){
+      const estimate=floorFit(boxes,uv,at,pose,eye,objects,seq)
+      floor=agreeFloor(floor,estimate,eye)
+    }else floor=undefined
     return snapshot(good.length?'tracking':'initial',good,sizeHints(current))
 
     function snapshot(state,matches,hints){
-      const points=[...objects,...landmarks].map(l=>({
-        ...coords(l.point),id:l.id,name:l.name??'Visual feature',source:l.name?'object':'feature',
+      const points=[...objects,...landmarks,...outline].map(l=>({
+        ...coords(l.point),id:l.id,name:l.name??(l.kind==='corner'?'Corner':l.kind==='edge'?'Edge':'Visual feature'),
+        ...(l.kind?{kind:l.kind}:{}),source:l.name?'object':'feature',
         views:l.views,time:l.time,...(l.name?{width:l.width??null,size:l.size??null,score:l.score,clipped:l.clipped,visible:l.seq===seq}:{})
       }))
       if(cameraKnown)points.push({...coords(centre(pose)),source:'camera',name:'Camera estimate',id:0,time,views:1})
       return {schema:sceneSchema,state,source,seq,accepted,time,ratio,matchedIds:matches.map(m=>m.l.id),matched:matches.length,depth:!!depth,
         // Row-major world-to-camera rotation and translation, in native camera axes.
+        floor:floor?.views>=3?floor:null,
         pose:cameraKnown?{R:pose.R.map(row=>[...row]),t:[...pose.t]}:null,
         direction:cameraKnown?coords(pose.R[2]):null,points,hints}
     }
   }
-  process.checkpoint=()=>({pose,landmarks,objects,ratio,source,accepted,nextId,keyframes,id:seed.id})
+  process.checkpoint=()=>({pose,landmarks,objects,ratio,source,accepted,nextId,keyframes,anchors,outline,floor,id:seed.id})
   return process
 }
 
@@ -338,28 +491,45 @@ export function resumeArea(frame,candidates){
   return {process,scene:process(frame)}
 }
 
-if(typeof WorkerGlobalScope!=='undefined' && self instanceof WorkerGlobalScope){
-  let process
-  self.onmessage=({data})=>{
-    try{
-      let scene
-      if(!process)({process,scene}=resumeArea(data,data.source==='live'?data.candidates??[]:[]))
-      else{
-        scene=process(data)
-        // After prolonged loss, try other saved views before opening a new area.
-        // Keep the old map frozen if the new view has too little texture.
-        if(scene.state==='lost' && data.persist && data.candidates){
-          const next=resumeArea(data,data.candidates)
-          if(next.process.checkpoint().landmarks.length>=16){
+// Keep the active coordinate frame while testing a possible change of area.
+// A pan, covered lens or a single bad match must not displace a known map.
+export function createMapper(){
+  let process,trial
+  return data=>{
+    const live=data.persist && data.source==='live'
+    if(!process && !live)process=createReconstruction()
+    let scene=process?.(data)
+    if(live){
+      if(!process || scene.state==='lost'){
+        let next
+        if(trial){
+          const check=trial(data)
+          // Start on this confirmed frame so the first committed revision is
+          // complete. The tentative observation never enters private storage.
+          if(check.matched>=16)next=resumeArea(data,[])
+          trial=null
+        }
+        if(!next && (!process || data.candidates))next=resumeArea(data,data.candidates??[])
+        if(next && next.process.checkpoint().landmarks.length>=16){
+          if(process && !next.scene.matched && data.candidates)trial=next.process
+          else{
+            if(process)next.scene.rebased=true
             process=next.process
             scene=next.scene
-            scene.rebased=true
           }
         }
-      }
-      if(data.persist && data.source==='live' && scene.state!=='lost')scene.checkpoint=process.checkpoint()
-      self.postMessage(scene)
+        if(!process)return {waiting:true}
+      }else trial=null
+      if(scene.state!=='lost')scene.checkpoint=process.checkpoint()
     }
+    return scene
+  }
+}
+
+if(typeof WorkerGlobalScope!=='undefined' && self instanceof WorkerGlobalScope){
+  const map=createMapper()
+  self.onmessage=({data})=>{
+    try{self.postMessage(map(data))}
     catch(error){self.postMessage({error:error.message})}
   }
 }

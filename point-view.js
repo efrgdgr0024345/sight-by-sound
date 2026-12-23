@@ -1,17 +1,18 @@
-import {readEstimate,openMaps,readPoints,roomPoints,sources} from './point-map.js?v=30'
+import {floorSpacing,readEstimate,openMaps,readPoints,roomPoints,sources} from './point-map.js?v=31'
 
 const $=id=>document.getElementById(id)
 const canvas=$('plot'),ctx=canvas.getContext('2d')
 const embedded=window.parent!==window && new URLSearchParams(location.search).has('estimate')
 const isEstimate=data=>data?.schema==='sbs.estimate/1'
 const palette={
+  corner:['Corners','#ff9767'],edge:['Edges','#75beff'],
   object:['Object estimates','#ffc975'],feature:['Visual features','#76edde'],camera:['Camera estimate','#ff86b7'],
   depth:['Depth returns','#7ce6d2'],surface:['Surface hits','#66cfff'],
   wall:['Wall observations','#ffc975'],item:['Survey items','#fa98cd'],
   floor:['Floor estimates','#b6a1ff'],manual:['Manual plan','#e0ee9b']
 }
 let following=false,liveStream,liveRun,liveArea,liveSeq=0,history=new Map()
-const world=import('./world-store.js?v=30').catch(()=>null)
+const world=import('./world-store.js?v=31').catch(()=>null)
 let map,visible=[],hits=[],selected=0,view,zoom=1,bounds,yaw=32,pitch=30
 let rooms=[],scans=[],previews=[],volatile,loading=0,example=false
 const layers=new Map()
@@ -20,7 +21,8 @@ const clamp=(n,a,b)=>Math.max(a,Math.min(b,n))
 const report=text=>{$('message').textContent=text}
 const key='sbs.rooms.v1'
 
-for(const source of [...sources,'object','feature','camera']){
+const layerFor=p=>p.kind??p.source
+for(const source of [...sources,'object','corner','edge','feature','camera']){
   const row=document.createElement('label'), input=document.createElement('input')
   input.type='checkbox'
   input.checked=true
@@ -29,6 +31,8 @@ for(const source of [...sources,'object','feature','camera']){
   symbol.className='mark'
   symbol.style.background=palette[source][1]
   if(['manual','floor'].includes(source))symbol.style.borderRadius='2px'
+  if(source==='corner'){symbol.style.borderRadius='1px';symbol.style.transform='rotate(45deg)'}
+  if(source==='edge')symbol.style.borderRadius='1px'
   row.append(input,symbol,palette[source][0],num)
   $('layers').append(row)
   layers.set(source,{input,num,row})
@@ -70,28 +74,46 @@ function draw(){
     const u=x-cx,v=y-cy
     return [w/2+scale*(ca*u-sa*v),h/2+12+scale*(sb*(sa*u+ca*v)-cb*(z-cz))]
   }
-  const step=isEstimate(map)?Math.max(.25,Math.ceil(Math.max(dx,dy)/5)/4):Math.max(1,Math.ceil(Math.max(dx,dy)/20))
+  const step=isEstimate(map)?Math.max(.25,Math.ceil(Math.max(dx,dy,dz)/5)/4):Math.max(1,Math.ceil(Math.max(dx,dy)/20))
   function line(from,to,colour){
     ctx.beginPath();ctx.moveTo(...from);ctx.lineTo(...to);ctx.strokeStyle=colour;ctx.stroke()
   }
-  for(let x=x0;x<x1;x+=step)line(project(x,y0,0),project(x,y1,0),'#30515a')
-  for(let y=y0;y<y1;y+=step)line(project(x0,y,0),project(x1,y,0),'#30515a')
-  line(project(x1,y0,0),project(x1,y1,0),'#46676c')
-  line(project(x0,y1,0),project(x1,y1,0),'#46676c')
-  const origin=project(0,0,0)
-  ctx.font='bold 13px system-ui'
-  const axis=(p,label,colour)=>{
-    line(origin,p,colour);ctx.fillStyle=colour;ctx.fillText(label,p[0]+5,p[1]-5)
+  if(map.floor){
+    // Orthogonal axes on the tilted plane keep the grid spacing uniform.
+    const n=map.floor.normal,base=n.map(v=>v*map.floor.offset)
+    const ref=Math.abs(n[0])<.9?[1,0,0]:[0,1,0]
+    const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0)
+    const tangent=ref.map((v,i)=>v-n[i]*dot(n,ref))
+    const u=tangent.map(v=>v/Math.hypot(...tangent))
+    const v=n.map((_,i)=>u[(i+1)%3]*n[(i+2)%3]-u[(i+2)%3]*n[(i+1)%3])
+    const grid=(a,b)=>project(...base.map((t,i)=>t+step*(a*u[i]+b*v[i])))
+    const span=axis=>{
+      const values=map.points.map(p=>dot([p.x,p.y,p.height],axis)/step)
+      return [Math.floor(Math.min(...values)),Math.ceil(Math.max(...values))]
+    }
+    const [a,b]=span(u),[c,d]=span(v)
+    for(let i=a;i<=b;i++)line(grid(i,c),grid(i,d),'#695991')
+    for(let j=c;j<=d;j++)line(grid(a,j),grid(b,j),'#695991')
+  }else{
+    for(let x=x0;x<x1;x+=step)line(project(x,y0,0),project(x,y1,0),'#30515a')
+    for(let y=y0;y<y1;y+=step)line(project(x0,y,0),project(x1,y,0),'#30515a')
+    line(project(x1,y0,0),project(x1,y1,0),'#46676c')
+    line(project(x0,y1,0),project(x1,y1,0),'#46676c')
+    const origin=project(0,0,0)
+    ctx.font='bold 13px system-ui'
+    const axis=(p,label,colour)=>{
+      line(origin,p,colour);ctx.fillStyle=colour;ctx.fillText(label,p[0]+5,p[1]-5)
+    }
+    axis(project(x1,0,0),'X','#91dacc')
+    axis(project(0,y1,0),'Y','#a2ceff')
+    if(pitch<85 && z1>0)axis(project(0,0,z1),'H','#ffd591')
   }
-  axis(project(x1,0,0),'X','#91dacc')
-  axis(project(0,y1,0),'Y','#a2ceff')
-  if(pitch<85 && z1>0)axis(project(0,0,z1),'H','#ffd591')
   const radius=visible.length>3000?1.5:visible.length>200?2.5:5
   visible.forEach((p,i)=>{
     const [x,y]=project(p.x,p.y,p.height??0)
     if(x<0 || x>w || y<0 || y>h)return
     hits.push({x,y,i})
-    ctx.fillStyle=palette[p.source][1]
+    ctx.fillStyle=palette[layerFor(p)][1]
     if(p.source==='camera' || p.source==='object'){
       const r=p.source==='camera'?7:6
       ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill()
@@ -105,8 +127,11 @@ function draw(){
         ctx.fillText((p.score<.5?'? ':'')+p.name+' #'+p.id,x+9,y-8)
       }
     }else if(p.source==='feature'){
-      ctx.globalAlpha=p.views>1?1:.55
-      ctx.beginPath();ctx.arc(x,y,p.views>1?3:2,0,Math.PI*2);ctx.fill()
+      ctx.globalAlpha=p.views>1?1:(p.kind ? .8 : .5)
+      if(p.kind==='corner'){
+        ctx.beginPath();ctx.moveTo(x,y-4);ctx.lineTo(x+4,y);ctx.lineTo(x,y+4);ctx.lineTo(x-4,y);ctx.fill()
+      }else if(p.kind==='edge')ctx.fillRect(x-2,y-2,4,4)
+      else {ctx.beginPath();ctx.arc(x,y,p.views>1?3:2,0,Math.PI*2);ctx.fill()}
       ctx.globalAlpha=1
     }else if(p.height===null)ctx.fillRect(x-4,y-4,8,8)
     else if(radius<2)ctx.fillRect(x-1,y-1,2,2)
@@ -114,7 +139,13 @@ function draw(){
   })
   const p=visible[selected]
   const [x,y]=project(p.x,p.y,p.height??0)
-  if(p.height){
+  if(map.floor){
+    const {base,origin}=floorSpacing(map.floor,p,map.points.find(q=>q.source==='camera'))
+    ctx.setLineDash([4,4])
+    line([x,y],project(...base),'#e8d5ff')
+    if(origin && p.source!=='camera')line(project(...base),project(...origin),'#e8d5ff')
+    ctx.setLineDash([])
+  }else if(p.height){
     ctx.setLineDash([4,4]);line([x,y],project(p.x,p.y,0),'#ccffec');ctx.setLineDash([])
   }
   ctx.strokeStyle='white';ctx.lineWidth=2
@@ -124,7 +155,7 @@ function draw(){
   ctx.fillStyle='#e2fff3';ctx.beginPath();ctx.roundRect(left,top,size,27,6);ctx.fill()
   ctx.fillStyle='#132f32';ctx.fillText(label,left+11,top+18,size-20)
   ctx.fillStyle='#aac4c8';ctx.font='12px system-ui'
-  ctx.fillText('Grid '+fmt(step)+' · '+(isEstimate(map)?'First camera axes':map.room?'Plan level':'Starting phone level'),20,h-49)
+  ctx.fillText('Grid '+fmt(step)+' · '+(map.floor?'Estimated floor':isEstimate(map)?'First camera axes':map.room?'Plan level':'Starting phone level'),20,h-49)
 }
 
 function inspect(i){
@@ -135,7 +166,7 @@ function inspect(i){
   box.replaceChildren()
   if(p){
     const name=document.createElement('strong'),meta=document.createElement('small')
-    name.textContent=p.name+' · '+palette[p.source][0]
+    name.textContent=p.source==='feature'?p.name+' #'+p.id:p.name+' · '+palette[layerFor(p)][0]
     if(isEstimate(map)){
       if(p.source==='object'){
         name.textContent+=' #'+p.id+(p.visible?'':' · last seen')
@@ -145,7 +176,14 @@ function inspect(i){
       if(p.width && p.size)name.textContent+=' · '+fmt(p.width)+' × '+fmt(p.size)
     }
     meta.textContent=(p.survey && map.room?'Survey '+p.survey+' · ':'')+new Date(p.time).toLocaleString()
-    box.append(name,'X '+fmt(p.x)+' · Y '+fmt(p.y)+' · Height '+(p.height===null?'unknown':fmt(p.height)),meta)
+    if(map.floor){
+      const {height,distance}=floorSpacing(map.floor,p,map.points.find(q=>q.source==='camera'))
+      const spacing=document.createElement('small')
+      spacing.textContent='Estimated '+fmt(Math.abs(height))+(height<0?' below':' above')+' floor'+
+        (distance!==null && p.source!=='camera'?' · '+fmt(distance)+' along floor from camera':'')
+      box.append(name,spacing)
+    }else box.append(name)
+    box.append('X '+fmt(p.x)+' · Y '+fmt(p.y)+' · Height '+(p.height===null?'unknown':fmt(p.height)),meta)
   }
   draw()
 }
@@ -157,14 +195,17 @@ function filter(keep){
   const counts=new Map()
   visible=map.points.filter(p=>{
     if((scope && p.survey!==scope) || !p.name.toLowerCase().includes(search))return false
-    counts.set(p.source,(counts.get(p.source)??0)+1)
-    return layers.get(p.source).input.checked
+    const layer=layerFor(p)
+    counts.set(layer,(counts.get(layer)??0)+1)
+    return layers.get(layer).input.checked
   })
   for(const [source,{num,row}] of layers){
     num.textContent=counts.get(source)??0
-    row.hidden=!map.points.some(p=>p.source===source)
+    row.hidden=!map.points.some(p=>layerFor(p)===source)
   }
   $('count').textContent=visible.length.toLocaleString()+' of '+map.points.length.toLocaleString()+' points'
+  $('floorStatus').hidden=!isEstimate(map)
+  $('floorStatus').textContent=map.floor?'Purple grid · Estimated floor from '+map.floor.views+' frames. Spacing in relative units, not metres.':'Floor unknown · Grid follows the first camera view.'
   $('flatHint').hidden=!map.points.some(p=>p.height===null)
   $('empty').hidden=!!visible.length
   $('empty').textContent=map.points.length?'No matching points. Check layers or search.':'No measured points in this room yet.'
@@ -300,6 +341,7 @@ async function choose(){
   $('scope').hidden=true
   for(const layer of layers.values())layer.row.hidden=true
   $('flatHint').hidden=true
+  $('floorStatus').hidden=true
   map=null;visible=[];reset()
   $('empty').hidden=false
   $('empty').textContent=id?'Loading points…':'No saved points yet. Start a handheld scan, open a survey file or add a room in the editor.'
@@ -407,25 +449,64 @@ function showEstimate(data,local=false){
   const first=!isEstimate(map)
   map=readEstimate(data,local?5200:1100)
   const next=extents(map)
-  if(first)bounds=next
+  if(first || !bounds)bounds=next
   else for(const k of Object.keys(next))bounds[k]=(k.endsWith('0')?Math.min:Math.max)(bounds[k],next[k])
   $('mode').textContent=map.state==='lost'?'Tracking lost':'Estimate · relative units'
   $('notice').hidden=embedded
-  $('notice').textContent='Laptop estimate · Scene units (u) have no measured scale. Camera axes refer to the first image. Dim points are provisional.'
+  if(!following)$('notice').textContent='Laptop estimate · Scene units (u) have no measured scale. Camera axes refer to the first image. Dim points are provisional.'
   $('roomSize').textContent=map.name+' · u is a relative unit. Dim points need another angle.'
   if(first)all()
   else filter(true)
+}
+// Both viewers retain retired landmarks. A bounded, deterministic sample
+// keeps older parts visible instead of dropping a whole section at once.
+let frameKey,previousArea
+function showFrame(scene,key){
+  const current=readEstimate(scene)
+  const changed=frameKey!==key
+  if(changed){
+    previousArea=frameKey
+    frameKey=key
+    history=new Map()
+    bounds=null
+  }
+  const prior=history
+  const remember=p=>prior.set(p.source+p.id,p.source==='object'?{...p,visible:false}:p)
+  function trim(){
+    if(prior.size<=4096)return
+    const rank=p=>Math.imul(p.id,2654435761)>>>0
+    const features=[...prior.values()].filter(p=>p.source==='feature').sort((a,b)=>rank(b)-rank(a))
+    for(const p of features.slice(0,prior.size-4000))prior.delete(p.source+p.id)
+  }
+  for(const p of current.points)if(p.source!=='camera')remember(p)
+  trim()
+  function paint(){
+    const points=new Map(prior)
+    for(const p of current.points)points.set(p.source+p.id,p)
+    showEstimate({...current,points:[...points.values()]},true)
+  }
+  paint()
+  if(changed && scene.source==='live' && typeof scene.area==='string'){
+    // Never revive a camera or replace a newer observation on a late read.
+    const shown=map
+    world.then(db=>db?.savedArea(scene.area)).then(saved=>{
+      if(prior!==history)return
+      for(const p of saved?.points??[])if(!prior.has(p.source+p.id))remember(p)
+      trim()
+      if(map===shown && map.direction && (embedded || following))paint()
+    }).catch(()=>{})
+  }
 }
 if(embedded){
   document.body.classList.add('embedded')
   $('scope').hidden=true
   window.addEventListener('message',e=>{
     if(e.source!==parent || e.origin!==location.origin || !isEstimate(e.data))return
-    try{showEstimate(e.data)}catch{report('Could not display this estimate.')}
+    try{showFrame(e.data,e.data.area??e.data.segment??'embedded')}catch{report('Could not display this estimate.')}
   })
 }else{
   load(initial?'room'+initial[1]:undefined)
-  if(!initial)import('./live-map.js?v=30').then(({subscribe})=>{
+  if(!initial)import('./live-map.js?v=31').then(({subscribe})=>{
     liveStream=subscribe(onLive)
     if(liveStream && location.hash.startsWith('#feed=') && !following){
       $('liveBar').hidden=false
@@ -464,13 +545,12 @@ $('liveToggle').onclick=()=>{
 function onLive({state,run,scene}){
   if(!['waiting','loading','resuming','paused','stale','ended','frame'].includes(state))return
   if(state==='frame' && (!isEstimate(scene) || scene.source!=='live' ||
-      !Number.isSafeInteger(scene.seq) || (liveRun===run && scene.seq<=liveSeq)))return
+      (scene.area!=null && typeof scene.area!=='string') || !Number.isSafeInteger(scene.seq) || (liveRun===run && scene.seq<=liveSeq)))return
   if(!following && state==='ended')return
   if(!following || (run && liveRun!==run)){
+    const continuing=following && isEstimate(map)
     following=true
     liveRun=run
-    liveArea=null
-    history=new Map()
     liveSeq=0
     ++loading
     document.body.classList.add('following')
@@ -479,43 +559,33 @@ function onLive({state,run,scene}){
     $('liveToggle').textContent='Saved maps & scans'
     $('count').removeAttribute('role')
     $('detail').setAttribute('aria-live','off')
-    $('scope').hidden=$('flatHint').hidden=$('notice').hidden=true
-    for(const layer of layers.values())layer.row.hidden=true
-    $('prev').disabled=$('next').disabled=$('save').disabled=true
-    $('detail').replaceChildren()
-    for(const key of ['position','count','mode','liveStats','message'])$(key).textContent=''
-    map=null;visible=[];reset()
-    $('empty').hidden=false
+    if(!continuing){
+      liveArea=frameKey=previousArea=null
+      $('floorStatus').hidden=true
+      $('scope').hidden=$('flatHint').hidden=$('notice').hidden=true
+      for(const layer of layers.values())layer.row.hidden=true
+      $('prev').disabled=$('next').disabled=$('save').disabled=true
+      $('detail').replaceChildren()
+      for(const key of ['position','count','mode','liveStats','message'])$(key).textContent=''
+      map=null;visible=[];reset()
+      $('empty').hidden=false
+    }
   }
   const labels={waiting:'Waiting for live video',loading:'Starting live map…',resuming:'Waiting for new points…',
     paused:'Updates paused',stale:'Waiting for fresh camera data',ended:'Live feed ended',
     initial:'Live · First view',tracking:'Live · Tracking',lost:'Tracking lost · Map frozen'}
   if(state==='frame'){
     try{
-      const current=readEstimate(scene)
-      const points=new Map(history)
-      for(const p of current.points)points.set(p.source+p.id,p)
-      showEstimate({...current,points:[...points.values()]},true)
-      if(!liveSeq && scene.area){
-        // Backfill retired landmarks for late joiners without reviving an old camera.
-        const prior=history
-        world.then(db=>db?.savedArea(scene.area)).then(saved=>{
-          for(const p of saved?.points??[]){
-            const key=p.source+p.id
-            if(!prior.has(key))prior.set(key,p)
-          }
-        }).catch(()=>{})
-      }
-      for(const p of current.points)if(p.source!=='camera')
-        history.set(p.source+p.id,p.source==='object'?{...p,visible:false}:p)
-      while(history.size>4096)history.delete(history.keys().next().value)
+      showFrame(scene,scene.area??scene.segment??run)
     }catch{report('Invalid live estimate.');return}
     liveArea=scene.area
     liveSeq=scene.seq
     state=map.state
     const refined=map.points.filter(p=>p.source==='feature' && p.views>1).length
-    $('liveStats').textContent='Frame '+liveSeq+' · '+scene.matched+' matches · '+refined+' refined points'
-    $('notice').textContent='Pink marks the estimated camera. Bright features have multiple views. Amber labels are object estimates.'
+    $('liveStats').textContent='Frame '+liveSeq+' · '+scene.matched+' matches · '+refined+' refined points'+
+      (scene.area?' · Area '+scene.area.slice(0,6):' · Temporary area')
+    $('notice').textContent=(previousArea?'Area changed. Earlier saved areas are under Saved maps & scans. ':'')+
+      'Orange diamonds mark corners. Blue squares mark edges. Pink marks the camera. Amber labels are object estimates.'
   }else if(map){
     map.points=map.points.filter(p=>p.source!=='camera')
     for(const p of map.points)if(p.source==='object')p.visible=false
@@ -532,7 +602,7 @@ function onLive({state,run,scene}){
 
 async function setup(){
   if(!await navigator.xr?.isSessionSupported('immersive-ar'))throw Error()
-  const {walk}=await import('./handheld.js?v=30')
+  const {walk}=await import('./handheld.js?v=31')
   $('support').textContent='Scan without warning taps. Use a sighted helper. AR is available. The browser must also offer depth or surface tracking. Depth samples the whole view. Sparse mode measures the centre cross only.'
   const button=$('scan')
   button.disabled=false

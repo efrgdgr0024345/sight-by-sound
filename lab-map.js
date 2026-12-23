@@ -1,8 +1,8 @@
 // The studio hands off one aligned image and its detection list at a time.
 // Optional workers never block the tap loop or write room or review data.
-import {frameSchema,projections} from './reconstruction.js?v=30'
-import {visit} from './world-store.js?v=30'
-import {publisher} from './live-map.js?v=30'
+import {frameSchema,projections} from './reconstruction.js?v=31'
+import {visit} from './world-store.js?v=31'
+import {publisher} from './live-map.js?v=31'
 const $=id=>document.getElementById(id)
 
 export function observation(source,boxes,ratio,seq,time,context,origin){
@@ -55,7 +55,7 @@ export function createLabMap({photoBoxes,download}){
     g.font='bold 15px sans-serif'
     for(const mark of projections(data)){
       const x=mark.x*preview.width,y=mark.y*preview.height
-      g.fillStyle=mark.label?'#ffcf65':mark.refined?'#6affc4':'white'
+      g.fillStyle=mark.label?'#ffcf65':mark.kind==='corner'?'#ff9767':mark.kind==='edge'?'#75beff':mark.refined?'#6affc4':'white'
       g.beginPath()
       g.arc(x,y,mark.label?6:3,0,2*Math.PI)
       g.fill()
@@ -71,7 +71,7 @@ export function createLabMap({photoBoxes,download}){
     info.textContent='Processed frame '+data.seq+' · '+delay+' ms mapping time · '+
       (data.state==='lost'?'Tracking lost. Overlay off.':
        data.state==='initial'?'First view. Amber labels are object guesses.':
-       'White matches · Green matches refined by movement · Amber object guesses')
+       'Orange corners · Blue edges · White matches · Green refined · Amber objects')
     if(data.source==='live')expiry=setTimeout(()=>clearPreview('Waiting for a fresh frame.'),1000-delay)
   }
   panel.hidden=false
@@ -82,7 +82,7 @@ export function createLabMap({photoBoxes,download}){
     $('mapStart').disabled=!!active
     $('mapPhoto').disabled=!!active || streaming
     $('mapStart').textContent=streaming?'Resume mapping':'Start mapping'
-    $('mapPause').disabled=!active || active.photo || !latest || latest.source!=='live'
+    $('mapPause').disabled=!active || active.photo || !latest || latest.source!=='live' || (latest.segment!==active.segment && !active.paused)
     $('mapPause').textContent=active?.paused?'Resume updates':'Pause updates'
     $('mapStop').disabled=!active
     $('mapSave').disabled=!latest?.points.length
@@ -92,7 +92,7 @@ export function createLabMap({photoBoxes,download}){
     buffer.width=0
     context.clearRect(0,0,160,120)
     if(active){
-      if(active.live)publish('ended')
+      if(active.live)hold('ended')
       clearTimeout(active.timer)
       active.depth?.terminate()
       active.engine?.terminate()
@@ -100,6 +100,14 @@ export function createLabMap({photoBoxes,download}){
     }
     status.textContent=text
     sync()
+  }
+  function hold(state){
+    publish(state)
+    if(latest?.source!=='live')return
+    latest={...latest,state:'lost',direction:null,pose:null,matchedIds:[],matched:0,
+      points:latest.points.filter(p=>p.source!=='camera').map(p=>p.source==='object'?{...p,visible:false}:p)}
+    $('mapQuality').textContent='Last estimate · current camera position unknown.'
+    renderViewer()
   }
   function send(){
     if(latest)viewer.contentWindow.postMessage(latest,location.origin)
@@ -109,7 +117,7 @@ export function createLabMap({photoBoxes,download}){
     if(!panel.open || !latest)return
     if(viewer.hidden){
       viewer.hidden=false
-      viewer.src='./point-map.html?v=30&estimate'
+      viewer.src='./point-map.html?v=31&estimate'
     }else send()
   }
   panel.addEventListener('toggle',()=>{
@@ -118,8 +126,10 @@ export function createLabMap({photoBoxes,download}){
   })
   function display(data,area){
     showPreview(data)
+    data.segment=active.segment
+    if(area)data.area=area
     latest=data
-    if(active.live && !active.paused)publish('frame',{...data,area})
+    if(active.live && !active.paused)publish('frame',data)
     renderViewer()
     const refined=data.points.filter(p=>p.source==='feature' && p.views>1).length
     const position=data.points.find(p=>p.source==='camera')
@@ -145,11 +155,13 @@ export function createLabMap({photoBoxes,download}){
   }
   function begin(photo){
     stop('Preparing map…')
-    latest=null
+    if(photo || !streaming || latest?.source!=='live'){
+      latest=null
+      viewer.hidden=true
+      viewer.removeAttribute('src')
+    }
     $('mapQuality').textContent=$('sceneSizes').textContent=''
-    viewer.hidden=true
-    viewer.removeAttribute('src')
-    const job=active={photo,seq:0,last:-Infinity,live:streaming && !photo}
+    const job=active={photo,segment:crypto.randomUUID?.()??String(Date.now()),seq:0,last:-Infinity,live:streaming && !photo}
     const storage=text=>{
       const label=$('worldStorage')
       if(active===job || !active){
@@ -163,12 +175,19 @@ export function createLabMap({photoBoxes,download}){
     sync()
     const fail=message=>{if(active===job)stop(message)}
     try{
-      job.engine=new Worker(new URL('./reconstruction.js?v=30',import.meta.url),{type:'module'})
+      job.engine=new Worker(new URL('./reconstruction.js?v=31',import.meta.url),{type:'module'})
       job.engine.onerror=()=>fail('Mapping worker unavailable. Analysis can continue.')
       job.engine.onmessage=async ({data})=>{
         if(active!==job)return
         clearTimeout(job.timer)
         if(data.error)return fail(data.error)
+        if(data.waiting){
+          job.busy=false
+          job.waiting=true
+          status.textContent='Looking for a detailed view before placing points…'
+          return
+        }
+        job.waiting=false
         const {checkpoint,...scene}=data
         if(job.live){
           if(scene.state==='lost')job.misses++
@@ -176,10 +195,10 @@ export function createLabMap({photoBoxes,download}){
           if(scene.rebased){
             delete scene.rebased
             job.visit=visit(storage)
-            publish('loading')
-            viewer.hidden=true
+            job.area=null
+            job.segment=crypto.randomUUID?.()??String(Date.now())
           }
-          if(checkpoint)job.area=await job.visit.save(scene,checkpoint)
+          if(checkpoint)job.area=(await job.visit.save(scene,checkpoint))??job.area
         }
         if(active!==job)return
         job.busy=false
@@ -197,7 +216,7 @@ export function createLabMap({photoBoxes,download}){
         packet.depth=values
         if(job.live){
           packet.persist=true
-          if(packet.seq===1 || job.misses>=10){
+          if(packet.seq===1 || job.waiting || job.misses>=10){
             packet.candidates=await job.visit.candidates(packet.ratio)
             job.misses=0
           }
@@ -234,7 +253,7 @@ export function createLabMap({photoBoxes,download}){
         request()
       }
       status.textContent='Loading depth model locally…'
-      job.depth=new Worker(new URL('./motion.js?v=30',import.meta.url),{type:'module'})
+      job.depth=new Worker(new URL('./motion.js?v=31',import.meta.url),{type:'module'})
       job.depth.onerror=fallback
       job.depth.onmessage=({data})=>{
         if(job!==active || !job.depth)return
@@ -256,7 +275,7 @@ export function createLabMap({photoBoxes,download}){
     buffer.width=0
     active.skipPreview=true
     active.paused=true
-    if(active.live)publish('paused')
+    if(active.live)hold('paused')
     sync()
     status.textContent='Paused · last camera estimate only. Resume from a familiar view of the same scene or stop to release feature data.'
   }
@@ -270,7 +289,10 @@ export function createLabMap({photoBoxes,download}){
   }
   $('mapStart').onclick=()=>begin(false)
   $('mapStop').onclick=()=>stop('Mapping stopped. Saved areas are retained.')
-  $('mapSave').onclick=()=>download(new Blob([JSON.stringify(latest)],{type:'application/json'}),'sbs-estimate.json')
+  $('mapSave').onclick=()=>{
+    const {segment,area,...snapshot}=latest
+    download(new Blob([JSON.stringify(snapshot)],{type:'application/json'}),'sbs-estimate.json')
+  }
   $('mapPhoto').onclick=()=>$('mapImage').click()
   $('mapImage').onchange=async event=>{
     const file=event.target.files[0]

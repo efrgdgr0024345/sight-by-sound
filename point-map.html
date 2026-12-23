@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-build="30">
+<html lang="en" data-build="31">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
@@ -114,7 +114,7 @@ footer{margin:18px 0 8px}
 </style>
 <header><div>
 <div class="brand"><svg width="33" height="31" viewBox="0 0 33 31" aria-hidden="true"><path d="M3 13v5M10 7v17M17 2v27M24 9v13M31 13v5" stroke="#94efd0" stroke-width="3.5" stroke-linecap="round"/></svg>Sight by Sound</div>
-<a href="./index.html?v=30#roomMap">Room editor</a>
+<a href="./index.html?v=31#roomMap">Room editor</a>
 </div></header>
 <main>
 <div class="bar">
@@ -136,7 +136,7 @@ footer{margin:18px 0 8px}
 <canvas id="plot" tabindex="0" aria-label="Room point map. Drag or use arrow keys to rotate. Plus and minus zoom. Use Inspect points for a text alternative."></canvas>
 <div class="tools">
 <div class="seg" aria-label="View"><button id="orbit" aria-pressed="true">3D</button><button id="top" aria-pressed="false">Top</button><button id="front" aria-pressed="false">Front</button></div>
-<div class="seg"><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button><button id="reset">Reset</button></div>
+<div class="seg"><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button><button id="reset">Reset view</button></div>
 </div>
 <div id="empty" hidden>No matching points. Check the layers, search or selected room.</div>
 <div id="stats"><span id="count" role="status"></span><span id="mode"></span></div>
@@ -152,6 +152,7 @@ footer{margin:18px 0 8px}
 <section>
 <div class="between"><h2>Layers</h2><button id="all" class="link">Show all</button></div>
 <div id="layers"></div>
+<p class="hint" id="floorStatus" hidden></p>
 <p id="flatHint" class="hint">Squares lie on the plan. Their height is unknown.</p>
 </section>
 <section>
@@ -173,5 +174,5 @@ footer{margin:18px 0 8px}
 </div>
 <noscript>Enable JavaScript to read local point maps.</noscript>
 </main>
-<script type="module" src="./point-view.js?v=30"></script>
+<script type="module" src="./point-view.js?v=31"></script>
 </html>

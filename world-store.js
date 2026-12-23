@@ -35,10 +35,11 @@ export const pageSize=4000
 export async function savedArea(id,page=0){
   const db=await open()
   return new Promise((resolve,reject)=>{
-    const tx=db.transaction('points')
+    const tx=db.transaction(['areas','points'])
+    const area=tx.objectStore('areas').get(id)
     const lower=page?[id,1,page*pageSize+1]:[id]
     const req=tx.objectStore('points').getAll(IDBKeyRange.bound(lower,[id,1,(page+1)*pageSize]),pageSize+96)
-    tx.oncomplete=()=>resolve({schema:'sbs.estimate/1',source:'live',state:'tracking',direction:null,points:req.result})
+    tx.oncomplete=()=>resolve({schema:'sbs.estimate/1',source:'live',state:'tracking',direction:null,floor:area.result?.floor,points:req.result})
     tx.onabort=()=>reject(tx.error)
   })
 }
@@ -58,7 +59,7 @@ async function commit(id,scene,checkpoint,previous){
         points.put(p.source==='object'?{...p,visible:false}:p,[id,p.source==='object'?0:1,p.id])
       }
       tx.objectStore('anchors').put({...checkpoint,id},id)
-      table.put({id,updated:scene.time,accepted:scene.accepted,ratio:scene.ratio,
+      table.put({id,floor:scene.floor,updated:scene.time,accepted:scene.accepted,ratio:scene.ratio,
         features:checkpoint.landmarks.length,lastId:checkpoint.nextId-1,count:checkpoint.nextId-1+checkpoint.objects.length},id)
     }
     tx.oncomplete=resolve

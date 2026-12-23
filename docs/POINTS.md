@@ -10,7 +10,7 @@ Saved world areas appear alongside rooms and handheld scans. They are read-only 
 
 ## Laptop estimates are separate
 
-The viewer also accepts [sbs.estimate/1](RECONSTRUCTION.md) via Open JSON and as the lab's embedded viewer. It uses relative scene units and a dedicated readEstimate path. Its points cannot pass the sbs.points/1 metric reader. The original lab owns snapshot downloads. The embedded route does not initialise the room or handheld stores.
+The viewer also accepts [sbs.estimate/1](RECONSTRUCTION.md) via Open JSON and as the lab's embedded viewer. It uses relative scene units and a dedicated readEstimate path. Its points cannot pass the sbs.points/1 metric reader. Orange diamonds and blue squares show candidate corners and edges. A purple grid shows an [estimated floor and relative spacing](RECONSTRUCTION.md#boundaries-and-relative-floor-spacing--build-31) when available. The original lab owns snapshot downloads. The embedded route does not initialise the room or handheld stores.
 
 ## Which measurements are these?
 
