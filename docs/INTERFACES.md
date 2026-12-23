@@ -33,6 +33,7 @@ For example, a new native phone pose provider involves world, rooms, the provide
 | Studio → lab map → reconstruction | [sbs.observations/1](RECONSTRUCTION.md) with aligned detector boxes, pixels and optional relative depth | Skip busy frames and reject mixed sources |
 | Runtime → lab map | feed(on, preview) starts once with confirmed video. offer samples aligned frames | Keep a failed mapper independent of taps. End on feed loss |
 | Lab map ↔ live map ↔ points | [sbs.live/1, saved geometry and local matching](RECONSTRUCTION.md) | Remove stale camera markers. Keep earlier areas on mismatch. Exclude descriptors from snapshots and channels |
+| Camera → verified lab | [Optional tracking-v1 mapStatus and mapFix](WORLD_LAYOUT.md#live-sensor-status) | Expire missing updates. Reject unknown status codes. Exclude sensor status from uploads and recordings |
 | Camera → world layout → points | [Optional mapFix, local visual joins and display transforms](WORLD_LAYOUT.md) | Continue with visual evidence alone. Never use GPS to infer metric object positions |
 | Reconstruction → points | [sbs.estimate/1](RECONSTRUCTION.md) in arbitrary scene units | Freeze geometry on tracking loss. Never label estimates as metric points |
 | Native iPhone → points | [User-exported ARKit endpoints](../ios/README.md) in one local sbs.points/1 snapshot | Reject invalid coordinates. Never combine sessions or assume a transform to video |

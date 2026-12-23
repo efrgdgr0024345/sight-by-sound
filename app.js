@@ -1,4 +1,4 @@
-import {floorProjection,boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=32'
+import {floorProjection,boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=33'
 const $=s=>document.querySelector(s)
 const video=$('#field video'), status=$('#status'), volume=$('#volume'), growth=$('#growth')
 const zones=[...document.querySelectorAll('.zone')]
@@ -18,33 +18,77 @@ const params=new URLSearchParams(location.search)
 const lab=params.has('laboratory'),sender=!lab && params.has('camera')
 let remoteStream=null,studio=null,replaying=false,phoneFrame=null
 // Only the camera device supplies location. Keep the sensor adapter optional.
-let sensors,remoteFix,locationAPI,rearLens=false
-const placeWorld=$('#placeWorld')
-if(!lab && !params.has('review') && !params.has('project')){
+let sensors,remoteSensors,locationAPI,rearLens=null,sensorTimer,monitoring=false
+const placeWorld=$('#placeWorld'),placeStatus=$('#placeStatus'),placeNumbers=$('#placeNumbers')
+const sensorPanel=$('#sensorPanel')
+if(!params.has('review') && !params.has('project')){
   if(sender)$('#phoneSetup').append($('#placeOption'))
-  import('./map-location.js?v=32').then(api=>{
+  if(lab)$('#linkState').after(sensorPanel)
+  import('./map-location.js?v=33').then(api=>{
     locationAPI=api
-    $('#placeOption').hidden=false
-  }).catch(()=>{})
+    if(!lab)$('#placeOption').hidden=false
+    showSensors()
+  }).catch(()=>{
+    if(!lab){$('#placeOption').hidden=false;placeWorld.disabled=true}
+    showSensors()
+  })
 }
-if(lab)import('./map-location.js?v=32').then(api=>{locationAPI=api}).catch(()=>{})
-function startLocation(){
-  if(!lab && !sensors && placeWorld.checked && locationAPI){
-    try{sensors=locationAPI.observeLocation($('#placeStatus'))}catch{}
-  }
-}
-function endLocation(){
-  sensors?.stop()
-  sensors=remoteFix=null
-}
-placeWorld.onchange=()=>{
-  if(!placeWorld.checked)endLocation()
-  else if(!lab && (analysisLive || $('#pair').classList.contains('sharing')))startLocation()
+function sensorSample(){
+  if(!lab)return sensors?.sample(sender || rearLens)??(placeWorld.checked?null:{status:'off'})
+  if(!remoteSensors)return null
+  const {fix,status,received}=remoteSensors
+  const elapsed=performance.now()-received
+  if(elapsed>2500)return null
+  const current=fix && locationAPI.readFix({...fix,age:fix.age+elapsed})
+  if(!current && ['ready','coarse'].includes(status?.gps))
+    return {status:{...status,gps:'stale'}}
+  return {status,fix:current}
 }
 function mapFix(){
-  if(!lab)return sensors?.sample(sender || rearLens)??null
-  if(!remoteFix)return null
-  return locationAPI?.readFix({...remoteFix,age:remoteFix.age+performance.now()-remoteFix.received})??null
+  return sensorSample()?.fix??null
+}
+// Only announce stable changes. Keep live measurements outside the live region.
+let pendingMessage,pendingSince
+function showSensors(tick=false){
+  sensorPanel.hidden=lab && !monitoring
+  const sample=monitoring?sensorSample():null
+  const state=sample?.status
+  sensorPanel.classList.toggle('ready',state?.gps==='ready' && state.direction==='ready' && state.tilt==='ready')
+  let text
+  if(!locationAPI)text='Map sensor checks unavailable. Reload the page to retry.'
+  else if(!monitoring && placeWorld.checked)
+    text='GPS, compass and tilt will be checked when you '+(sender?'share video.':'start the camera.')
+  else if(!monitoring)text='GPS, compass and tilt off for mapping.'
+  else if(lab && !tick && !sample)text='Checking phone sensors…'
+  else if(!lab && !sample)text='Sensor checks failed. Switch the map option off and on to retry.'
+  else text=locationAPI.sensorMessage(sample,lab)
+  if(pendingMessage!==text){pendingMessage=text;pendingSince=performance.now()}
+  if((!tick || !sample || performance.now()-pendingSince>=750) && placeStatus.textContent!==text)
+    placeStatus.textContent=text
+  const numbers=locationAPI?.sensorNumbers(sample)??''
+  if(placeNumbers.textContent!==numbers)placeNumbers.textContent=numbers
+}
+function startLocation(){
+  monitoring=true
+  if(!lab && !sensors && placeWorld.checked && locationAPI){
+    try{sensors=locationAPI.observeLocation()}catch{}
+  }
+  if(sensorTimer==null)sensorTimer=setInterval(()=>showSensors(true),500)
+  showSensors()
+}
+function endLocation(){
+  monitoring=false
+  clearInterval(sensorTimer)
+  sensorTimer=null
+  sensors?.stop()
+  sensors=remoteSensors=null
+  rearLens=null
+  showSensors()
+}
+placeWorld.onchange=()=>{
+  if(!placeWorld.checked){sensors?.stop();sensors=null}
+  if(monitoring)startLocation()
+  else showSensors()
 }
 let mapper,analysisLive=false,sharedPreview=null,pairTrace
 // Preview and analysis are two views of the same confirmed phone stream.
@@ -836,7 +880,7 @@ function startDepth(){
     $('#depthState').textContent='Depth unavailable. Motion and edges still active.'
   }
   try{
-    worker=new Worker(new URL('./motion.js?v=32',import.meta.url),{type:'module'})
+    worker=new Worker(new URL('./motion.js?v=33',import.meta.url),{type:'module'})
     $('#depthState').textContent='Loading depth model and runtime…'
     watchdog=setTimeout(fail,90000)
     worker.onerror=fail
@@ -933,7 +977,7 @@ $('#clear').onclick=()=>$('#events').replaceChildren()
 
 // Compare the loaded modules with this page, then check the live HTML.
 // Leave any camera session running until the user chooses to reload.
-const appBuild=32
+const appBuild=33
 async function checkBuild(){
   const version=$('#version')
   if(String(appBuild)!==document.documentElement.dataset.build || appBuild!==motionBuild){
@@ -968,11 +1012,11 @@ function download(blob,name){
 // Optional map code must never block the camera, tapping or review routes.
 let rooms
 if(!sender && !params.has('project') && !params.has('review')){
-  import('./lab-map.js?v=32').then(({createLabMap})=>{
+  import('./lab-map.js?v=33').then(({createLabMap})=>{
     mapper=createLabMap({mapFix,photoBoxes:async image=>detectObjects(await loadModel(),image),download})
     syncMap()
   }).catch(()=>{$('#sceneLink').textContent='Live map unavailable'})
-  import('./room-map.js?v=32').then(({createRoomMap})=>{
+  import('./room-map.js?v=33').then(({createRoomMap})=>{
     rooms=createRoomMap({download,video,W,H,floorProjection,lab,
       live:()=>cameraActive && !replaying,stop})
     for(const link of [$('#mapLink'),$('#surveyLink')]){
@@ -984,7 +1028,7 @@ if(!sender && !params.has('project') && !params.has('review')){
       $("#roomMap").scrollIntoView()
     }
   }).catch(()=>{
-    $('#mapStorage').textContent='Map unavailable. Check that all Build 32 files are installed.'
+    $('#mapStorage').textContent='Map unavailable. Check that all Build 33 files are installed.'
     $('#roomMap').hidden=false
     $('#newRoom').hidden=$('#lookup').hidden=true
   })
@@ -1181,7 +1225,7 @@ function setupLink(){
   function loadPeer(){
     if(!library)library=new Promise((resolve,reject)=>{
       const script=document.createElement('script')
-      script.src='./assets/peerjs-1-5-5.js?v=32'
+      script.src='./assets/peerjs-1-5-5.js?v=33'
       script.integrity='sha384-s8kOP7fbSCH9X2zkoDXIeOjkPeBDaLGYf5hccNbdZ9F48NNyPLl+UhmvhzY/suG8'
       script.onload=()=>typeof window.Peer==='function'?resolve():script.onerror()
       script.onerror=()=>{library=null;script.remove();reject(new Error('Pairing library unavailable'))}
@@ -1198,7 +1242,7 @@ function setupLink(){
     link.log?.finish(reason)
     pairTrace=null
     if(sender)$('#phoneSetup').append($('#placeOption'))
-    $('#pair').classList.remove('connecting')
+    $('#pair').classList.remove('connecting','sharing')
     $('#pairLogging').disabled=false
     clearInterval(link.meter)
     clearInterval(link.poll)
@@ -1301,12 +1345,12 @@ function setupLink(){
     if(!current?.outgoing || current.call.peerConnection?.connectionState!=='connected')return
     clearTimeout(current.deadline)
     current.outgoing.enabled=true
+    state.after($('#placeOption'))
     startLocation()
     current.log?.emit('sharing.confirmed',{enabled:current.outgoing.enabled})
     verify.hidden=share.hidden=true
     state.textContent='Sharing rear camera · Keep this page visible.'
     $('#pair').classList.add('sharing')
-    $('#pair').append($('#placeOption'))
     controls.reset('connecting')
     monitorUI.clear('Connecting to laptop tracking…')
     $('#pair').scrollIntoView({block:'start'})
@@ -1358,6 +1402,7 @@ function setupLink(){
         // The phone opens this verified return link only after Share video.
         link.log?.emit('tracking.verified')
         link.shared=true
+        startLocation()
         startShared(link)
         // Polls may be repeated or arrive out of order. Apply each command at most once.
         let ack=0,markerAck=0,marked
@@ -1366,7 +1411,8 @@ function setupLink(){
           if(request.time>(link.lastFixTime??-1)){
             link.lastFixTime=request.time
             const fix=locationAPI?.readFix(request.mapFix)
-            remoteFix=fix?{...fix,received:performance.now()}:null
+            const status=locationAPI?.readStatus(request.mapStatus)
+            remoteSensors={fix:status==='off'?null:fix,status,received:performance.now()}
           }
           if(Array.isArray(request.markers)){
             for(const m of request.markers.slice(0,8)){
@@ -1410,8 +1456,9 @@ function setupLink(){
         })
         const poll=()=>{
           if(!active())return
-          const fix=mapFix()
-          send({time:performance.now(),command:controls.command(),markers:controls.markers(),...(fix?{mapFix:fix}:{})})
+          const sample=sensorSample()
+          send({time:performance.now(),command:controls.command(),markers:controls.markers(),
+            mapStatus:sample?.status,...(sample?.fix?{mapFix:sample.fix}:{})})
         }
         link.poll=setInterval(poll,150)
         monitorUI.clear('Waiting for laptop tracking…')
@@ -1928,7 +1975,7 @@ function createStudio(){
         files.push(['video.'+selected.ext,selected.blob])
         if(selected.recorded && current.source==='replay' && !original)addLogs(selected.recorded,'original/')
       }
-      const {diagnosticZip}=await import('./review-zip.js?v=32')
+      const {diagnosticZip}=await import('./review-zip.js?v=33')
       const zip=await diagnosticZip(files)
       if(upload){
         output.textContent='Review prepared for Admin.'
@@ -2047,7 +2094,7 @@ function createStudio(){
 }
 
 async function readReview(file){
-  const archive=await import('./review-zip.js?v=32')
+  const archive=await import('./review-zip.js?v=33')
   return archive.readReview(file,{W,H,boxColours})
 }
 

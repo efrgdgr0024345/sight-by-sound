@@ -1,4 +1,4 @@
-# World map · Build 32
+# World map · Build 33
 
 The **World map** entry in Point map represents all the automatically saved visual observations from this browser profile and site directory. The storage still has independent local coordinate systems. A new observation can join several of them or improve an earlier fit. The overview shows disconnected sections together until the geometry supports a common frame. GPS and compass readings are optional. They cannot establish a metric scale for the points.
 
@@ -20,6 +20,16 @@ For a rear camera, use a recent absolute device orientation or a supported iPhon
 
 The north-up inset places camera fixes relative to one another on a spherical Earth. Circles show reported uncertainty. Arrows show the recorded camera bearings. Unknown positions remain unplaced. A GPS pin anchors an observation only. Indoor fixes can be wider than a room and cannot separate floors. Point geometry remains in relative units. Neither GPS nor an image match establishes a safe route.
 
+## Live sensor status
+
+**Map sensors** appears on the camera page and on the connected laptop. The camera checks readings only after opt-in and camera start or confirmed sharing. An off setting refers to use by this app. Web location may use Wi-Fi or cellular data. The browser cannot confirm the physical GPS switch, satellite use or which motion chips the phone has. A denied permission, an unsupported API and a missing reading are separate cases.
+
+The status updates every half second even when reconstruction is busy. A polite live region announces sustained changes after about a second. The separate numeric line shows approximate accuracy, available compass degrees and rear lens tilt on the camera device. Positive tilt points down. Relative orientation can supply tilt even without north. When the phone points almost straight up or down, angle it a little more forward to restore a horizontal direction. The compass can be assessed without GPS. Saving a compass bearing still requires a valid location. Sensors do not trigger taps.
+
+The optional tracking-v1 field `mapStatus` is either `"off"` or a set of codes such as `{"gps":"ready","direction":"missing","tilt":"ready"}`. See `readStatus` in [map-location.js](../map-location.js) for the allowlist. Permission prompts and watch errors are handled locally. Only coarse states and the existing optional mapFix cross the verified link. The raw tilt and permission error messages stay on the camera. No status is stored in recordings, diagnostic uploads or world observations. Older clients can ignore this field. Missing or invalid status leaves the laptop unable to confirm sensor health.
+
+An accuracy radius above 25 m is labelled approximate. Above 100 m the location is rejected. Browser timestamps expire after 8 seconds for position and 1.5 seconds for orientation. Missing initial orientation is reported after 5 seconds and a location wait times out after 12 seconds. The lab ignores older polls and clears readings after 2.5 seconds without a new poll or immediately on disconnect. These are display and freshness limits. They cannot establish accuracy, distance to an object or a safe route.
+
 ## Checks
 
-Run `node --test test_layout.mjs` and `python3 test_world_view.py URL` against a fresh test browser. The latter creates synthetic old and new fragments, reads a second page, adds an overlapping observation, checks restoration and confirms that GPS proximity alone cannot join geometry. Use `python3 test_pair.py URL hallway.webm --map-location` to test simulated phone location, direct video, opt-out and log isolation. Hardware checks still need independent location, orientation and distance references.
+Run `python3 test_sensors.py URL` for permission, freshness, recovery and screen-reader status checks. Run `node --test test_layout.mjs` and `python3 test_world_view.py URL` against a fresh test browser. The latter creates synthetic old and new fragments, reads a second page, adds an overlapping observation, checks restoration and confirms that GPS proximity alone cannot join geometry. Use `python3 test_pair.py URL hallway.webm --map-location` to test simulated phone location, direct video, opt-out and log isolation. Hardware checks still need independent location, orientation and distance references.

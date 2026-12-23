@@ -1,5 +1,5 @@
-import {combine} from './world-layout.js?v=32'
-import {floorSpacing,readEstimate,openMaps,readPoints,roomPoints,sources} from './point-map.js?v=32'
+import {combine} from './world-layout.js?v=33'
+import {floorSpacing,readEstimate,openMaps,readPoints,roomPoints,sources} from './point-map.js?v=33'
 
 const $=id=>document.getElementById(id)
 const canvas=$('plot'),ctx=canvas.getContext('2d')
@@ -13,7 +13,7 @@ const palette={
   floor:['Floor estimates','#b6a1ff'],manual:['Manual plan','#e0ee9b']
 }
 let following=false,liveStream,liveRun,liveArea,liveSeq=0,history=new Map()
-const world=import('./world-store.js?v=32').catch(()=>null)
+const world=import('./world-store.js?v=33').catch(()=>null)
 let map,visible=[],hits=[],selected=0,view,zoom=1,bounds,yaw=32,pitch=30
 let rooms=[],scans=[],previews=[],volatile,loading=0,example=false
 const layers=new Map()
@@ -457,7 +457,7 @@ function refreshWorld(){
   if(inFlight)return inFlight
   lastRead=Date.now()
   inFlight=new Promise((resolve,reject)=>{
-    worker??=new Worker(new URL('./world-worker.js?v=32',import.meta.url),{type:'module'})
+    worker??=new Worker(new URL('./world-worker.js?v=33',import.meta.url),{type:'module'})
     worker.onerror=()=>{worker.terminate();worker=null;reject(Error('World worker unavailable'))}
     worker.onmessage=({data})=>{
       if(data.error)return reject(Error('World storage unavailable'))
@@ -605,7 +605,7 @@ if(embedded){
   })
 }else{
   load(initial?'room'+initial[1]:undefined)
-  if(!initial)import('./live-map.js?v=32').then(({subscribe})=>{
+  if(!initial)import('./live-map.js?v=33').then(({subscribe})=>{
     liveStream=subscribe(onLive)
     if(liveStream && location.hash.startsWith('#feed=') && !following){
       $('liveBar').hidden=false
@@ -705,7 +705,7 @@ function onLive({state,run,scene}){
 
 async function setup(){
   if(!await navigator.xr?.isSessionSupported('immersive-ar'))throw Error()
-  const {walk}=await import('./handheld.js?v=32')
+  const {walk}=await import('./handheld.js?v=33')
   $('support').textContent='Scan without warning taps. Use a sighted helper. AR is available. The browser must also offer depth or surface tracking. Depth samples the whole view. Sparse mode measures the centre cross only.'
   const button=$('scan')
   button.disabled=false

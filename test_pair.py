@@ -110,6 +110,10 @@ with sync_playwright() as pw:
     if args.map_location:
         phone.evaluate('''()=>{
           window.watches=0
+          window.DeviceOrientationEvent={requestPermission:async()=>'granted'}
+          window.pitch=45
+          setInterval(()=>dispatchEvent(Object.assign(new Event('deviceorientation'),
+            {alpha:270,beta:pitch,gamma:0,absolute:true})),300)
           Object.defineProperty(navigator,'geolocation',{value:{
             watchPosition(fn){
               watches++
@@ -266,11 +270,20 @@ with sync_playwright() as pw:
           const db=await import('./world-store.js')
           return (await db.areas()).some(a=>a.location?.lat===.0123456)
         }''',timeout=40000)
+        for page in (phone,laptop):
+            page.locator('#placeStatus').filter(has_text='GPS ready · Compass ready · Tilt ready').wait_for(timeout=7000)
+            assert 'Direction 90°' in page.inner_text('#placeNumbers')
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        phone.evaluate('window.pitch=0')
+        laptop.locator('#placeStatus').filter(has_text='No direction at this angle').wait_for(timeout=7000)
+        assert 'Direction' not in laptop.inner_text('#placeNumbers')
         phone.uncheck('#placeWorld')
+        laptop.locator('#placeStatus').filter(has_text='GPS, compass and tilt off').wait_for(timeout=7000)
+        assert not laptop.inner_text('#placeNumbers')
         assert phone.evaluate('watches')==0
     live = export()
     if args.map_location:
-        assert '0.0123456' not in json.dumps(live) and 'mapFix' not in json.dumps(live)
+        assert '0.0123456' not in json.dumps(live) and 'mapFix' not in json.dumps(live) and 'mapStatus' not in json.dumps(live)
         print('Verified phone location, opt-out and recording isolation')
     assert set(live)=={'tracking.json','tapping.json','performance.json','errors.json','session.json'}
     assert any(s['network'] for s in live['performance.json'])
