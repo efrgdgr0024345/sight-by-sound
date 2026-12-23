@@ -96,7 +96,7 @@
       "rule": "Keep one aligned frame in flight. Never feed estimated locations into warning or room history."
     },
     "world-layout": {
-      "files": ["world-layout.js", "world-worker.js", "map-location.js", "test_layout.mjs", "test_world_view.py", "docs/WORLD_LAYOUT.md"],
+      "files": ["world-layout.js", "world-worker.js", "map-location.js", "test_layout.mjs", "test_sensors.py", "test_world_view.py", "docs/WORLD_LAYOUT.md"],
       "entry": "register, components, combine, observeLocation and world-worker.js. See docs/WORLD_LAYOUT.md.",
       "consult": "Visual joins, local world continuity, sensor permissions, location, compass or camera origins.",
       "uses": ["live-map", "reconstruction"],

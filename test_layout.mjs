@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {register,components,position,combine,offset,orient} from './world-layout.js'
-import {bearing,readFix} from './map-location.js'
+import {bearing,readFix,readStatus,sensorMessage,sensorNumbers} from './map-location.js'
 
 function landmarks(n=35){
   let seed=23423
@@ -79,4 +79,19 @@ test('reject relative orientation, a downward lens and bad compass accuracy',()=
   assert.equal(bearing({...event,absolute:false}),null)
   assert.equal(bearing({beta:90,gamma:0,webkitCompassHeading:67,webkitCompassAccuracy:-1}),null)
   assert.equal(bearing({beta:90,gamma:0,webkitCompassHeading:67,webkitCompassAccuracy:10}),67)
+})
+
+test('phone sensor status accepts known states only and stays separate from measurements',()=>{
+  const status={gps:'missing',direction:'ready',tilt:'ready'}
+  assert.deepEqual(readStatus({...status,lat:2}),status)
+  assert.equal(readStatus({...status,direction:'__proto__'}),null)
+  assert.equal(readStatus({gps:'ready'}),null)
+  assert.equal(readStatus('off'),'off')
+  assert.match(sensorMessage({status:'off'},true),/on the phone/)
+  assert.match(sensorMessage({status:null},true),/unavailable/)
+  const sample={status,heading:359.99,tilt:-24}
+  assert.match(sensorMessage(sample),/GPS unavailable · Compass ready · Tilt ready/)
+  assert.equal(sensorMessage(sample),sensorMessage({...sample,heading:180,tilt:45}))
+  assert.equal(sensorNumbers(sample),'Direction 0° · Tilt 24° up')
+  assert.equal(sensorNumbers(null),'')
 })

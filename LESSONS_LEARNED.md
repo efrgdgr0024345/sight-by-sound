@@ -149,3 +149,9 @@ python test_video.py "$url" /tmp/people.mp4 --start 12 --seconds 10
 ```
 
 Each tap entry contains the clip time in seconds, stereo pan (−1 left, 0 both, 1 right) and frequency in Hz. A successful script exit means the replay completed. Judge warning quality by reviewing the timestamps against the recording.
+
+## Build 33 sensor status
+
+Compass and tilt can be checked even while location is missing. Keep numeric changes out of the live announcement so turning a phone does not cause continuous speech. A browser can confirm readings or permission errors. It cannot identify a powered-off physical sensor from silence.
+
+A Firefox pair used a recorded hallway clip and simulated location and orientation. Both screens detected the near-vertical lens and opt-out. Exported session logs contained neither coordinates nor sensor status. Chromium tested permission denial, retry, stale and coarse location, relative tilt without heading, unsupported APIs and stop. The 360 px test exposed long camera labels overflowing the screen. Wrap them. The existing synthetic left, centre and right tapping checks passed at 300 Hz. No approach thresholds changed. Physical phone sensor accuracy and VoiceOver and TalkBack behaviour remain unverified.

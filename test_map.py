@@ -18,8 +18,8 @@ with sync_playwright() as pw:
         model=Path(sys.argv[sys.argv.index('--model')+1])
         p.route('https://huggingface.co/**',lambda route:route.fulfill(path=model,
             headers={'access-control-allow-origin':'*'}))
-    p.goto(sys.argv[1]+'?laboratory&v=32')
-    p.get_by_text('Build 32 · Current',exact=True).wait_for()
+    p.goto(sys.argv[1]+'?laboratory&v=33')
+    p.get_by_text('Build 33 · Current',exact=True).wait_for()
     p.click('#mapLink')
     for selector,value in [('roomName','Test room'),('roomWidth','5'),('roomLength','4')]:
         p.fill('#'+selector,value)
@@ -72,7 +72,10 @@ with sync_playwright() as pw:
                   pc.connectionState='connected'
                   window.confirmSharing=()=>this.attach({
                     peer:'test-phone',label:'tracking-v1',serialization:'json',open:true,
-                    peerConnection:pc,close(){},on(type,cb){if(type==='open')cb()}
+                    peerConnection:pc,close(){},send(){},on(type,cb){
+                      if(type==='open')cb()
+                      if(type==='data')window.sendPoll=cb
+                    }
                   })
                   fn({peer:'test-phone',answer(){},close(){},peerConnection:pc,
                       on(e,c){if(e==='stream')c(stream)}})
@@ -88,6 +91,22 @@ with sync_playwright() as pw:
         assert p.is_hidden('#labStart') and p.is_disabled('#camera')
         if mapping: assert p.is_disabled('#mapStop')
         p.evaluate('confirmSharing()')
+        p.evaluate('''()=>{
+          window.phonePoll={time:1,mapStatus:{gps:'ready',direction:'ready',tilt:'ready'},
+            mapFix:{lat:1,lon:2,age:0,accuracy:5,heading:45}}
+          window.poller=setInterval(()=>{
+            sendPoll({...phonePoll,time:++phonePoll.time})
+            sendPoll({time:0,mapStatus:'off'})
+          },150)
+        }''')
+        p.locator('#placeStatus').filter(has_text='Compass ready').wait_for(timeout=5000)
+        p.evaluate("clearInterval(poller)")
+        assert 'Direction 45°' in p.text_content('#placeNumbers')
+        p.locator('#placeStatus').filter(has_text='status unavailable').wait_for(timeout=6000)
+        assert not p.inner_text('#placeNumbers')
+        p.evaluate("sendPoll({time:++phonePoll.time,mapStatus:'off'})")
+        p.locator('#placeStatus').filter(has_text='tilt off').wait_for(timeout=5000)
+        print('Lab ignored an old poll and expired missing phone readings')
         p.wait_for_selector('#recordClip:enabled',timeout=32000)
         assert p.input_value('#frequency')=='300' and p.input_value('#volume')=='100'
         if mapping:

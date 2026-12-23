@@ -14,6 +14,8 @@ Lower device volume first. Choose **Start camera**, or confirm **Share video** o
 
 For approximate placement, select **Use location and compass for the world map** on the camera device before starting or sharing. The phone can send these readings to the verified laptop. The analysis browser saves the fixes locally. The inset shows camera locations with uncertainty circles and heading arrows where available. The top view uses approximate north when a bearing is known. Indoor location can be wrong by many metres. See [world map behaviour and privacy](docs/WORLD_LAYOUT.md).
 
+**Map sensors** shows whether location, compass direction and tilt are coming through. The verified laptop also shows the phone’s status. If permission is blocked, allow location and motion access in phone or browser settings, then switch the map option off and on. Screen readers can announce status changes. The moving numbers update separately. Visual mapping can continue without these sensors.
+
 Choose **Object boxes** for labels. Open **Map controls** for a processed overlay. In the laptop lab, **Open photo** estimates a single image. For a saved clip, choose **Start mapping** before **Reanalyse video**. Photos and replays stay separate from live areas.
 
 The laptop uses the first view as its origin. It tries to estimate the camera position by matching visual features in later views. Dim points are provisional. A different viewing angle with enough sideways movement can revise their 3D positions. A lost match freezes the map. Return to a familiar view. A turn in place cannot determine true distances.

@@ -22,49 +22,132 @@ export function bearing(event){
   return (Math.atan2(e,n)/rad-event.alpha+720)%360
 }
 
-export function observeLocation(status){
-  let watch,stopped=false,position,angle,seen
-  const notify=text=>{if(!stopped && status.textContent!==text)status.textContent=text}
-  const onAngle=e=>{
-    const value=bearing(e)
-    if(value!==null || e.absolute || 'webkitCompassHeading' in e){
-      angle=value
-      seen=performance.now()
+// Tilt is usable without a north reference. The optical axis points down
+// when the screen faces the ceiling. A vertical axis has no useful azimuth.
+function tiltOf(e){
+  if(!range(e.beta,-180,180) || !range(e.gamma,-90,90))return null
+  const rad=Math.PI/180
+  return Math.asin(Math.cos(e.beta*rad)*Math.cos(e.gamma*rad))/rad
+}
+
+export function observeLocation(){
+  const started=performance.now(),types=['deviceorientationabsolute','deviceorientation']
+  let watch,stopped=false,position,gpsError,orientationError
+  let tilt,tiltTime,angle,angleTime
+  function onAngle(e){
+    const value=tiltOf(e)
+    if(value!==null){
+      tilt=value
+      tiltTime=performance.now()
+    }
+    // Relative samples often arrive alongside absolute ones. They cannot
+    // supply or refresh a compass heading.
+    if(e.absolute || e.webkitCompassHeading!=null){
+      angle=bearing(e)
+      angleTime=performance.now()
     }
   }
-  function listen(){
+  function listen(result){
     if(stopped)return
-    for(const type of ['deviceorientationabsolute','deviceorientation'])window.addEventListener(type,onAngle)
+    if(result!=='granted'){orientationError='blocked';return}
+    for(const type of types)window.addEventListener(type,onAngle)
   }
-  notify('Waiting for location. Visual mapping continues.')
   try{
     const api=window.DeviceOrientationEvent
-    if(api?.requestPermission)api.requestPermission(true).then(v=>{if(v==='granted')listen()}).catch(()=>{})
-    else listen()
-  }catch{}
+    if(!api)orientationError='unsupported'
+    else if(api.requestPermission)api.requestPermission(true).then(listen,()=>listen('denied'))
+    else listen('granted')
+  }catch{orientationError='blocked'}
   try{
-    watch=navigator.geolocation.watchPosition(p=>{
+    if(!navigator.geolocation)gpsError='unsupported'
+    else watch=navigator.geolocation.watchPosition(p=>{
       if(stopped)return
       const {latitude:lat,longitude:lon,accuracy}=p.coords
       position={lat,lon,accuracy,time:p.timestamp}
-    },()=>{position=null;notify('Location unavailable. Visual mapping continues.')},
-    {enableHighAccuracy:true,maximumAge:2000,timeout:12000})
-  }catch{notify('Location unavailable. Visual mapping continues.')}
+      gpsError=null
+    },error=>{
+      if(stopped)return
+      position=null
+      gpsError=error.code===1?'blocked':error.code===3?'timeout':'missing'
+    },{enableHighAccuracy:true,maximumAge:2000,timeout:12000})
+  }catch{gpsError='blocked'}
   return {
     sample(rear){
-      if(stopped || !position)return null
-      const fix=readFix({...position,age:Date.now()-position.time,
-        heading:rear && performance.now()-seen<1500?angle:null})
-      notify(fix?'Location ±'+Math.ceil(fix.accuracy)+' m · '+(fix.heading===null?'Heading unknown':Math.round(fix.heading)%360+'°'):
-        'Waiting for a fresh location. Visual mapping continues.')
-      return fix
+      if(stopped)return null
+      const now=performance.now(),waiting=now-started<5000
+      const tiltState=orientationError || (tiltTime===undefined?(waiting?'waiting':'missing'):
+        now-tiltTime>=1500?'stale':'ready')
+      const vertical=tiltState==='ready' && Math.cos(tilt*Math.PI/180)<.32
+      const direction=rear===null?'waiting':!rear?'lens':orientationError || (vertical?'vertical':
+        angleTime===undefined?(waiting?'waiting':'missing'):
+        now-angleTime>=1500?'stale':angle===null?'weak':'ready')
+      const heading=direction==='ready'?angle:null
+      const age=position && Date.now()-position.time
+      const fix=position?readFix({...position,age,heading}):null
+      const gps=gpsError || (!position?(now-started<12000?'waiting':'timeout'):
+        !range(age,0,8000)?'stale':!fix?'poor':fix.accuracy>25?'coarse':'ready')
+      return {fix,status:{gps,direction,tilt:tiltState},heading,
+        tilt:tiltState==='ready' && rear?tilt:null}
     },
     stop(){
       stopped=true
-      for(const type of ['deviceorientationabsolute','deviceorientation'])window.removeEventListener(type,onAngle)
+      for(const type of types)window.removeEventListener(type,onAngle)
       if(watch!=null)try{navigator.geolocation.clearWatch(watch)}catch{}
       position=null
-      status.textContent=''
     }
   }
+}
+
+// Only these state codes travel alongside mapFix. Never render peer text.
+const labels={
+  gps:{ready:'GPS ready',waiting:'Waiting for GPS',coarse:'GPS approximate',poor:'GPS too imprecise',
+    blocked:'GPS permission blocked',unsupported:'Location unavailable in this browser',
+    missing:'GPS unavailable',stale:'GPS reading expired',timeout:'GPS timed out'},
+  direction:{ready:'Compass ready',waiting:'Checking compass',blocked:'Compass permission blocked',
+    unsupported:'Compass unsupported',missing:'No compass direction',weak:'Compass unreliable',
+    stale:'Compass reading expired',vertical:'No direction at this angle',lens:'Rear camera required for direction'},
+  tilt:{ready:'Tilt ready',waiting:'Checking tilt',blocked:'Tilt blocked',unsupported:'Tilt unsupported',
+    missing:'No tilt reading',stale:'Tilt reading expired'}
+}
+export function readStatus(value){
+  if(value==='off')return value
+  const result={}
+  for(const key of Object.keys(labels)){
+    const code=value?.[key]
+    if(typeof code!=='string' || !Object.hasOwn(labels[key],code))return null
+    result[key]=code
+  }
+  return result
+}
+
+export function sensorMessage(sample,lab){
+  const state=readStatus(sample?.status)
+  if(!state)return 'Phone sensor status unavailable. Check the phone camera page.'
+  if(state==='off')return 'GPS, compass and tilt off for mapping. '+(lab?'Enable location and compass on the phone.':'Visual mapping can still run.')
+  const {gps,direction,tilt}=state
+  const parts=[labels.gps[gps],labels.direction[direction],labels.tilt[tilt]]
+  const tips=[]
+  if(gps==='blocked')tips.push('Allow location for this site in phone settings.')
+  if(['coarse','poor','missing','timeout','stale'].includes(gps))
+    tips.push('Check Location Services and precise location on the phone.')
+  if(direction==='vertical')tips.push('Angle the back camera a little more forward.')
+  if(tilt==='blocked')tips.push('Allow motion and orientation for this site.')
+  else if(direction==='weak')tips.push('Keep the phone away from magnets.')
+  else if(direction==='missing' || tilt==='missing' || tilt==='stale' || direction==='stale')
+    tips.push('Check motion access and keep the camera page visible.')
+  if(gps==='blocked' || tilt==='blocked')tips.push('Toggle the map setting on the camera device to retry.')
+  if(direction==='ready' && !sample.fix)tips.push('Saving direction needs a location fix.')
+  return [parts.join(' · ')+'.',...tips].join(' ')
+}
+
+export function sensorNumbers(sample){
+  const values=[]
+  if(sample?.fix)values.push('Location ±'+Math.ceil(sample.fix.accuracy)+' m')
+  const heading=sample?.heading??sample?.fix?.heading
+  if(Number.isFinite(heading))values.push('Direction '+Math.round(heading)%360+'°')
+  if(Number.isFinite(sample?.tilt)){
+    const deg=Math.round(sample.tilt)
+    values.push(deg?'Tilt '+Math.abs(deg)+'° '+(deg>0?'down':'up'):'Level')
+  }
+  return values.join(' · ')
 }
