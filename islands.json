@@ -2,13 +2,13 @@
   "schema": "sbs.islands/1",
   "repository": "efrgdgr0024345/sight-by-sound",
   "rules": "docs/INTERFACES.md",
-  "website": ["app.js", "pair-log.js", "assets/peerjs-1-5-5.js", "handheld.js", "index.html", "lab-map.js", "live-map.js", "world-store.js", "motion.js", "point-map.html", "point-map.js", "point-view.js", "public.php", "reconstruction.js", "review-zip.js", "reviews.php", "room-map.js", "world-map.js", "xr-survey.js"],
+  "website": ["world-layout.js", "world-worker.js", "map-location.js", "app.js", "pair-log.js", "assets/peerjs-1-5-5.js", "handheld.js", "index.html", "lab-map.js", "live-map.js", "world-store.js", "motion.js", "point-map.html", "point-map.js", "point-view.js", "public.php", "reconstruction.js", "review-zip.js", "reviews.php", "room-map.js", "world-map.js", "xr-survey.js"],
   "islands": {
     "runtime": {
       "files": ["index.html", "app.js", "test_camera_recovery.py"],
       "entry": "app.js start, stop, checkBuild and draw. index.html owns the controls and fallback audio.",
       "consult": "Routes, permissions, camera ownership, interruption, optional module loading or build identity.",
-      "uses": ["tracking", "tapping", "pairing", "studio", "rooms", "points", "lab-map"],
+      "uses": ["tracking", "tapping", "pairing", "studio", "rooms", "points", "lab-map", "world-layout"],
       "rule": "Release tracks on stop. A missing optional feature must leave core tests usable."
     },
     "tracking": {
@@ -29,7 +29,7 @@
       "files": ["app.js", "assets/peerjs-1-5-5.js", "test_pair.py", "test_pair_start.py"],
       "entry": "setupLink, attachTracking, phoneDisplay and phoneRecorder",
       "consult": "Peer identity, verification, video transport, remote control, marker or overlay messages.",
-      "uses": ["tracking", "studio", "pair-logs"],
+      "uses": ["tracking", "studio", "pair-logs", "world-layout"],
       "rule": "Keep video disabled until confirmation. Drop stale overlays. Never send maps on tracking-v1."
     },
     "studio": {
@@ -95,8 +95,15 @@
       "uses": ["tracking", "reconstruction", "points", "live-map"],
       "rule": "Keep one aligned frame in flight. Never feed estimated locations into warning or room history."
     },
+    "world-layout": {
+      "files": ["world-layout.js", "world-worker.js", "map-location.js", "test_layout.mjs", "test_world_view.py", "docs/WORLD_LAYOUT.md"],
+      "entry": "register, components, combine, observeLocation and world-worker.js. See docs/WORLD_LAYOUT.md.",
+      "consult": "Visual joins, local world continuity, sensor permissions, location, compass or camera origins.",
+      "uses": ["live-map", "reconstruction"],
+      "rule": "Only geometric agreement can align visual regions. Location fixes stay private and never define scale."
+    },
     "live-map": {
-      "files": ["live-map.js", "world-store.js", "test_live_map.py", "test_map.py", "docs/RECONSTRUCTION.md"],
+      "files": ["live-map.js", "world-store.js", "map-location.js", "test_live_map.py", "test_map.py", "docs/RECONSTRUCTION.md"],
       "entry": "publisher and subscribe for sbs.live/1, visit, areas and savedArea for local persistence",
       "consult": "Viewer discovery, feed visibility, retained geometry, matching checkpoints or recovery across visits.",
       "uses": ["reconstruction"],
@@ -106,7 +113,7 @@
       "files": ["point-map.html", "point-map.js", "point-view.js", "docs/POINTS.md", "test_points.mjs", "test_points.py"],
       "entry": "point-map.html, roomPoints, openMaps and readPoints. Contract sbs.points/1.",
       "consult": "Point snapshots, frame identity, display, file exchange, scan storage or provenance.",
-      "uses": ["world", "rooms", "handheld", "reconstruction", "iphone", "live-map"],
+      "uses": ["world", "rooms", "handheld", "reconstruction", "iphone", "live-map", "world-layout"],
       "rule": "Preserve unknown heights, isolate scans by frame, never infer missing geometry or drive warnings."
     },
     "handheld": {

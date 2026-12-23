@@ -8,7 +8,11 @@ See [Project rules 1.2](PROJECT_RULES.md) for the agreed design and release crit
 
 ## Automatic live mapping
 
-Lower device volume first. Choose **Start camera**, or confirm **Share video** on a paired phone. The analysis browser starts warning taps and mapping together. Hold the phone naturally. Open **Point map** in the same browser to watch the map grow. The viewer can join before or during a session and needs no camera permission. Use **Saved maps & scans** to browse without interrupting the feed.
+Lower device volume first. Choose **Start camera**, or confirm **Share video** on a paired phone. The analysis browser starts warning taps and mapping together. Hold the phone naturally. Open **Point map** in the same browser to watch the map grow. The viewer can join before or during a session and needs no camera permission. Use **Browse world & scans** to inspect the saved map without interrupting the feed.
+
+**World map** brings earlier saves together in the same browser. It merges overlapping views when enough landmarks agree. Revisit familiar corners to help connect gaps. Unmatched views remain visible in the overview. Only matched geometry shares a 3D frame.
+
+For approximate placement, select **Use location and compass for the world map** on the camera device before starting or sharing. The phone can send these readings to the verified laptop. The analysis browser saves the fixes locally. The inset shows camera locations with uncertainty circles and heading arrows where available. The top view uses approximate north when a bearing is known. Indoor location can be wrong by many metres. See [world map behaviour and privacy](docs/WORLD_LAYOUT.md).
 
 Choose **Object boxes** for labels. Open **Map controls** for a processed overlay. In the laptop lab, **Open photo** estimates a single image. For a saved clip, choose **Start mapping** before **Reanalyse video**. Photos and replays stay separate from live areas.
 
@@ -20,7 +24,7 @@ The processed preview draws matched map points on the image used to calculate th
 
 The map uses relative units (u). A likely cup near a table may produce a conditional span estimate using an assumed cup height range. Object identity, table contact and true dimensions remain uncertain. The estimate never changes the tap logic. Keep tests supervised and seated.
 
-Live mapping saves points and visual feature descriptors locally in this browser. The next feed tests up to four recent areas with similar image proportions. A unique match with enough geometric evidence can refine an area. Uncertain joins stay separate. The viewer keeps the previous geometry during reconnection. After prolonged tracking loss, a pair of consistent new views can open another area. The area ID changes and **Saved maps & scans** still lists earlier areas. **Reset view** changes only the viewing angle and zoom. False matches, duplicate areas and drift remain possible.
+Live mapping saves points and visual feature descriptors locally in this browser. The next feed tests up to four recent areas with similar image proportions. A unique match with enough geometric evidence can refine an area. Uncertain joins stay separate. The viewer keeps the previous geometry during reconnection. After prolonged tracking loss, a pair of consistent new views can open another area. The area ID changes and **World map** keeps the earlier observations. **Reset view** changes only the viewing angle and zoom. False matches, duplicate areas and drift remain possible.
 
 **Pause updates** keeps the current tracker. **Stop mapping** releases workers and keeps saved areas. **Download estimate** exports the current tracking snapshot without matching descriptors. Maps stay out of review ZIPs. Anyone with access to the browser profile or same-origin scripts may be able to read sensitive layout data. Clearing site data, private mode, quota or browser eviction can cause loss. There is no server backup. See [mapping contracts](docs/RECONSTRUCTION.md).
 

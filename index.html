@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-build="31">
+<html lang="en" data-build="32">
 <meta charset="utf-8">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -279,14 +279,14 @@ body.expanded{overflow:hidden}
 </style>
 <main>
 <header><a class="projectTab" href="./public.php">Project</a><span>◖))) Sight by Sound</span><small>SHOKZ S661</small></header>
-<div id="release"><span id="version" role="status">Build 31 · Loading…</span><a id="reload" href="./index.html?v=31">Reload latest</a></div>
+<div id="release"><span id="version" role="status">Build 32 · Loading…</span><a id="reload" href="./index.html?v=32">Reload latest</a></div>
 <nav id="links" aria-label="Setup">
-<a href="./index.html?v=31">Single device</a>
-<a href="./index.html?laboratory&amp;v=31">Laptop lab</a>
-<a href="./index.html?camera&amp;v=31">Phone camera</a>
-<a id="adminTab" href="./index.html?laboratory&amp;admin&amp;v=31">Admin</a>
+<a href="./index.html?v=32">Single device</a>
+<a href="./index.html?laboratory&amp;v=32">Laptop lab</a>
+<a href="./index.html?camera&amp;v=32">Phone camera</a>
+<a id="adminTab" href="./index.html?laboratory&amp;admin&amp;v=32">Admin</a>
 <a id="surveyLink" href="#roomMap" hidden>Room map</a>
-<a id="pointLink" href="./point-map.html?v=31" target="_blank" rel="noopener">Point map ↗</a>
+<a id="pointLink" href="./point-map.html?v=32" target="_blank" rel="noopener">Point map ↗</a>
 </nav>
 <section id="library" hidden aria-labelledby="libraryTitle">
 <div class="row"><h2 id="libraryTitle" tabindex="-1">Site admin</h2><button id="closeLibrary">Close</button></div>
@@ -428,7 +428,7 @@ body.expanded{overflow:hidden}
 </div>
 <details id="scenePanel" hidden>
 <summary>Live point map · Automatic</summary>
-<p>A live camera builds the map automatically. Open Point map in this browser to watch. The model downloads here and processes images locally. Points and visual feature descriptors are saved on this browser so a familiar view can extend an area. Unmatched views stay separate. Browser data loss can remove saved areas.</p>
+<p>A live camera builds the map automatically. Open Point map in this browser to watch. The model downloads here and processes images locally. This browser saves points and visual features. The world map joins overlapping views and shows unplaced sections in the overview. Clearing browser data can remove the map.</p>
 <div class="mapLine">
 <button id="mapStart">Start mapping</button>
 <button id="mapPhoto">Open photo</button><input hidden id="mapImage" type="hidden" accept="image/jpeg,image/png,image/webp">
@@ -474,7 +474,7 @@ body.expanded{overflow:hidden}
 <p id="surveyTotal"></p>
 <p id="surveyStatus" role="status"></p>
 </details>
-<p><a id="viewPoints" target="_blank" rel="noopener" href="./point-map.html?v=31">Open this room’s 3D point map in a new tab ↗</a></p>
+<p><a id="viewPoints" target="_blank" rel="noopener" href="./point-map.html?v=32">Open this room’s 3D point map in a new tab ↗</a></p>
 <div class="planGrid">
 <div>
 <h3 id="planTitle">Floor plan</h3>
@@ -587,6 +587,11 @@ body.expanded{overflow:hidden}
 <div id="zones" aria-hidden="true">
 <div class="zone"><i></i>Left</div><div class="zone"><i></i>Centre</div><div class="zone"><i></i>Right</div>
 </div></div></div>
+<div id="placeOption" hidden>
+<label class="toggle"><input type="checkbox" autocomplete="off" id="placeWorld" aria-describedby="placeNote"> Use location and compass for the world map</label>
+<p class="note" id="placeNote">Optional. The analysis browser saves approximate camera locations locally. When sharing video, your verified laptop receives these readings too.</p>
+<span id="placeStatus" role="status"></span>
+</div>
 <div class="row" id="controls"><button id="camera">Start camera</button><button id="expand" disabled>Full screen</button><button id="stop">Stop</button></div>
 <div id="key"><span>Still</span><span>Moving</span><span>Approach</span></div>
 </div>
@@ -853,7 +858,7 @@ if(new URLSearchParams(location.search).has('review')){
   window.addEventListener('pagehide',stopFile)
   window.addEventListener('error',e=>{
     if(e.target===get('appModule')){
-      get('version').textContent='Build 31 · Code failed to load'
+      get('version').textContent='Build 32 · Code failed to load'
       trace('App module failed',{},new Error('Check network and JavaScript module loading'))
       get('status').textContent='Camera controls failed to load. Reload the page or try the file test.'
     }
@@ -863,6 +868,6 @@ if(new URLSearchParams(location.search).has('review')){
   get('downloadFile').href=URL.createObjectURL(tapFile())
 })()
 </script>
-<script defer src="./pair-log.js?v=31"></script>
-<script id="appModule" type="module" src="./app.js?v=31"></script>
+<script defer src="./pair-log.js?v=32"></script>
+<script id="appModule" type="module" src="./app.js?v=32"></script>
 </html>

@@ -1,11 +1,11 @@
 {
   "schema": "sbs.release/1",
-  "build": 31,
+  "build": 32,
   "files": [
     {
       "path": "app.js",
-      "bytes": 104855,
-      "sha256": "b0499bb132e8a6da8abe7bf0205cbf488f442cc9cc3726c7d2c889b82b500f5a"
+      "bytes": 106549,
+      "sha256": "cb26bb8d052f4938528861470bffea15291b85c51029d51c1d2b582ac87cac3b"
     },
     {
       "path": "assets/peerjs-1-5-5.js",
@@ -19,13 +19,13 @@
     },
     {
       "path": "index.html",
-      "bytes": 53458,
-      "sha256": "54ca9a78068e930205ae8af1c475e690d47b22b9f5832e47172aaa0fd37d595f"
+      "bytes": 53877,
+      "sha256": "9983fa46e8141a01d5aff64418e774e1c0d1a0d1c9376abf80c421139efebfd8"
     },
     {
       "path": "lab-map.js",
-      "bytes": 15471,
-      "sha256": "c287abfdb900b6e61277a9778431fffcc0a4428431c630ad60bbfa468d96250b"
+      "bytes": 15534,
+      "sha256": "977580cac5242c4e3966c519237a039411c899b70b8aa207173862a1f6edab0c"
     },
     {
       "path": "live-map.js",
@@ -33,9 +33,14 @@
       "sha256": "1bf7c238493991474f8f0e0ec0115de45da04a1e365eda57086166fc32428a82"
     },
     {
+      "path": "map-location.js",
+      "bytes": 3085,
+      "sha256": "e8457be7915951867ef7f737d0284069052c2542030abced033b90c498564d6d"
+    },
+    {
       "path": "motion.js",
       "bytes": 14921,
-      "sha256": "230f2fa10376e4ec825e12fb53d238fff2cd4b5385032182e8eff05641ea2ab2"
+      "sha256": "812e738bff60ef514174d00dfff2736fc8782058db2985e26ce5b91c7df7d789"
     },
     {
       "path": "pair-log.js",
@@ -44,18 +49,18 @@
     },
     {
       "path": "point-map.html",
-      "bytes": 10784,
-      "sha256": "d2f0b9253dc0ba92a8cb9cc35386d3ab665ff1485d359ccd061eb0a908aed563"
+      "bytes": 12211,
+      "sha256": "5122094b3c424cb544fdf1d9cd3e64c0225a6192b3791b8c3639407f59684288"
     },
     {
       "path": "point-map.js",
-      "bytes": 6751,
-      "sha256": "7401e654dd331cbad535043b7d1b9f105bc9522e36c6f05835cc3708f66e07e6"
+      "bytes": 6829,
+      "sha256": "729b6cc7212e02457f055731614b3460114eb12cb79fba07700e3168c32452e5"
     },
     {
       "path": "point-view.js",
-      "bytes": 27618,
-      "sha256": "006f61fab93bda20f3366bef3c1feebffabebed53d8868d4b18dea6573832dc5"
+      "bytes": 32242,
+      "sha256": "9e4840cf693548415b5fa6217477cf406566473e1a62fadb844a9e7dd421f463"
     },
     {
       "path": "public.php",
@@ -80,7 +85,12 @@
     {
       "path": "room-map.js",
       "bytes": 16389,
-      "sha256": "ef6342bc8817c8d185bebf67a14dde80875150c920dbaf5f4accbfbf278bbc7b"
+      "sha256": "0250e50420bfcd797a11a4085169d64462a8835e29020864177501ff5dcce835"
+    },
+    {
+      "path": "world-layout.js",
+      "bytes": 8565,
+      "sha256": "eb04d79d9fb2cde9752ff15f171c6b3f7db994b7ed7c53b442a549259168fdc7"
     },
     {
       "path": "world-map.js",
@@ -89,13 +99,18 @@
     },
     {
       "path": "world-store.js",
-      "bytes": 4010,
-      "sha256": "5dda16b4bc9440b5ddd4ba0b1babf2324f596b3c038513a0d6dc953510016684"
+      "bytes": 5881,
+      "sha256": "fa38d073da427d4ca635dcc1f15377f55200ae63a2dfc00048b3ce18dd9fb5d7"
+    },
+    {
+      "path": "world-worker.js",
+      "bytes": 4052,
+      "sha256": "de5acc315431b3b1c34cf7bc8f7969ac1b0f42098e3e684bb91212acb36c895c"
     },
     {
       "path": "xr-survey.js",
       "bytes": 7612,
-      "sha256": "13e479ce102f84925427058b3862f3c9c2a2e9e3b6a8b4a86bf4169af0f08f63"
+      "sha256": "325d54ac012e0d4c63495e00731e4511b054527d854c56c047804de7b50e8f03"
     }
   ]
 }

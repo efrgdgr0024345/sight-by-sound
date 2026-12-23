@@ -126,6 +126,12 @@ Replaying previously sampled public video through the live mapper accepted 56/61
 
 A desk sometimes passed the geometric floor test. Rejecting planes close to recently detected desktop objects removed these candidates on the desk and XYZ fixtures. The retreat clip retained a possible floor in 7/22 samples. Neither the floor nor the spacing has been validated against physical distances. A blank grid or missing point never indicates a clear route.
 
+## Build 32 world map joins
+
+Seven independent observations from the public hallway, retreat and XYZ recordings produced four visual joins. The three unrelated scenes remained separate in the overview. A synthetic bridge connected two previously unaligned regions after another observation arrived. Reopening the viewer preserved the links and original geometry. Brief fast desk samples lacked enough consistent matches. These checks demonstrate association, not real-world positioning accuracy.
+
+A paired Firefox test used a recorded hallway feed and a simulated location. The watch began after confirmation and stopped when disabled. The laptop saved the fix locally. The exported diagnostic session excluded the location. Actual phone GPS, compass and indoor accuracy remain unverified.
+
 ## Reproduce the test
 
 The [replay script](test_video.py) uses Chromium and Python Playwright. It holds the opening frame during model loading, then plays the selected segment at normal speed through a canvas camera stream. The deployed detector and tapping code run unchanged. The script observes the overlay statistics and Web Audio starts. It does not measure Bluetooth latency. Use public footage on a trusted page only.

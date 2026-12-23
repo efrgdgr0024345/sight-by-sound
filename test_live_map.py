@@ -103,18 +103,18 @@ with sync_playwright() as pw:
     page.wait_for_function("worldStorage.textContent.includes('Saved on this browser')")
     print(page.inner_text('#worldStorage'))
     late.click('#liveToggle')
-    late.wait_for_function("mode.textContent.includes('Saved world area')")
+    late.wait_for_function("mode.textContent.includes('World map · relative units')")
     assert late.is_hidden('#delete') and 'points' in late.inner_text('#count')
     late.close()
     page.evaluate('hideTest(true)')
     page.wait_for_function("!document.querySelector('#field video').srcObject")
     saved=context.new_page()
     saved.goto(args.url+'point-map.html')
-    saved.wait_for_function("mode.textContent.includes('Saved world area')")
+    saved.wait_for_function("mode.textContent.includes('World map · relative units')")
     print('Reopened',saved.inner_text('#room'))
     assert 'points' in saved.inner_text('#count')
     # Storage denial must keep the current scene usable and leave saved IDs intact.
-    before=saved.locator('#room option[value^=area]').all_text_contents()
+    before=saved.locator('#room option[value=world]').all_text_contents()
     assert before
     failure=saved.evaluate('''async()=>{
       const blocked=await import('./world-store.js?blocked')
@@ -127,8 +127,8 @@ with sync_playwright() as pw:
     }''')
     assert 'temporary' in failure[0] and failure[1]==[]
     saved.reload()
-    saved.wait_for_function("mode.textContent.includes('Saved world area')")
-    assert saved.locator('#room option[value^=area]').all_text_contents()==before
+    saved.wait_for_function("mode.textContent.includes('World map · relative units')")
+    assert saved.locator('#room option[value=world]').all_text_contents()==before
     # Drive the public channel with deterministic geometry across a tracking
     # interruption, a feed restart, and a separate coordinate frame.
     host=context.new_page()

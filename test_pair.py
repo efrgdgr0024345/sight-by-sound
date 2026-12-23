@@ -13,6 +13,7 @@ from playwright.sync_api import sync_playwright
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('url')
 parser.add_argument('clip', type=Path)
+parser.add_argument('--map-location',action='store_true',help='Simulate an explicitly enabled phone location')
 parser.add_argument('--objects', action='store_true')
 parser.add_argument('--controls',action='store_true',help='Exercise mixed recording controls and disconnect recovery')
 parser.add_argument('--save-review', type=Path, help='Keep the review ZIP in a private location')
@@ -106,6 +107,21 @@ with sync_playwright() as pw:
         return window.feed=c.captureStream(15)
       }
     }""",args.frame_check)
+    if args.map_location:
+        phone.evaluate('''()=>{
+          window.watches=0
+          Object.defineProperty(navigator,'geolocation',{value:{
+            watchPosition(fn){
+              watches++
+              const fix=()=>fn({coords:{latitude:0.0123456,longitude:0.002,accuracy:4},timestamp:Date.now()})
+              fix()
+              return setInterval(fix,1000)
+            },
+            clearWatch(id){clearInterval(id);watches--}
+          }})
+        }''')
+        assert not phone.is_checked('#placeWorld')
+        phone.check('#placeWorld')
     phone.fill('#joinCode', '12')
     phone.click('#pairButton')
     assert 'three digits' in phone.inner_text('#linkState')
@@ -146,6 +162,8 @@ with sync_playwright() as pw:
       }).observe(document.querySelector('#phoneZones'),{attributes:true,subtree:true})
     }""")
     laptop.select_option('#mode', 'objects' if args.objects else 'motion')
+    if args.map_location:
+        assert phone.evaluate('watches')==0
     phone.click('#sendVideo')
     laptop.wait_for_function("document.querySelector('#preview').videoWidth>0")
     assert laptop.evaluate("!document.querySelector('#preview').srcObject.getAudioTracks().length")
@@ -242,7 +260,18 @@ with sync_playwright() as pw:
         with zipfile.ZipFile(event.value.path()) as archive:
             assert archive.testzip() is None
             return {n:json.loads(archive.read(n)) if n.endswith('.json') else archive.read(n) for n in archive.namelist()}
+    if args.map_location:
+        assert phone.evaluate('watches')==1
+        laptop.wait_for_function('''async()=>{
+          const db=await import('./world-store.js')
+          return (await db.areas()).some(a=>a.location?.lat===.0123456)
+        }''',timeout=40000)
+        phone.uncheck('#placeWorld')
+        assert phone.evaluate('watches')==0
     live = export()
+    if args.map_location:
+        assert '0.0123456' not in json.dumps(live) and 'mapFix' not in json.dumps(live)
+        print('Verified phone location, opt-out and recording isolation')
     assert set(live)=={'tracking.json','tapping.json','performance.json','errors.json','session.json'}
     assert any(s['network'] for s in live['performance.json'])
     assert any(s['videoMs'] is not None for s in live['tracking.json'])
