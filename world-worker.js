@@ -1,7 +1,7 @@
 // Build a single non-destructive view of the local world, including pre-32
 // saves. Only geometry and relative pin offsets leave this worker.
-import {areas,checkpoint,savedArea,pageSize,joins,rememberJoin} from './world-store.js?v=33'
-import {register,components,position,offset,orient} from './world-layout.js?v=33'
+import {areas,checkpoint,savedArea,pageSize,joins,rememberJoin} from './world-store.js?v=34'
+import {register,components,position,offset,orient} from './world-layout.js?v=34'
 const cache=new Map()
 const key=(a,b)=>JSON.stringify([a,b])
 const rank=p=>Math.imul(p.id,2654435761)>>>0
@@ -27,10 +27,12 @@ function overlap(a,b){
 }
 async function features(id){
   const seed=await checkpoint(id)
-  return [...(seed?.landmarks??[]),...(seed?.anchors??[])]
+  return [...(seed?.landmarks??[]),...(seed?.anchors??[])].filter(l=>!l.pending)
 }
-async function build(){
-  const list=await areas(),changed=[]
+async function build(epoch){
+  const list=await areas(epoch),changed=[]
+  const active=new Set(list.map(a=>a.id))
+  for(const id of cache.keys())if(!active.has(id))cache.delete(id)
   if(!list.length)return {groups:[],total:0}
   const limit=Math.max(40,Math.floor(18000/list.length))
   const links=new Map((await joins()).map(edge=>[key(edge.from,edge.to),edge]))
@@ -89,7 +91,7 @@ async function build(){
   })
   return {groups:groups.sort((a,b)=>b.updated-a.updated),total:list.reduce((n,a)=>n+a.count,0)}
 }
-self.onmessage=async()=>{
-  try{self.postMessage(await build())}
+self.onmessage=async({data})=>{
+  try{self.postMessage(await build(data.epoch))}
   catch{cache.clear();self.postMessage({error:true})}
 }

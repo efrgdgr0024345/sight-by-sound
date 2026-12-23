@@ -1,5 +1,5 @@
-import {combine} from './world-layout.js?v=33'
-import {floorSpacing,readEstimate,openMaps,readPoints,roomPoints,sources} from './point-map.js?v=33'
+import {combine} from './world-layout.js?v=34'
+import {mostlyPlanar,floorSpacing,readEstimate,openMaps,readPoints,roomPoints,sources} from './point-map.js?v=34'
 
 const $=id=>document.getElementById(id)
 const canvas=$('plot'),ctx=canvas.getContext('2d')
@@ -13,8 +13,9 @@ const palette={
   floor:['Floor estimates','#b6a1ff'],manual:['Manual plan','#e0ee9b']
 }
 let following=false,liveStream,liveRun,liveArea,liveSeq=0,history=new Map()
-const world=import('./world-store.js?v=33').catch(()=>null)
+const world=import('./world-store.js?v=34').catch(()=>null)
 let map,visible=[],hits=[],selected=0,view,zoom=1,bounds,yaw=32,pitch=30
+let epoch=0,handled=0
 let rooms=[],scans=[],previews=[],volatile,loading=0,example=false
 const layers=new Map()
 const fmt=n=>Number(n.toFixed(2))+(isEstimate(map)?' u':' m')
@@ -209,7 +210,7 @@ function filter(keep){
   $('floorStatus').textContent=map.floor?'Purple grid · Estimated floor from '+map.floor.views+' frames. Spacing in relative units, not metres.':'Floor unknown · Grid follows the first camera view.'
   $('flatHint').hidden=!map.points.some(p=>p.height===null)
   $('empty').hidden=!!visible.length
-  $('empty').textContent=map.points.length?'No matching points. Check layers or search.':'No measured points in this room yet.'
+  $('empty').textContent=map.points.length?'No matching points. Check layers or search.':isEstimate(map)?'No depth estimates yet.':'No measured points in this room yet.'
   inspect(before?Math.max(0,visible.findIndex(p=>p.region===before.region && p.source===before.source && p.id===before.id)):0)
 }
 function all(){
@@ -302,7 +303,15 @@ async function load(preferred){
     rooms=data
   }catch{rooms=[];warning='Cannot read local rooms.'}
   let ids=[],areas=[],storage=await world
-  try{if(storage)areas=await storage.areas()}catch{warning+=' Saved world areas unavailable.'}
+  try{
+    if(storage){
+      const data=await storage.library()
+      if(token!==loading)return
+      epoch=data.epoch
+      areas=data.list
+      $('worldActions').hidden=false
+    }
+  }catch{warning+=' Saved world areas unavailable.'}
   try{ids=await store()}catch{warning+=' Scan storage unavailable.'}
   if(token!==loading)return
   scans=ids.reverse()
@@ -310,7 +319,16 @@ async function load(preferred){
   const add=(text,id)=>pick.add(new Option(text,id))
   if(volatile)add('Unsaved scan','volatile')
   previews.forEach((m,i)=>add('File · '+(m.room?.name??m.name),'file'+i))
-  if(areas.length)add('World map','world')
+  if(areas.length || epoch){
+    add(areas.some(a=>(a.epoch??0)===epoch)?'World map':'World map · Empty','world')
+    const seen=new Set([epoch])
+    for(const a of areas){
+      const n=a.epoch??0
+      if(seen.has(n))continue
+      seen.add(n)
+      add('Archived world '+(n+1)+' · '+new Date(a.updated).toLocaleString(),'archive'+n)
+    }
+  }
   rooms.forEach((r,i)=>add(r.name,'room'+i))
   scans.forEach(id=>add('Handheld scan '+id,'scan'+id))
   if(!pick.length)add('No saved maps','')
@@ -336,15 +354,17 @@ async function choose(){
   $('prev').disabled=$('next').disabled=true
   $('scope').hidden=true
   for(const layer of layers.values())layer.row.hidden=true
-  $('flatHint').hidden=true
+  $('depthHint').hidden=$('flatHint').hidden=true
   $('floorStatus').hidden=true
   map=null;visible=[];reset()
   $('empty').hidden=false
   $('empty').textContent=id?'Loading points…':'No saved points yet. Start a handheld scan, open a survey file or add a room in the editor.'
   try{
-    if(id==='world'){
-      await refreshWorld()
-      if(token===loading)showWorld()
+    if(id==='world' || id.startsWith('archive')){
+      const result=await refreshWorld(id==='world'?undefined:Number(id.slice(7)))
+      if(token!==loading)return
+      if(result.groups.length)showWorld()
+      else $('empty').textContent='Empty world. Start or resume live mapping to add points.'
       return
     }
     const data=scan?await store(t=>t.get(idx)):file?previews[idx]:id==='volatile'?volatile:
@@ -437,9 +457,21 @@ window.addEventListener('storage',event=>{
   if(!following && !embedded && (event.key===key || event.key===null))load($('room').value)
 })
 const initial=location.hash.match(/^#room=(\d+)$/)
-function showEstimate(data,local=false){
+function depthStatus(scene){
+  const hint=$('depthHint')
+  const state={loading:'Depth model loading.',weak:'Little depth contrast in this frame.',
+    unavailable:'Depth model unavailable. Retrying automatically.'}
+  const reason=scene?.depth===false?(state[scene.depthState]??'No model depth for this view.'):''
+  const thin=mostlyPlanar(map.points)
+  const message=[reason,thin?'Most features lie on one thin surface.':'',
+    reason || thin?'For more depth, capture overlapping views from different positions. Turning in place is insufficient.':''].filter(Boolean).join(' ')
+  if(message!==hint.textContent)hint.textContent=message
+  hint.hidden=!message
+}
+function showEstimate(data,local=false,scene=data){
   const first=!isEstimate(map)
   map=readEstimate(data,local?30000:1100)
+  depthStatus(scene)
   const next=extents(map)
   if(first || !bounds)bounds=next
   else for(const k of Object.keys(next))bounds[k]=(k.endsWith('0')?Math.min:Math.max)(bounds[k],next[k])
@@ -452,21 +484,34 @@ function showEstimate(data,local=false){
 }
 // The worker can be shared across refreshes without copying image descriptors
 // into UI messages. A failed background update leaves the last view intact.
-let atlas,worker,inFlight,lastRead=0,paintLive,focusRegion
-function refreshWorld(){
+let atlas,worker,inFlight,lastRead=0,paintLive,focusRegion,readingEpoch,cancelRead
+function invalidateWorld(){
+  worker?.terminate()
+  worker=null
+  cancelRead?.(Error('World changed'))
+  cancelRead=inFlight=atlas=null
+  lastRead=0
+}
+function refreshWorld(target){
+  if(readingEpoch!==target){
+    invalidateWorld()
+    readingEpoch=target
+  }
   if(inFlight)return inFlight
   lastRead=Date.now()
-  inFlight=new Promise((resolve,reject)=>{
-    worker??=new Worker(new URL('./world-worker.js?v=33',import.meta.url),{type:'module'})
+  const request=new Promise((resolve,reject)=>{
+    cancelRead=reject
+    worker??=new Worker(new URL('./world-worker.js?v=34',import.meta.url),{type:'module'})
     worker.onerror=()=>{worker.terminate();worker=null;reject(Error('World worker unavailable'))}
     worker.onmessage=({data})=>{
       if(data.error)return reject(Error('World storage unavailable'))
       atlas=data
       resolve(data)
     }
-    worker.postMessage('refresh')
-  }).finally(()=>{inFlight=null})
-  return inFlight
+    worker.postMessage({epoch:target})
+  }).finally(()=>{if(inFlight===request)cancelRead=inFlight=null})
+  inFlight=request
+  return request
 }
 const contains=(group,id)=>group.parts.some(p=>p.id===id)
 function gpsPlot(pins){
@@ -547,7 +592,7 @@ function showWorld(){
   bounds=null
   showEstimate(combine(group),true)
   overview(group)
-  $('mode').textContent='World map · relative units'
+  $('mode').textContent=($('room').value.startsWith('archive')?'Archived world':'World map')+' · relative units'
   $('notice').textContent='Saved geometry · Camera position unknown. Distances within the point cloud use relative units.'
   $('roomSize').textContent='Saved in this browser. Matched points are combined. Large maps show a sample.'
 }
@@ -556,6 +601,7 @@ function showWorld(){
 // keeps older parts visible instead of dropping a whole section at once.
 let frameKey,previousArea
 function showFrame(scene,key){
+  if(readingEpoch!==undefined){invalidateWorld();readingEpoch=undefined}
   const current=readEstimate(scene)
   const changed=frameKey!==key
   if(changed){
@@ -580,7 +626,7 @@ function showFrame(scene,key){
     for(const p of current.points)points.set(p.source+p.id,p)
     const active={...current,points:[...points.values()]}
     const group=persistent && atlas?.groups.find(g=>contains(g,key))
-    showEstimate(group?combine(group,active,key):active,true)
+    showEstimate(group?combine(group,active,key):active,true,scene)
     if(changed && !group)$('worldPanel').hidden=true
   }
   paintLive=paint
@@ -596,6 +642,40 @@ function showFrame(scene,key){
     }).catch(()=>report('World overview unavailable. Live mapping continues.'))
   }
 }
+function worldChanged({action,epoch:next}){
+  if(!Number.isSafeInteger(next) || next<=handled || next<epoch || !['reset','delete'].includes(action))return
+  epoch=handled=next
+  invalidateWorld()
+  history.clear()
+  frameKey=previousArea=liveArea=liveRun=focusRegion=paintLive=null
+  $('regions').replaceChildren()
+  $('pins').width=0
+  $('worldTotal').textContent=$('worldHint').textContent=''
+  $('depthHint').hidden=true
+  $('worldPanel').hidden=true
+  $('worldResult').textContent=action==='reset'?'New world started. Previous points are in the Map list.':
+    'All local world maps deleted. Use Resume mapping on the camera or laptop to start again.'
+  if(following && action==='reset'){
+    map=null
+    following=false
+    onLive({state:'waiting'})
+  }else{
+    if(following)browse()
+    load('world')
+  }
+}
+async function manageWorld(action){
+  const storage=await world
+  if(!storage)return report('World storage unavailable.')
+  const question=action==='reset'?
+    'Start a fresh world map? The previous world stays in the Map list. Active mapping will restart.':
+    'Permanently delete ALL current and archived world maps in this browser, including points, matching data and saved locations? Live mapping will stop. Rooms, handheld scans and recordings stay. This cannot be undone.'
+  if(!confirm(question))return
+  $('newWorld').disabled=$('deleteWorld').disabled=true
+  try{worldChanged(await storage.changeWorld(action,epoch))}
+  catch{report('Could not change the world. Reload this page and try again.')}
+  finally{$('newWorld').disabled=$('deleteWorld').disabled=false}
+}
 if(embedded){
   document.body.classList.add('embedded')
   $('scope').hidden=true
@@ -604,8 +684,18 @@ if(embedded){
     try{showFrame(e.data,e.data.area??e.data.segment??'embedded')}catch{report('Could not display this estimate.')}
   })
 }else{
+  world.then(storage=>{
+    if(!storage)return
+    storage.watchWorld(worldChanged)
+    storage.library().then(data=>{
+      epoch=Math.max(epoch,data.epoch)
+      $('worldActions').hidden=false
+    }).catch(()=>{})
+  })
+  $('newWorld').onclick=()=>manageWorld('reset')
+  $('deleteWorld').onclick=()=>manageWorld('delete')
   load(initial?'room'+initial[1]:undefined)
-  if(!initial)import('./live-map.js?v=33').then(({subscribe})=>{
+  if(!initial)import('./live-map.js?v=34').then(({subscribe})=>{
     liveStream=subscribe(onLive)
     if(liveStream && location.hash.startsWith('#feed=') && !following){
       $('liveBar').hidden=false
@@ -645,6 +735,7 @@ $('liveToggle').onclick=()=>{
 }
 function onLive({state,run,scene}){
   if(!['waiting','loading','resuming','paused','stale','ended','frame'].includes(state))return
+  if(state==='frame' && (scene?.epoch??0)<epoch)return
   if(state==='frame' && (!isEstimate(scene) || scene.source!=='live' ||
       (scene.area!=null && typeof scene.area!=='string') || !Number.isSafeInteger(scene.seq) || (liveRun===run && scene.seq<=liveSeq)))return
   if(!following && state==='ended')return
@@ -663,7 +754,7 @@ function onLive({state,run,scene}){
     if(!continuing){
       liveArea=frameKey=previousArea=null
       $('worldPanel').hidden=true
-      $('floorStatus').hidden=true
+      $('depthHint').hidden=$('floorStatus').hidden=true
       $('scope').hidden=$('flatHint').hidden=$('notice').hidden=true
       for(const layer of layers.values())layer.row.hidden=true
       $('prev').disabled=$('next').disabled=$('save').disabled=true
@@ -685,11 +776,13 @@ function onLive({state,run,scene}){
     state=map.state
     const refined=map.points.filter(p=>p.source==='feature' && p.views>1).length
     $('liveStats').textContent='Frame '+liveSeq+' · '+scene.matched+' matches · '+refined+' refined points'+
+      (scene.depth?' · Relative depth':scene.pending?' · '+scene.pending+' waiting for depth':'')+
       (scene.area?' · World map':' · Temporary view')
     $('notice').textContent=(previousArea?'Area changed. Earlier views remain in the world map. ':'')+
       'Orange diamonds mark corners. Blue squares mark edges. Pink marks the camera. Amber labels are object estimates.'
   }else if(map){
     paintLive=null
+    depthStatus(null)
     map.points=map.points.filter(p=>p.source!=='camera')
     for(const p of map.points)if(p.source==='object')p.visible=false
     map.direction=null
@@ -705,7 +798,7 @@ function onLive({state,run,scene}){
 
 async function setup(){
   if(!await navigator.xr?.isSessionSupported('immersive-ar'))throw Error()
-  const {walk}=await import('./handheld.js?v=33')
+  const {walk}=await import('./handheld.js?v=34')
   $('support').textContent='Scan without warning taps. Use a sighted helper. AR is available. The browser must also offer depth or surface tracking. Depth samples the whole view. Sparse mode measures the centre cross only.'
   const button=$('scan')
   button.disabled=false

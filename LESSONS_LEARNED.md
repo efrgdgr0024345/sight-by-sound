@@ -155,3 +155,11 @@ Each tap entry contains the clip time in seconds, stereo pan (−1 left, 0 both,
 Compass and tilt can be checked even while location is missing. Keep numeric changes out of the live announcement so turning a phone does not cause continuous speech. A browser can confirm readings or permission errors. It cannot identify a powered-off physical sensor from silence.
 
 A Firefox pair used a recorded hallway clip and simulated location and orientation. Both screens detected the near-vertical lens and opt-out. Exported session logs contained neither coordinates nor sensor status. Chromium tested permission denial, retry, stale and coarse location, relative tilt without heading, unsupported APIs and stop. The 360 px test exposed long camera labels overflowing the screen. Wrap them. The existing synthetic left, centre and right tapping checks passed at 300 Hz. No approach thresholds changed. Physical phone sensor accuracy and VoiceOver and TalkBack behaviour remain unverified.
+
+## Build 34 · Thin point clouds and world controls
+
+A camera view can look flat edge-on. The old fallback also assigned every missing depth a value of one. Matching the same image after the depth model became available could leave those points on the original plane. Live world mapping now keeps unsupported positions in the tracker and revises matched seeds when depth arrives. Old features which are never matched again can still stay flat.
+
+Tests used a public TUM XYZ frame with the first two depth fields withheld, followed by eight observations of that same image with relative depth. The 10th to 90th percentile forward-depth span of features changed from 0.000 u in the previous implementation to 0.966 u. This measures spread, not accuracy. Hallway and Retreat clips also exercised changing views. In a separate browser run the first model request was deliberately blocked. The viewer showed the camera alone, then recovered automatically with 221 displayed points including the camera. Measurements against a real room and independent camera motion remain outstanding.
+
+The recorded Retreat feed exercised automatic restart on reset and confirmed deletion while the camera stayed active. An older writer could not restore deleted data in the updated build. Update all tabs before use. Camera analysis and the warning algorithm are unchanged.

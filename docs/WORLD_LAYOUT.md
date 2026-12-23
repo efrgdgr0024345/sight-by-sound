@@ -1,4 +1,4 @@
-# World map · Build 33
+# World map · Build 34
 
 The **World map** entry in Point map represents all the automatically saved visual observations from this browser profile and site directory. The storage still has independent local coordinate systems. A new observation can join several of them or improve an earlier fit. The overview shows disconnected sections together until the geometry supports a common frame. GPS and compass readings are optional. They cannot establish a metric scale for the points.
 
@@ -9,6 +9,14 @@ The **World map** entry in Point map represents all the automatically saved visu
 3. Match patches in both directions, reject non-unique matches and test triples for a proper rotation, positive uniform scale and translation. A join needs 16 distinct inliers, at least 65% agreement, two-dimensional spread and scale between 0.2 and 5. The residual threshold is the smaller of 0.09 destination units and 12% of median radius. Repeated identical environments or a poor depth model may still produce false matches. A sharp turn can leave no useful overlap.
 4. The worker stores accepted links as array keys in the existing anchors store, separate from string checkpoint keys. Keep the stronger support count or, on a tie, smaller relative error. Edges record region IDs, a transform, support, error and corresponding point IDs. The strongest links form a spanning forest. A connected set shares one coordinate frame. The viewer transforms positions, dimensions, directions and floor planes consistently. Matched features within 0.1 u of each other are averaged by view count. Live points override cached revisions by region, source and ID. Objects with the same label stay distinct. Revisiting a room can move earlier estimates. No source observations are deleted by alignment.
 5. The [viewer](../point-view.js) shows one World map plus any independent measured rooms, handheld scans or file previews. Counts in the overview refer to saved observations before merging. Choose a thumbnail to inspect an unconnected group. Return to the live feed via **Follow live map**. The worker communicates only within this browser. No descriptors enter viewer messages, the peer channel, logs or exports. Private IndexedDB storage is accessible to other scripts on the same origin and can be lost if site data is removed.
+
+## Reset and deletion
+
+The active world has a numeric epoch in the anchors store at key 0. Pre-34 data uses epoch zero. `library()` returns the epoch and all area metadata. `areas()` defaults to the active world. A specific epoch retrieves a saved archive. Candidate matching, viewer aggregation and the join graph are confined to one world. The unsaved tracker and renderer are cleared on a change.
+
+After confirmation, `changeWorld('reset', expectedEpoch)` increments the epoch and preserves older data. An active producer restarts on the same input. `changeWorld('delete', expectedEpoch)` clears all areas, point pages, checkpoints, links and location fixes in this site's local world database, then writes only the next epoch. A stale request aborts the transaction. The next epoch prevents late writes even for a new area ID. Link writes check both area records. Other databases and files are outside this action. There is no undo for deletion.
+
+A local BroadcastChannel named for the database announces the action and new epoch after commit. Storage events are a fallback when the channel is unavailable. The live frame field `epoch` lets viewers ignore older geometry. Load the current build in every tab before use. Old releases do not implement this protocol. Deletion stops active mapping without ending independent camera analysis. Resume in Map controls or restart the live feed.
 
 ## Optional location and direction
 

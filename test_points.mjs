@@ -71,3 +71,10 @@ test('measure stable raw points in one 3D frame and reject stale or interrupted 
   r.reset()
   assert.equal(r.mark(3540),null)
 })
+
+test('thin surfaces are detected independent of viewing angle, camera and outlier boxes',async()=>{
+  const {mostlyPlanar}=await import('./point-map.js')
+  const wall=Array.from({length:200},(_,i)=>({x:i%20,y:1+i%20,height:Math.floor(i/20),source:'feature'}))
+  assert.ok(mostlyPlanar([...wall,{source:'camera',y:100},{source:'object',y:50}]))
+  assert.ok(!mostlyPlanar(wall.map((p,i)=>({...p,y:3*Math.sin(i*137)}))))
+})
