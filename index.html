@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-build="38">
+<html lang="en" data-build="39">
 <meta charset="utf-8">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -285,14 +285,14 @@ body.expanded{overflow:hidden}
 </style>
 <main>
 <header><a class="projectTab" href="./public.php">Project</a><span>◖))) Sight by Sound</span><small>SHOKZ S661</small></header>
-<div id="release"><span id="version" role="status">Build 38 · Loading…</span><a id="reload" href="./index.html?v=38">Reload latest</a></div>
+<div id="release"><span id="version" role="status">Build 39 · Loading…</span><a id="reload" href="./index.html?v=39">Reload latest</a></div>
 <nav id="links" aria-label="Setup">
-<a href="./index.html?v=38">Single device</a>
-<a href="./index.html?laboratory&amp;v=38">Laptop lab</a>
-<a href="./index.html?camera&amp;v=38">Phone camera</a>
-<a id="adminTab" href="./index.html?laboratory&amp;admin&amp;v=38">Admin</a>
+<a href="./index.html?v=39">Single device</a>
+<a href="./index.html?laboratory&amp;v=39">Laptop lab</a>
+<a href="./index.html?camera&amp;v=39">Phone camera</a>
+<a id="adminTab" href="./index.html?laboratory&amp;admin&amp;v=39">Admin</a>
 <a id="surveyLink" href="#roomMap" hidden>Room map</a>
-<a id="pointLink" href="./point-map.html?v=38" target="_blank" rel="noopener">Point map ↗</a>
+<a id="pointLink" href="./point-map.html?v=39" target="_blank" rel="noopener">Point map ↗</a>
 </nav>
 <section id="library" hidden aria-labelledby="libraryTitle">
 <div class="row"><h2 id="libraryTitle" tabindex="-1">Site admin</h2><button id="closeLibrary">Close</button></div>
@@ -305,11 +305,11 @@ body.expanded{overflow:hidden}
 <div class="row"><strong>Signed in</strong><button id="adminRefresh">Refresh</button><button id="adminLogout">Sign out</button></div>
 <div id="savePanel" hidden>
 <h3>Current recording</h3>
-<p>Saves video, tracking overlays, impact markers, taps, diagnostics and your note. Your room map stays separate. Imported videos may contain audio or location data. Anyone with a link can view and download the recording for 7 days.</p>
+<p>Saves the video, the decision logs and the structure trail. Your room map stays separate. Imported videos may contain audio or location data. A shared link can be downloaded once. That download deletes the server copy. An unused link expires after 7 days.</p>
 <div class="row"><button id="savePrivate">Save privately</button><button id="saveAndShare" class="primary">Save &amp; create link</button></div>
 </div>
 <div id="shareResult" hidden>
-<label for="reviewURL">Anyone with this link can view or download this recording.</label>
+<label for="reviewURL">This link works once. The recording is deleted after it is downloaded.</label>
 <input id="reviewURL" readonly autocomplete="off">
 <div class="row"><span id="shareExpiry"></span><button id="copyReviewLink" class="primary">Copy link</button></div>
 </div>
@@ -480,7 +480,7 @@ body.expanded{overflow:hidden}
 <p id="surveyTotal"></p>
 <p id="surveyStatus" role="status"></p>
 </details>
-<p><a id="viewPoints" target="_blank" rel="noopener" href="./point-map.html?v=38">Open this room’s 3D point map in a new tab ↗</a></p>
+<p><a id="viewPoints" target="_blank" rel="noopener" href="./point-map.html?v=39">Open this room’s 3D point map in a new tab ↗</a></p>
 <div class="planGrid">
 <div>
 <h3 id="planTitle">Floor plan</h3>
@@ -873,7 +873,7 @@ if(new URLSearchParams(location.search).has('review')){
   window.addEventListener('pagehide',stopFile)
   window.addEventListener('error',e=>{
     if(e.target===get('appModule')){
-      get('version').textContent='Build 38 · Code failed to load'
+      get('version').textContent='Build 39 · Code failed to load'
       trace('App module failed',{},new Error('Check network and JavaScript module loading'))
       get('status').textContent='Camera controls failed to load. Reload the page or try the file test.'
     }
@@ -883,6 +883,6 @@ if(new URLSearchParams(location.search).has('review')){
   get('downloadFile').href=URL.createObjectURL(tapFile())
 })()
 </script>
-<script defer src="./pair-log.js?v=38"></script>
-<script id="appModule" type="module" src="./app.js?v=38"></script>
+<script defer src="./pair-log.js?v=39"></script>
+<script id="appModule" type="module" src="./app.js?v=39"></script>
 </html>

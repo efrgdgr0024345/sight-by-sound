@@ -100,9 +100,9 @@ For a two-browser test, run `python test_pair.py URL hallway.webm` with Playwrig
 
 After stopping a recording on either device, use **Save to Admin or share by link** on the laptop. Sign in with the site installer PIN. **Save privately** stores one copy in the library. **Save & create link** also grants read access to that recording. Select **Copy link** and paste the full URL into a private chat. Never send the PIN. The link opens the recorded decisions and lets the recipient download the original video, tracking, tapping, error and performance logs, session details, note, impact markers and the structure sample when one was saved. The room map stays in its own browser.
 
-Open [Admin](https://easyai.com.au/sightBYsound/index.html?laboratory&admin&v=30) to review, download or delete recordings. Stop live analysis before watching. Anyone with a link can access that recording for seven days. The link is shown when created. **Replace link** invalidates the previous URL. **Revoke link** makes the recording private again. These actions cannot recall copies already downloaded. Sign out when finished. Sessions expire after 30 minutes of inactivity.
+Open [Admin](https://easyai.com.au/sightBYsound/index.html?laboratory&admin&v=30) to review, download or delete recordings. Stop live analysis before watching. **Save & create link** makes a link that can be downloaded once. A completed download deletes that recording from the server, including its video and logs. Opening the link counts as the download. An unused link expires after seven days. **Replace link** and **Revoke link** apply only before that download. They cannot recall a copy already downloaded. Sign out when finished. Sessions expire after 30 minutes of inactivity.
 
-Loader v6 installs [reviews.php](reviews.php) beside loader.php over HTTPS on PHP 8.1+ with ZipArchive. The endpoint saves recordings outside the document root and keeps them until the admin deletes them. The library limit is 1 GiB, including space reserved for pending uploads. The next upload cleans up partial uploads idle for more than an hour. Each review can contain up to 128 MiB of video in a 180 MiB package. Use a strong unique PIN and restrict access to the installer. Keep the storage folder and server backups private.
+Loader v6 installs [reviews.php](reviews.php) beside loader.php over HTTPS on PHP 8.1+ with ZipArchive. The endpoint saves recordings outside the document root. A private save stays until the admin deletes it. A shared link is deleted automatically after one completed download. The next upload cleans up partial uploads idle for more than an hour. The library limit is 1 GiB, including space reserved for pending uploads. Each review can contain up to 128 MiB of video in a 180 MiB package. Use a strong unique PIN and restrict access to the installer. Keep the storage folder and server backups private.
 
 ### Mark an impact or near miss
 
@@ -144,7 +144,7 @@ Reproduce the failure before editing the detector. Run the same command in a fre
 
 Use `python test_pair.py URL hallway.webm --save-review /tmp/example.zip` to test the phone controls and produce a public test case. Use `--controls` separately to test starting and stopping from opposite devices and recovering a recording after disconnect. Run `python test_review.py URL /tmp/example.zip` with a clip containing taps to check historical playback, clip navigation, optional audio and re-export.
 
-Run `python test_library.py http://127.0.0.1:8071/ /tmp/example.zip` with a local PHP test installation and a public fixture containing taps. The test creates a share, compares the downloaded video and time-aligned logs, checks read-only playback and link revocation, and deletes its test recording.
+Run `python test_library.py http://127.0.0.1:8071/ /tmp/example.zip` with a local PHP test installation and a public fixture containing taps. The test creates a share, checks playback of that link, and confirms a second download is rejected because the server copy was deleted.
 
 ## Browser prototype
 

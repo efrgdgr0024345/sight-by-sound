@@ -1,8 +1,8 @@
 // The studio hands off one aligned image and its detection list at a time.
 // Optional workers never block the tap loop or write room or review data.
-import {frameSchema,projections,liveFeatures,reviewGeometry,reviewPackage} from './reconstruction.js?v=38'
-import {visit,watchWorld} from './world-store.js?v=38'
-import {publisher} from './live-map.js?v=38'
+import {frameSchema,projections,liveFeatures,reviewGeometry,reviewPackage} from './reconstruction.js?v=39'
+import {visit,watchWorld} from './world-store.js?v=39'
+import {publisher} from './live-map.js?v=39'
 const $=id=>document.getElementById(id)
 
 export function observation(source,boxes,ratio,seq,time,context,origin){
@@ -123,7 +123,7 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null,attitude=()=>n
     if(!panel.open || !latest)return
     if(viewer.hidden){
       viewer.hidden=false
-      viewer.src='./point-map.html?v=38&estimate'
+      viewer.src='./point-map.html?v=39&estimate'
     }else send()
   }
   panel.addEventListener('toggle',()=>{
@@ -196,7 +196,7 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null,attitude=()=>n
     sync()
     const fail=message=>{if(active===job)stop(message)}
     try{
-      job.engine=new Worker(new URL('./reconstruction.js?v=38',import.meta.url),{type:'module'})
+      job.engine=new Worker(new URL('./reconstruction.js?v=39',import.meta.url),{type:'module'})
       job.engine.onerror=()=>fail('Mapping worker unavailable. Analysis can continue.')
       job.engine.onmessage=async ({data})=>{
         if(active!==job)return
@@ -289,7 +289,7 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null,attitude=()=>n
       status.textContent='Loading depth model locally…'
       function loadDepth(){
         if(job!==active)return
-        const worker=job.depth=new Worker(new URL('./motion.js?v=38',import.meta.url),{type:'module'})
+        const worker=job.depth=new Worker(new URL('./motion.js?v=39',import.meta.url),{type:'module'})
         worker.onerror=()=>{if(job.depth===worker)fallback()}
         worker.onmessage=({data})=>{
           if(job!==active || job.depth!==worker)return

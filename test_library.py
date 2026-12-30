@@ -1,5 +1,6 @@
-"""Save a public test fixture to Admin, verify anonymous review access, then delete only this test upload."""
+"""Save a public test fixture to Admin, open its one-time link, then confirm the server copy is gone."""
 import argparse
+import io
 import os
 import shutil
 from getpass import getpass
@@ -24,7 +25,7 @@ def run(site, archive, folder):
     for page in (admin, viewer):
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.set_default_timeout(20000)
-    admin.goto(origin+"index.html?laboratory&v=38")
+    admin.goto(origin+"index.html?laboratory&v=39")
     admin.set_input_files("#openReview", archive)
     admin.click("#closeHistory")
     admin.click("#uploadReview")
@@ -42,15 +43,14 @@ def run(site, archive, folder):
     row = admin.locator('[data-recording="'+rid+'"]')
     admin.on("dialog",lambda d:d.accept())
     try:
-        path = fetch_shared(link, folder, origin=origin)
-        saved = read_session(path)
-        for name in ("tracking", "tapping", "impacts", "performance", "errors"):
-            assert data[name] == saved[name], name
-        with ZipFile(archive) as old, ZipFile(path) as new:
+        with admin.expect_download() as event:
+            row.get_by_text("Download ZIP").click()
+        kept = Path(event.value.path()).read_bytes()
+        with ZipFile(archive) as old, ZipFile(io.BytesIO(kept)) as new:
             video = next(n for n in old.namelist() if n.startswith("video."))
             assert old.read(video) == new.read(video)
             assert len(new.namelist()) == 6
-        print("Downloaded video and five logs match the source run")
+        print("Admin download matches the source run")
         viewer.goto(link)
         viewer.wait_for_selector("#historyPlay:enabled")
         assert not viewer.is_visible("#historyHelp")
@@ -60,35 +60,19 @@ def run(site, archive, folder):
         viewer.click("#nextTap")
         assert int(viewer.input_value("#historySeek")) == data["tapping"][0]["videoMs"]
         assert viewer.evaluate("document.querySelector('#historyOverlay').getContext('2d').getImageData(0,0,640,480).data.some(v=>v)")
-        viewer.click("#closeHistory")
+        viewer.get_by_text("The server copy has been deleted.", exact=False).wait_for()
         with viewer.expect_download() as event:
             viewer.click("#downloadShared")
-        assert event.value.path().read_bytes() == path.read_bytes()
-        viewer.click("#watchShared")
-        viewer.wait_for_selector("#historyPlay:enabled")
-        viewer.click("#closeHistory")
-        row.get_by_text("Review", exact=True).click()
-        admin.wait_for_selector("#historyPlay:enabled")
-        admin.click("#closeHistory")
-        row.get_by_text("Replace link").click()
-        admin.wait_for_function("(old)=>document.querySelector('#reviewURL').value!==old && !!document.querySelector('#reviewURL').value",arg=link)
-        replacement = admin.input_value("#reviewURL")
-        viewer.reload()
-        viewer.wait_for_selector("#sharedView")
-        viewer.get_by_text("Recording unavailable or link expired.").wait_for()
-        viewer.goto(replacement)
-        viewer.wait_for_selector("#historyPlay:enabled")
-        row.get_by_text("Revoke link").click()
-        row.get_by_text("Create link").wait_for()
+        assert event.value.path().read_bytes() == kept
         try:
-            fetch_shared(replacement, folder, origin=origin)
-            raise AssertionError("Link not revoked")
+            fetch_shared(link, folder, origin=origin)
+            raise AssertionError("Link still downloaded after it was used")
         except HTTPError as exc:
             assert exc.code == 404
-        print("Read-only playback, overlay, markers, download, replacement and revocation passed")
-    finally:
-        row.get_by_text("Delete recording").click()
+        admin.click("#adminRefresh")
         row.wait_for(state="detached")
+        print("One download played the recording and deleted the server copy")
+    finally:
         admin.click("#adminLogout")
         admin.wait_for_selector("#adminPin:enabled")
         browser.close()

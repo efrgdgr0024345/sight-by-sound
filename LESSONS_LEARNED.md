@@ -2,6 +2,10 @@
 
 **Rule 1 — Use a real video feed whenever possible.** Test camera and tapping changes with recorded footage through the camera input or a physical camera. Review the footage alongside tap times and directions. Include quiet scenes and people moving away. If video is unavailable, document the gap. Use synthetic shapes and enlarging photographs for additional controlled checks.
 
+## Build 39 · A review link works once
+
+Save & create link still stores the video, logs and structure trail. The first completed download of that link deletes the server copy. Opening the link is that download. An unused link still expires after seven days. A download that stops early leaves the file in place so it can be tried again. No recording was uploaded while adding this rule.
+
 ## Build 38 · A review package can be checked against the video
 
 Save review ZIP now keeps a structure trail, at most one sample per second, with the clip time on each sample. The video and the decision logs stay in the same ZIP. `python3 review_session.py recording.zip review-out --frames` writes the tier timeline and pictures from that video. A single snapshot was not enough to tell whether a line sat on the object. The trail is still relative units, not a measurement, and it does not change a warning. Descriptors, GPS and the room plan stay out. No device recording was available while adding the trail.

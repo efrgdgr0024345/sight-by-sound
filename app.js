@@ -1,4 +1,4 @@
-import {supportedLabel,floorProjection,boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=38'
+import {supportedLabel,floorProjection,boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=39'
 const $=s=>document.querySelector(s)
 const video=$('#field video'), status=$('#status'), volume=$('#volume'), growth=$('#growth')
 const zones=[...document.querySelectorAll('.zone')]
@@ -24,7 +24,7 @@ const sensorPanel=$('#sensorPanel')
 if(!params.has('review') && !params.has('project')){
   if(sender)$('#phoneSetup').append($('#placeOption'))
   if(lab)$('#linkState').after(sensorPanel)
-  import('./map-location.js?v=38').then(api=>{
+  import('./map-location.js?v=39').then(api=>{
     locationAPI=api
     if(!lab)$('#placeOption').hidden=false
     showSensors()
@@ -423,7 +423,7 @@ function labelVerifier(mirror){
     info.textContent='Second detector unavailable · showing strong repeated guesses only.'
   }
   try{
-    worker=new Worker(new URL('./labels.js?v=38',import.meta.url))
+    worker=new Worker(new URL('./labels.js?v=39',import.meta.url))
     info.textContent='Checking labels · loading EfficientDet Lite2…'
     deadline=setTimeout(failed,30000)
     worker.onerror=failed
@@ -1006,7 +1006,7 @@ function startDepth(){
     $('#depthState').textContent='Depth unavailable. Motion and edges still active.'
   }
   try{
-    worker=new Worker(new URL('./motion.js?v=38',import.meta.url),{type:'module'})
+    worker=new Worker(new URL('./motion.js?v=39',import.meta.url),{type:'module'})
     $('#depthState').textContent='Loading depth model and runtime…'
     watchdog=setTimeout(fail,90000)
     worker.onerror=fail
@@ -1103,7 +1103,7 @@ $('#clear').onclick=()=>$('#events').replaceChildren()
 
 // Compare the loaded modules with this page, then check the live HTML.
 // Leave any camera session running until the user chooses to reload.
-const appBuild=38
+const appBuild=39
 async function checkBuild(){
   const version=$('#version')
   if(String(appBuild)!==document.documentElement.dataset.build || appBuild!==motionBuild){
@@ -1138,11 +1138,11 @@ function download(blob,name){
 // Optional map code must never block the camera, tapping or review routes.
 let rooms
 if(!sender && !params.has('project') && !params.has('review')){
-  import('./lab-map.js?v=38').then(({createLabMap})=>{
+  import('./lab-map.js?v=39').then(({createLabMap})=>{
     mapper=createLabMap({mapFix,showDots,clearDots,attitude:()=>sensorSample()?.attitude,photoBoxes:async image=>detectObjects(await loadModel(),image),download})
     syncMap()
   }).catch(()=>{$('#sceneLink').textContent='Live map unavailable'})
-  import('./room-map.js?v=38').then(({createRoomMap})=>{
+  import('./room-map.js?v=39').then(({createRoomMap})=>{
     rooms=createRoomMap({download,video,W,H,floorProjection,lab,
       live:()=>cameraActive && !replaying,stop})
     for(const link of [$('#mapLink'),$('#surveyLink')]){
@@ -1154,7 +1154,7 @@ if(!sender && !params.has('project') && !params.has('review')){
       $("#roomMap").scrollIntoView()
     }
   }).catch(()=>{
-    $('#mapStorage').textContent='Map unavailable. Check that all Build 38 files are installed.'
+    $('#mapStorage').textContent='Map unavailable. Check that all Build 39 files are installed.'
     $('#roomMap').hidden=false
     $('#newRoom').hidden=$('#lookup').hidden=true
   })
@@ -1352,7 +1352,7 @@ function setupLink(){
   function loadPeer(){
     if(!library)library=new Promise((resolve,reject)=>{
       const script=document.createElement('script')
-      script.src='./assets/peerjs-1-5-5.js?v=38'
+      script.src='./assets/peerjs-1-5-5.js?v=39'
       script.integrity='sha384-s8kOP7fbSCH9X2zkoDXIeOjkPeBDaLGYf5hccNbdZ9F48NNyPLl+UhmvhzY/suG8'
       script.onload=()=>typeof window.Peer==='function'?resolve():script.onerror()
       script.onerror=()=>{library=null;script.remove();reject(new Error('Pairing library unavailable'))}
@@ -2108,7 +2108,7 @@ function createStudio(){
         files.push(['video.'+selected.ext,selected.blob])
         if(selected.recorded && current.source==='replay' && !original)addLogs(selected.recorded,'original/')
       }
-      const {diagnosticZip}=await import('./review-zip.js?v=38')
+      const {diagnosticZip}=await import('./review-zip.js?v=39')
       const zip=await diagnosticZip(files)
       if(upload){
         output.textContent='Review prepared for Admin.'
@@ -2230,7 +2230,7 @@ function createStudio(){
 }
 
 async function readReview(file){
-  const archive=await import('./review-zip.js?v=38')
+  const archive=await import('./review-zip.js?v=39')
   return archive.readReview(file,{W,H,boxColours})
 }
 
@@ -2584,7 +2584,7 @@ function createLibrary(history,download,prepare,canWatch){
       article.dataset.recording=id
       title.textContent=date(row.saved)+' · Build '+row.build+' · '+(row.source==='phone'?'Phone':'Replay')
       info.textContent=(row.size/1048576).toFixed(2)+' MB · Impact markers '+row.impacts+
-        (shared?' · Link expires '+date(row.expires):' · Private')
+        (shared?' · One download · expires '+date(row.expires):' · Private')
       actions.className='row'
       function button(text,action,remove=false){
         const el=document.createElement('button')
@@ -2633,15 +2633,15 @@ function createLibrary(history,download,prepare,canWatch){
     const url=new URL('./index.html?review&v='+appBuild,location.href)
     url.hash=row.id+'.'+token
     link.value=url.href
-    $('#shareExpiry').textContent='Expires '+date(expires)
+    $('#shareExpiry').textContent='One download, or unused until '+date(expires)
     result.hidden=false
-    say('Copy this link and paste it into the chat. It grants access to this recording only.')
+    say('Copy this link. It works once. The recording is deleted from the server after that download.')
     result.scrollIntoView({block:'nearest'})
   }
   $('#copyReviewLink').onclick=async()=>{
     try{
       await navigator.clipboard.writeText(link.value)
-      say('Link copied. Paste it into the chat for review.')
+      say('Link copied. It works once, then the server copy is deleted.')
     }catch{
       link.focus()
       link.select()
@@ -2702,6 +2702,7 @@ async function openSharedReview(){
     }
     message.textContent='Build '+recorded.build+' · '+recorded.tracking.length+' samples · '+
       recorded.impacts.length+' impact markers · '+recorded.tapping.length+' scheduled taps.\n'+
+      'The server copy has been deleted. Keep this page open to watch or save your own copy.\n'+
       'Timing is approximate. Scheduled taps cannot confirm headphone delivery.'+
       (recorded.reviewNote?'\nSaved note — '+recorded.reviewNote:'')
     $('#sharedActions').hidden=false
