@@ -1,4 +1,4 @@
-import {readAttitude} from './map-location.js?v=36'
+import {readAttitude} from './map-location.js?v=37'
 // Camera frame +X right, +Y down, +Z forward. Length is arbitrary throughout.
 // No DOM, device, network or persistent storage dependencies.
 export const frameSchema='sbs.observations/1'
@@ -573,6 +573,58 @@ export function structure(points){
   }
   edges.sort((p,q)=>p.a-q.a||p.b-q.b)
   return {edges,tier:Math.max(0,...weight.values(),0),faces:faces.length,sealed,spacing,weight}
+}
+
+// A shareable copy of the estimate visible at save time. Descriptors, image
+// patches, GPS and room plans are not part of this object.
+export function reviewGeometry(scene){
+  if(!scene || scene.schema!==sceneSchema || !['photo','live','replay'].includes(scene.source) ||
+    !['initial','tracking','lost'].includes(scene.state) || !Array.isArray(scene.points)) return null
+  const points=[]
+  const ranked=[...scene.points].sort((a,b)=>(b.structure||0)-(a.structure||0))
+  for(const p of ranked){
+    if(points.length>=1100) break
+    if(!p || !['feature','object','camera'].includes(p.source) || typeof p.name!=='string' ||
+      ![p.x,p.y,p.height].every(n=>Number.isFinite(n) && Math.abs(n)<1e4) ||
+      !Number.isSafeInteger(p.id) || !Number.isSafeInteger(p.time) || p.time<=0 ||
+      !Number.isSafeInteger(p.views) || p.views<1) continue
+    const item={x:p.x,y:p.y,height:p.height,source:p.source,name:p.name.slice(0,60),id:p.id,time:p.time,views:p.views}
+    if(p.kind!=null){
+      if(p.source!=='feature' || !['corner','edge'].includes(p.kind)) continue
+      item.kind=p.kind
+    }
+    if(Number.isInteger(p.structure) && p.structure>=1 && p.structure<=5) item.structure=p.structure
+    if(p.source==='object'){
+      if(![p.width,p.size].every(n=>n===null || (Number.isFinite(n) && n>0 && n<1e4)) ||
+        !Number.isFinite(p.score) || p.score<0 || p.score>1) continue
+      Object.assign(item,{width:p.width??null,size:p.size??null,score:p.score,visible:p.visible===true})
+    }
+    points.push(item)
+  }
+  if(!points.length) return null
+  const ids=new Set(points.filter(p=>p.source==='feature').map(p=>p.id)),seen=new Set(),edges=[]
+  for(const e of Array.isArray(scene.edges)?scene.edges:[]){
+    const key=e && e.a+':'+e.b
+    if(edges.length>=800 || !e || !ids.has(e.a) || !ids.has(e.b) || !(e.a<e.b) || seen.has(key) ||
+      !Number.isInteger(e.tier) || e.tier<2 || e.tier>5) continue
+    seen.add(key)
+    edges.push({a:e.a,b:e.b,tier:e.tier})
+  }
+  const s=scene.structure
+  const structure=s && Number.isInteger(s.tier) && s.tier>=0 && s.tier<=5 && Number.isInteger(s.faces) &&
+    s.faces>=0 && s.faces<=80 && typeof s.sealed==='boolean' ? {tier:s.tier,faces:s.faces,sealed:s.sealed} : null
+  let floor=null
+  if(scene.floor){
+    const {normal,offset,views}=scene.floor
+    if(Array.isArray(normal) && normal.length===3 && normal.every(Number.isFinite) &&
+      Math.abs(Math.hypot(...normal)-1)<.001 && Number.isFinite(offset) && Math.abs(offset)<1e4 &&
+      Number.isSafeInteger(views) && views>=3) floor={normal:[...normal],offset,views}
+  }
+  const direction=scene.direction && [scene.direction.x,scene.direction.y,scene.direction.height]
+    .every(n=>Number.isFinite(n) && Math.abs(n)<1e4) ? {x:scene.direction.x,y:scene.direction.y,height:scene.direction.height} : null
+  return {schema:sceneSchema,source:scene.source,state:scene.state,direction,floor,points,edges,structure,
+    ...(ranked.length>1100?{truncated:true}:{}),
+    note:'Relative units at save time. Not a measurement and not a frame-by-frame recording.'}
 }
 
 // Only reproject landmarks actually matched in this view. Never draw a

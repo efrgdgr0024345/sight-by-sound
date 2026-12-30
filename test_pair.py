@@ -285,7 +285,10 @@ with sync_playwright() as pw:
     if args.map_location:
         assert '0.0123456' not in json.dumps(live) and 'mapFix' not in json.dumps(live) and 'mapStatus' not in json.dumps(live)
         print('Verified phone location, opt-out and recording isolation')
-    assert set(live)=={'tracking.json','tapping.json','performance.json','errors.json','session.json'}
+    assert {'tracking.json','tapping.json','performance.json','errors.json','session.json'} <= set(live) <= {
+        'tracking.json','tapping.json','performance.json','errors.json','session.json','geometry.json'}
+    if 'geometry.json' in live:
+        assert live['geometry.json']['schema']=='sbs.estimate/1' and 'pixelMatches' not in live['geometry.json']
     assert any(s['network'] for s in live['performance.json'])
     assert any(s['videoMs'] is not None for s in live['tracking.json'])
     print('Live logs verified',len(live['tracking.json']))

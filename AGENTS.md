@@ -16,3 +16,5 @@ Start with [READ_FIRST.md](READ_FIRST.md) and [PROJECT_RULES.md](PROJECT_RULES.m
 ## Structure score
 
 Laptop estimates may include optional `edges` and `structure` on `sbs.estimate/1`. The score is 1 corner, 2 line, 3 face, 4 joined sides, 5 sealed shell. It is a relative-unit inspection aid. It is not object-recognition confidence and it does not drive a warning.
+
+A review ZIP or diagnostic export may include one `geometry.json` sample of that estimate. Do not put descriptors, GPS, room plans or the world database in it. Do not send it anywhere except the save or share action the user already chose.

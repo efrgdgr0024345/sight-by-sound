@@ -56,16 +56,16 @@ export async function readReview(file,{W,H,boxColours}){
   while(offset+30<=file.size){
     const h=new DataView(await file.slice(offset,offset+30).arrayBuffer())
     if(h.getUint32(0,true)===0x02014b50)break
-    if(h.getUint32(0,true)!==0x04034b50 || h.getUint32(6,true)!==0 || entries.size>=11)invalid()
+    if(h.getUint32(0,true)!==0x04034b50 || h.getUint32(6,true)!==0 || entries.size>=12)invalid()
     const size=h.getUint32(18,true),length=h.getUint16(26,true)
     if(size!==h.getUint32(22,true) || length>64 || h.getUint16(28,true))invalid()
     offset+=30
     const name=decoder.decode(await file.slice(offset,offset+length).arrayBuffer())
     offset+=length
     if(entries.has(name) || offset+size>file.size ||
-       !/^(video\.(webm|mp4|video)|(original\/)?(session|tracking|tapping|performance|errors)\.json)$/.test(name))invalid()
+       !/^(video\.(webm|mp4|video)|(original\/)?(session|tracking|tapping|performance|errors)\.json|geometry\.json)$/.test(name))invalid()
     const media=name.startsWith('video.')
-    if(size>(media?128:32)*1048576)invalid()
+    if(size>(media?128:name==='geometry.json'?2:32)*1048576)invalid()
     const blob=file.slice(offset,offset+size,media?'video/'+name.split('.')[1]:'application/json')
     if(await zipChecksum(blob)!==h.getUint32(14,true))invalid()
     entries.set(name,blob)
@@ -107,6 +107,15 @@ export async function readReview(file,{W,H,boxColours}){
   recorded.impacts??=[]
   if(!Array.isArray(recorded.impacts) || recorded.impacts.length>500 || recorded.impacts.some(m=>
     !Number.isSafeInteger(m?.videoMs) || m.videoMs<0 || !['phone','laptop','review','reanalysis'].includes(m.source)))invalid()
+  if(entries.has('geometry.json')){
+    let geometry
+    try{geometry=JSON.parse(await entries.get('geometry.json').text())}catch{invalid()}
+    if(geometry?.schema!=='sbs.estimate/1' || !['photo','live','replay'].includes(geometry.source) ||
+      !Array.isArray(geometry.points) || geometry.points.length>1100 || geometry.points.length<1 ||
+      (geometry.edges && (!Array.isArray(geometry.edges) || geometry.edges.length>800)) ||
+      Object.hasOwn(geometry,'pixelMatches'))invalid()
+    recorded.geometry=geometry
+  }
   if(!recorded.tracking.length)throw Error('No recorded tracking frames found in this ZIP.')
   return {blob:entries.get(videos[0]),recorded}
 }

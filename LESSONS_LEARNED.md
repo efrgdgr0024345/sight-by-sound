@@ -2,6 +2,10 @@
 
 **Rule 1 — Use a real video feed whenever possible.** Test camera and tapping changes with recorded footage through the camera input or a physical camera. Review the footage alongside tap times and directions. Include quiet scenes and people moving away. If video is unavailable, document the gap. Use synthetic shapes and enlarging photographs for additional controlled checks.
 
+## Build 37 · Structure sample in a shared review
+
+A saved review can now include `geometry.json` beside the video and logs. The file is the dots, lines and structure score at the moment recording stops, or at the moment a diagnostic session is exported. It is one snapshot, not a mesh for every frame. Descriptors, GPS and room plans stay out. Old reviews without the file still open. Sharing the ZIP or the Admin link is a deliberate act. Nothing is sent to a reviewer automatically. The score is still not a measured object and it does not change a warning.
+
 ## Build 36 · Connected structure scores
 
 Boundary points can now be joined. A corner alone scores 1. A verified line scores 2. A closed face, such as four sides of a rectangle, scores 3. A side shared by another face scores 4. A shell whose sides are all shared by two faces scores 5. The point map draws those lines and shows the number. A synthetic cube scored 5 with six faces. A flat rectangle scored 3 and was not treated as sealed. An open chain stayed at 2. These are software checks in relative units. They do not measure a real object, and they do not change warning taps. Shadows, print and repeated texture can still look like a boundary. Live video overlay of the same score is not in this build.
@@ -118,7 +122,7 @@ Chromium 156 used the recorded hallway clip through the camera path with automat
 
 Two Firefox contexts sent a public WebM fixture over direct WebRTC with a virtual audio sink. Confirming sharing started analysis without the laptop start button. The run logged two 300 Hz requests and 91 tracking updates. Stopping and disconnecting, mixed phone and laptop recording controls, replay and export passed. The fixed-image reconnect test resumed a saved area. One Chromium XYZ run reopened 2,688 and 181 points in two separate areas. Counts include speculative and possibly duplicated visual features. They do not establish coverage or accuracy.
 
-Run `python3 test_live_map.py URL clip.mp4` on a public video and `python3 test_map.py URL scene.jpg --map-feed` on a textured public image. Both take an optional `--model path/to/depth.onnx`. The first exercises early and late viewers, hiding tabs, stop and restart. The second simulates a confirmed peer for deterministic recognition and verifies that map data stays out of review ZIPs. Real phone sensor alignment and blind-user testing remain outstanding.
+Run `python3 test_live_map.py URL clip.mp4` on a public video and `python3 test_map.py URL scene.jpg --map-feed` on a textured public image. Both take an optional `--model path/to/depth.onnx`. The first exercises early and late viewers, hiding tabs, stop and restart. The second simulates a confirmed peer for deterministic recognition and verifies that the room plan stays out of review ZIPs. A structure sample may be included separately. Real phone sensor alignment and blind-user testing remain outstanding.
 
 ## Build 29 phone pairing
 

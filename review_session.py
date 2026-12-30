@@ -48,7 +48,7 @@ def read_session(path, *, original=True):
         raise ValueError("Oversized archive")
     with ZipFile(path) as z:
         names = z.namelist()
-        if len(names) > 11 or len(set(names)) != len(names):
+        if len(names) > 12 or len(set(names)) != len(names):
             raise ValueError("Unexpected or duplicate files")
         prefix = "original/" if original and "original/session.json" in names else ""
 
@@ -74,6 +74,16 @@ def read_session(path, *, original=True):
         data["impacts"] = [m for m in markers if type(m.get("videoMs")) is int and 0 <= m["videoMs"] < 86400000]
         if not data["tracking"]:
             raise ValueError("No time-aligned tracking samples")
+        if "geometry.json" in names:
+            item = z.getinfo("geometry.json")
+            if item.compress_type != ZIP_STORED or item.file_size > 2*MIB:
+                raise ValueError("Invalid structure sample")
+            geometry = json.loads(z.read(item))
+            if (not isinstance(geometry, dict) or geometry.get("schema") != "sbs.estimate/1"
+                    or not isinstance(geometry.get("points"), list) or not geometry["points"]
+                    or "pixelMatches" in geometry):
+                raise ValueError("Invalid structure sample")
+            data["geometry"] = geometry
         return data
 
 

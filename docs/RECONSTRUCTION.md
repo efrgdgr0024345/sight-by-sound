@@ -61,6 +61,20 @@ An estimate may add optional `edges` and `structure`. `edges` is an array of `{a
 
 Lines are nearest consistent boundary neighbours, not a surface mesh. A face is a planar triangle or quad of corners, including boundary samples that lie between those corners. Sealed means every face side in that set is shared by exactly two faces and there are at least four faces. The viewer draws the lines in a score colour and prints the number on corners and object labels. Missing `edges` or `structure` remains valid. The score uses relative units, never changes tapping, and is not a detector confidence. A sealed score is still not a measured object or a free-space claim.
 
+## Sharing a structure sample · Build 37
+
+The sample is one `sbs.estimate/1` object named `geometry.json`. It is the dots, lines and scores held by the laptop at save time. It is not a frame-by-frame mesh and it is not a measurement.
+
+| Action | What is included |
+|---|---|
+| Save review ZIP, or Save to Admin | The finished recording plus `geometry.json` when the estimate had points at stop |
+| Export diagnostic session | The current logs plus `geometry.json` when mapping still has points |
+| Download estimate | The same sample alone, as `sbs-estimate.json` |
+
+Open `geometry.json` in Point map, or send the review ZIP or the Admin link. Nothing is uploaded to a model by itself. A reviewer still has to receive the file.
+
+The sample keeps display points, edges, the structure summary, an optional floor and the camera direction. It drops matching descriptors, image patches, GPS, room plans and the saved world database. A review without the file still opens. The score remains a relative-unit inspection aid. It does not change a warning and it does not prove that a physical object was sealed.
+
 ## Boundaries and relative floor spacing · Build 31
 
 The optional feature field kind is edge or corner. For example, a point can carry `{"source":"feature","kind":"corner","name":"Corner","id":32,"views":2,"time":1700000000000,"x":0.1,"y":-1,"height":-0.2}`. Sixteen short rays test contrast on either side of the boundary. Two non-collinear arms indicate a possible corner. Extra outline samples in low-texture tiles have no descriptor and cannot vote for pose. Retired junctions seen more than once can help recover a lost view with at least 16 geometric matches. Texture, reflections and shadows can resemble object boundaries.

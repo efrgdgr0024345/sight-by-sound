@@ -1,8 +1,8 @@
 // The studio hands off one aligned image and its detection list at a time.
 // Optional workers never block the tap loop or write room or review data.
-import {frameSchema,projections,liveFeatures} from './reconstruction.js?v=36'
-import {visit,watchWorld} from './world-store.js?v=36'
-import {publisher} from './live-map.js?v=36'
+import {frameSchema,projections,liveFeatures,reviewGeometry} from './reconstruction.js?v=37'
+import {visit,watchWorld} from './world-store.js?v=37'
+import {publisher} from './live-map.js?v=37'
 const $=id=>document.getElementById(id)
 
 export function observation(source,boxes,ratio,seq,time,context,origin){
@@ -122,7 +122,7 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null,attitude=()=>n
     if(!panel.open || !latest)return
     if(viewer.hidden){
       viewer.hidden=false
-      viewer.src='./point-map.html?v=36&estimate'
+      viewer.src='./point-map.html?v=37&estimate'
     }else send()
   }
   panel.addEventListener('toggle',()=>{
@@ -184,7 +184,7 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null,attitude=()=>n
     sync()
     const fail=message=>{if(active===job)stop(message)}
     try{
-      job.engine=new Worker(new URL('./reconstruction.js?v=36',import.meta.url),{type:'module'})
+      job.engine=new Worker(new URL('./reconstruction.js?v=37',import.meta.url),{type:'module'})
       job.engine.onerror=()=>fail('Mapping worker unavailable. Analysis can continue.')
       job.engine.onmessage=async ({data})=>{
         if(active!==job)return
@@ -277,7 +277,7 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null,attitude=()=>n
       status.textContent='Loading depth model locally…'
       function loadDepth(){
         if(job!==active)return
-        const worker=job.depth=new Worker(new URL('./motion.js?v=36',import.meta.url),{type:'module'})
+        const worker=job.depth=new Worker(new URL('./motion.js?v=37',import.meta.url),{type:'module'})
         worker.onerror=()=>{if(job.depth===worker)fallback()}
         worker.onmessage=({data})=>{
           if(job!==active || job.depth!==worker)return
@@ -338,7 +338,8 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null,attitude=()=>n
   $('mapStart').onclick=()=>begin(false)
   $('mapStop').onclick=()=>stop('Mapping stopped. Saved areas are retained.')
   $('mapSave').onclick=()=>{
-    const {segment,area,...snapshot}=latest
+    const snapshot=reviewGeometry(latest)
+    if(!snapshot)return
     download(new Blob([JSON.stringify(snapshot)],{type:'application/json'}),'sbs-estimate.json')
   }
   $('mapPhoto').onclick=()=>$('mapImage').click()
@@ -425,6 +426,7 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null,attitude=()=>n
     },
     end(){
       if(active && !active.photo && !active.live)stop('Analysis ended. Mapping stopped.')
-    }
+    },
+    geometry:()=>reviewGeometry(latest)
   }
 }

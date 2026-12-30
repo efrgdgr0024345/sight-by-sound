@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {liveFeatures,cameraAxes,createMapper,createReconstruction,resumeArea,frameSchema,locate,triangulate,sizeHints,projections,structure} from './reconstruction.js'
+import {liveFeatures,cameraAxes,createMapper,createReconstruction,resumeArea,frameSchema,locate,triangulate,sizeHints,projections,structure,reviewGeometry} from './reconstruction.js'
 import {floorSpacing,readEstimate,readPoints} from './point-map.js'
 
 const pose={R:[[1,0,0],[0,1,0],[0,0,1]],t:[0,0,0]}
@@ -330,4 +330,20 @@ test('structure ranks a corner, a line, a face and a sealed shell',()=>{
   assert.equal(read.structure.tier,5)
   assert.equal(read.points.every(p=>p.structure===5),true)
   assert.throws(()=>readEstimate({...read,points:read.points,edges:[{a:1,b:2,tier:9}]}))
+})
+
+test('a shared structure sample keeps dots and lines and drops descriptors',()=>{
+  const scene={schema:'sbs.estimate/1',source:'live',state:'tracking',direction:null,
+    pixelMatches:[[1,2,[9,8,7]]],pose:{R:[[1,0,0],[0,1,0],[0,0,1]],t:[0,0,0]},
+    points:[{source:'feature',kind:'corner',id:4,name:'Corner',x:1,y:2,height:3,views:2,time:5,structure:3,desc:[1,2,3]}],
+    edges:[{a:4,b:4,tier:3},{a:1,b:4,tier:3}],
+    structure:{tier:3,faces:1,sealed:false}}
+  const sample=reviewGeometry(scene)
+  assert.equal(sample.schema,'sbs.estimate/1')
+  assert.equal(Object.hasOwn(sample,'pixelMatches'),false)
+  assert.equal(Object.hasOwn(sample.points[0],'desc'),false)
+  assert.equal(sample.points[0].structure,3)
+  assert.equal(sample.edges.length,0)
+  assert.equal(readEstimate(sample).structure.tier,3)
+  assert.equal(reviewGeometry({...scene,points:[]}),null)
 })

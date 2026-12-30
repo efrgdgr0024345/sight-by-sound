@@ -13,4 +13,9 @@ test('standalone review ZIP round trip with host geometry, without the app',asyn
   assert.deepEqual(recorded.tracking,tracking)
   assert.equal(await blob.text(),'fixture')
   await assert.rejects(readReview(zip,{...host,W:200}),/Invalid review/)
+  const geometry={schema:'sbs.estimate/1',source:'live',state:'tracking',points:[{source:'feature',kind:'corner',id:1,name:'Corner',x:0,y:0,height:0,views:1,time:1,structure:1}],edges:[],structure:{tier:1,faces:0,sealed:false}}
+  const withSample=await diagnosticZip([...files,['video.webm',new Blob(['fixture'])],['geometry.json',new Blob([JSON.stringify(geometry)])]])
+  const opened=await readReview(withSample,host)
+  assert.equal(opened.recorded.geometry.structure.tier,1)
+  assert.equal(opened.recorded.tracking.length,1)
 })

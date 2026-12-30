@@ -18,8 +18,8 @@ with sync_playwright() as pw:
         model=Path(sys.argv[sys.argv.index('--model')+1])
         p.route('https://huggingface.co/**',lambda route:route.fulfill(path=model,
             headers={'access-control-allow-origin':'*'}))
-    p.goto(sys.argv[1]+'?laboratory&v=36')
-    p.get_by_text('Build 36 · Current',exact=True).wait_for()
+    p.goto(sys.argv[1]+'?laboratory&v=37')
+    p.get_by_text('Build 37 · Current',exact=True).wait_for()
     p.click('#mapLink')
     for selector,value in [('roomName','Test room'),('roomWidth','5'),('roomLength','4')]:
         p.fill('#'+selector,value)
@@ -161,8 +161,12 @@ with sync_playwright() as pw:
         with zipfile.ZipFile(event.value.path()) as z:
             boxes=[box for row in json.loads(z.read('tracking.json')) for box in row['boxes']]
             assert any(box.get('name') and box.get('confidence') for box in boxes)
-            assert all(b'sbs.estimate' not in z.read(f) for f in z.namelist() if f.endswith('.json'))
+            logs=[f for f in z.namelist() if f.endswith('.json') and f!='geometry.json']
+            assert all(b'sbs.estimate' not in z.read(f) for f in logs)
             assert all(b'Test room' not in z.read(f) for f in z.namelist() if f.endswith('.json'))
+            if 'geometry.json' in z.namelist():
+                sample=json.loads(z.read('geometry.json'))
+                assert sample['schema']=='sbs.estimate/1' and sample['points'] and 'pixelMatches' not in sample
         p.click('#stop')
         if mapping:
             # The confirmed preview is still shared when only tapping stops.

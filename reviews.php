@@ -154,20 +154,33 @@ function pairStore(string $base,string $op,string $id): never {
 
 function inspectArchive(string $path): array {
     $zip=new ZipArchive();
-    if ($zip->open($path,ZipArchive::RDONLY)!==true || $zip->numFiles!==6) reject('Expected a native review ZIP.');
+    if ($zip->open($path,ZipArchive::RDONLY)!==true) reject('Expected a native review ZIP.');
+    $count=$zip->numFiles;
+    if ($count!==6 && $count!==7) reject('Expected a native review ZIP.');
     $seen=[];
-    for($i=0;$i<6;$i++){
+    for($i=0;$i<$count;$i++){
         $s=$zip->statIndex($i);
         $name=$s['name'];
-        if(!preg_match('/^(?:(session|tracking|performance|tapping|errors)\.json|video\.(webm|mp4))$/D',$name)
+        if(!preg_match('/^(?:(session|tracking|performance|tapping|errors|geometry)\.json|video\.(webm|mp4))$/D',$name)
             || isset($seen[$name]) || $s['comp_method']!==ZipArchive::CM_STORE || $s['size']<1 ||
-            $s['size']>(str_starts_with($name,'video.')?128:32)*1048576) reject('Unsupported review entry.');
+            $s['size']>(str_starts_with($name,'video.')?128:($name==='geometry.json'?2:32))*1048576) reject('Unsupported review entry.');
         $seen[$name]=true;
     }
     if(isset($seen['video.webm'])===isset($seen['video.mp4']))reject('Expected one recorded video.');
+    foreach(['session','tracking','performance','tapping','errors'] as $required){
+        if(!isset($seen[$required.'.json']))reject('Unsupported review entry.');
+    }
+    if($count===7 && !isset($seen['geometry.json']))reject('Unsupported review entry.');
     $webm=isset($seen['video.webm']);
     $head=$zip->getFromName($webm?'video.webm':'video.mp4',12);
     if(!$head || ($webm ? substr($head,0,4)!=="\x1a\x45\xdf\xa3" : substr($head,4,4)!=='ftyp'))reject('Invalid video.');
+    if(isset($seen['geometry.json'])){
+        $sample=$zip->getFromName('geometry.json');
+        $geometry=json_decode($sample ?? '', true, 32);
+        if(!is_array($geometry) || ($geometry['schema'] ?? '')!=='sbs.estimate/1' ||
+            !is_array($geometry['points'] ?? null) || count($geometry['points'])<1 || count($geometry['points'])>1100 ||
+            isset($geometry['pixelMatches'])) reject('Invalid structure sample.');
+    }
     $raw=$zip->getFromName('session.json');
     if(!$raw || strlen($raw)>1048576) reject('Session metadata missing or too large.');
     $s=json_decode($raw,true,32);
