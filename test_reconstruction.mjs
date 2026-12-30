@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {liveFeatures,cameraAxes,createMapper,createReconstruction,resumeArea,frameSchema,locate,triangulate,sizeHints,projections,structure,reviewGeometry,reviewPackage} from './reconstruction.js'
+import {liveFeatures,cameraAxes,createMapper,createReconstruction,resumeArea,frameSchema,locate,triangulate,sizeHints,projections,structure,reviewGeometry,reviewPackage,overlayModel} from './reconstruction.js'
 import {floorSpacing,readEstimate,readPoints} from './point-map.js'
 
 const pose={R:[[1,0,0],[0,1,0],[0,0,1]],t:[0,0,0]}
@@ -124,6 +124,12 @@ test('project only associated features and visible objects on the analysed image
   assert.ok(Math.abs(p.x-.82)+Math.abs(p.y-.42)<1e-6)
   assert.deepEqual(projections({...sample,pose:{...pose,t:[0,0,-2]}}),[])
   assert.deepEqual(projections({...sample,pose:{...pose,t:[1,0,0]}}),[])
+  const joined={...sample,points:[point,{...point,id:9,x:.05}],matchedIds:[8,9],edges:[{a:8,b:9,tier:3}],
+    structure:{tier:3,faces:1,sealed:false,loops:[[8,9]]}}
+  const drawn=overlayModel(joined)
+  assert.equal(drawn.lines.length,1)
+  assert.equal(drawn.shapes.length,0)
+  assert.deepEqual(overlayModel({...joined,state:'lost'}),{points:[],lines:[],shapes:[]})
 })
 test('revisit a familiar view and isolate incompatible or ambiguous views',()=>{
   const first=createReconstruction()
@@ -324,6 +330,8 @@ test('structure ranks a corner, a line, a face and a sealed shell',()=>{
   assert.equal(closed.tier,5)
   assert.equal(closed.faces,6)
   assert.equal(closed.edges.length,12)
+  assert.equal(closed.loops.length,6)
+  assert.ok(closed.loops.every(loop=>loop.length===4))
   const read=readEstimate({schema:'sbs.estimate/1',source:'photo',state:'tracking',direction:null,
     points:cube.map(p=>({...p,structure:closed.weight.get(p.id)})),edges:closed.edges,
     structure:{tier:closed.tier,faces:closed.faces,sealed:true}})

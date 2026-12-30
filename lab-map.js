@@ -1,8 +1,8 @@
 // The studio hands off one aligned image and its detection list at a time.
 // Optional workers never block the tap loop or write room or review data.
-import {frameSchema,projections,liveFeatures,reviewGeometry,reviewPackage} from './reconstruction.js?v=39'
-import {visit,watchWorld} from './world-store.js?v=39'
-import {publisher} from './live-map.js?v=39'
+import {frameSchema,projections,overlayModel,liveFeatures,reviewGeometry,reviewPackage} from './reconstruction.js?v=40'
+import {visit,watchWorld} from './world-store.js?v=40'
+import {publisher} from './live-map.js?v=40'
 const $=id=>document.getElementById(id)
 
 export function observation(source,boxes,ratio,seq,time,context,origin){
@@ -13,7 +13,7 @@ export function observation(source,boxes,ratio,seq,time,context,origin){
       x:b.x/160,y:b.y/120,w:b.w/160,h:b.h/120})).filter(b=>b.x>=0 && b.y>=0 && b.x<=1 && b.y<=1)}
 }
 
-export function createLabMap({photoBoxes,download,mapFix=()=>null,attitude=()=>null,showDots=()=>{},clearDots=()=>{}}){
+export function createLabMap({photoBoxes,download,mapFix=()=>null,attitude=()=>null,showDots=()=>{},showStructure=()=>{},clearDots=()=>{}}){
   const panel=$('scenePanel'),viewer=$('sceneView'),status=$('mapProgress')
   const canvas=document.createElement('canvas')
   canvas.width=160;canvas.height=120
@@ -52,6 +52,37 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null,attitude=()=>n
     const g=preview.getContext('2d')
     g.drawImage(buffer,0,0)
     buffer.width=0
+    const model=overlayModel(data)
+    const tierColour={2:'#7eb6ff',3:'#3dff9a',4:'#ffd15c',5:'#ff6ad5'}
+    g.save()
+    for(const shape of model.shapes){
+      g.beginPath()
+      shape.points.forEach((mark,index)=>{
+        const x=mark.x*preview.width,y=mark.y*preview.height
+        if(index)g.lineTo(x,y)
+        else g.moveTo(x,y)
+      })
+      g.closePath()
+      g.globalAlpha=.28
+      g.fillStyle=tierColour[shape.tier]||'#7eb6ff'
+      g.fill()
+    }
+    g.globalAlpha=1
+    g.lineWidth=3
+    for(const edge of model.lines){
+      g.strokeStyle=tierColour[edge.tier]||'#7eb6ff'
+      g.beginPath()
+      g.moveTo(edge.a.x*preview.width,edge.a.y*preview.height)
+      g.lineTo(edge.b.x*preview.width,edge.b.y*preview.height)
+      g.stroke()
+    }
+    g.font='bold 16px sans-serif'
+    for(const mark of model.points){
+      if(!mark.structure || mark.structure<2) continue
+      g.fillStyle=tierColour[mark.structure]
+      g.fillText(String(mark.structure),mark.x*preview.width+8,mark.y*preview.height-8)
+    }
+    g.restore()
     g.lineWidth=2
     g.strokeStyle='#061b25'
     g.font='bold 15px sans-serif'
@@ -73,7 +104,8 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null,attitude=()=>n
     info.textContent='Processed frame '+data.seq+' · '+delay+' ms mapping time · '+
       (data.state==='lost'?'Tracking lost. Overlay off.':
        data.state==='initial'?'First view. Amber labels are object guesses.':
-       'Orange corners · Blue edges · White matches · Green refined · Amber objects')
+       'Orange corners · Blue edges · Lines and shapes join the corners that agree in this view')+
+      (data.structure?.tier?' · Structure '+data.structure.tier+'/5':'')
     if(data.source==='live')expiry=setTimeout(()=>clearPreview('Waiting for a fresh frame.'),1000-delay)
   }
   panel.hidden=false
@@ -107,6 +139,7 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null,attitude=()=>n
   }
   function hold(state){
     clearDots()
+    showStructure(null)
     active.matches=null
     publish(state)
     if(latest?.source!=='live')return
@@ -123,7 +156,7 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null,attitude=()=>n
     if(!panel.open || !latest)return
     if(viewer.hidden){
       viewer.hidden=false
-      viewer.src='./point-map.html?v=39&estimate'
+      viewer.src='./point-map.html?v=40&estimate'
     }else send()
   }
   panel.addEventListener('toggle',()=>{
@@ -132,6 +165,7 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null,attitude=()=>n
   })
   function display(data,area){
     showPreview(data)
+    showStructure(data.state==='lost'?null:overlayModel(data))
     if(active.live && !data.depth)data.depthState=active.depthReady?'weak':active.depth?'loading':'unavailable'
     data.segment=active.segment
     if(area)data.area=area
@@ -196,7 +230,7 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null,attitude=()=>n
     sync()
     const fail=message=>{if(active===job)stop(message)}
     try{
-      job.engine=new Worker(new URL('./reconstruction.js?v=39',import.meta.url),{type:'module'})
+      job.engine=new Worker(new URL('./reconstruction.js?v=40',import.meta.url),{type:'module'})
       job.engine.onerror=()=>fail('Mapping worker unavailable. Analysis can continue.')
       job.engine.onmessage=async ({data})=>{
         if(active!==job)return
@@ -289,7 +323,7 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null,attitude=()=>n
       status.textContent='Loading depth model locally…'
       function loadDepth(){
         if(job!==active)return
-        const worker=job.depth=new Worker(new URL('./motion.js?v=39',import.meta.url),{type:'module'})
+        const worker=job.depth=new Worker(new URL('./motion.js?v=40',import.meta.url),{type:'module'})
         worker.onerror=()=>{if(job.depth===worker)fallback()}
         worker.onmessage=({data})=>{
           if(job!==active || job.depth!==worker)return

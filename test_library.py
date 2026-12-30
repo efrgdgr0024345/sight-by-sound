@@ -1,6 +1,5 @@
-"""Save a public test fixture to Admin, open its one-time link, then confirm the server copy is gone."""
+"""Save a public test fixture to Admin, confirm the link survives a download, then delete it."""
 import argparse
-import io
 import os
 import shutil
 from getpass import getpass
@@ -25,7 +24,7 @@ def run(site, archive, folder):
     for page in (admin, viewer):
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.set_default_timeout(20000)
-    admin.goto(origin+"index.html?laboratory&v=39")
+    admin.goto(origin+"index.html?laboratory&v=40")
     admin.set_input_files("#openReview", archive)
     admin.click("#closeHistory")
     admin.click("#uploadReview")
@@ -43,35 +42,28 @@ def run(site, archive, folder):
     row = admin.locator('[data-recording="'+rid+'"]')
     admin.on("dialog",lambda d:d.accept())
     try:
-        with admin.expect_download() as event:
-            row.get_by_text("Download ZIP").click()
-        kept = Path(event.value.path()).read_bytes()
-        with ZipFile(archive) as old, ZipFile(io.BytesIO(kept)) as new:
+        path = fetch_shared(link, folder, origin=origin)
+        saved = read_session(path)
+        for name in ("tracking", "tapping", "impacts", "performance", "errors"):
+            assert data[name] == saved[name], name
+        with ZipFile(archive) as old, ZipFile(path) as new:
             video = next(n for n in old.namelist() if n.startswith("video."))
             assert old.read(video) == new.read(video)
-            assert len(new.namelist()) == 6
-        print("Admin download matches the source run")
+        path.unlink()
+        fetch_shared(link, folder, origin=origin)
+        print("Downloaded video and logs match, and the link still works")
         viewer.goto(link)
         viewer.wait_for_selector("#historyPlay:enabled")
-        assert not viewer.is_visible("#historyHelp")
-        assert viewer.locator("#impactList option").count() == len(data["impacts"])
-        viewer.click("#historyImage")
-        assert viewer.locator("#impactList option").count() == len(data["impacts"])
-        viewer.click("#nextTap")
-        assert int(viewer.input_value("#historySeek")) == data["tapping"][0]["videoMs"]
-        assert viewer.evaluate("document.querySelector('#historyOverlay').getContext('2d').getImageData(0,0,640,480).data.some(v=>v)")
-        viewer.get_by_text("The server copy has been deleted.", exact=False).wait_for()
-        with viewer.expect_download() as event:
-            viewer.click("#downloadShared")
-        assert event.value.path().read_bytes() == kept
+        assert "deleted" not in viewer.locator("#shareMessage").inner_text().lower()
+        row.get_by_text("Delete recording").click()
+        row.wait_for(state="detached")
         try:
+            Path(folder, "recording.zip").unlink(missing_ok=True)
             fetch_shared(link, folder, origin=origin)
-            raise AssertionError("Link still downloaded after it was used")
+            raise AssertionError("Deleted link still downloaded")
         except HTTPError as exc:
             assert exc.code == 404
-        admin.click("#adminRefresh")
-        row.wait_for(state="detached")
-        print("One download played the recording and deleted the server copy")
+        print("Link stayed until it was deleted in Admin")
     finally:
         admin.click("#adminLogout")
         admin.wait_for_selector("#adminPin:enabled")

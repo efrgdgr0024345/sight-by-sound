@@ -2,6 +2,10 @@
 
 **Rule 1 — Use a real video feed whenever possible.** Test camera and tapping changes with recorded footage through the camera input or a physical camera. Review the footage alongside tap times and directions. Include quiet scenes and people moving away. If video is unavailable, document the gap. Use synthetic shapes and enlarging photographs for additional controlled checks.
 
+## Build 40 · Live lines, and a link when recording stops
+
+The live picture and the review player draw a line only when both ends are matched in that view. A face is filled only when every corner of that face is matched. Tracking loss clears the drawing. Boxes stay on the warning overlay. Stopping a signed-in recording uploads the clip and shows the link. The server copy stays until Delete recording is pressed. No recording was uploaded while adding this.
+
 ## Build 39 · A review link works once
 
 Save & create link still stores the video, logs and structure trail. The first completed download of that link deletes the server copy. Opening the link is that download. An unused link still expires after seven days. A download that stops early leaves the file in place so it can be tried again. No recording was uploaded while adding this rule.

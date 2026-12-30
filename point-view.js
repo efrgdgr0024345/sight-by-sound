@@ -1,5 +1,5 @@
-import {combine} from './world-layout.js?v=39'
-import {mostlyPlanar,floorSpacing,readEstimate,openMaps,readPoints,roomPoints,sources} from './point-map.js?v=39'
+import {combine} from './world-layout.js?v=40'
+import {mostlyPlanar,floorSpacing,readEstimate,openMaps,readPoints,roomPoints,sources} from './point-map.js?v=40'
 
 const $=id=>document.getElementById(id)
 const canvas=$('plot'),ctx=canvas.getContext('2d')
@@ -15,7 +15,7 @@ const palette={
 const tierColour=['#9aa8b5','#9aa8b5','#7eb6ff','#5dce8a','#ffb454','#f0c93a']
 const tierName=['','corner','line','face','joined sides','sealed']
 let following=false,liveStream,liveRun,liveArea,liveSeq=0,history=new Map()
-const world=import('./world-store.js?v=39').catch(()=>null)
+const world=import('./world-store.js?v=40').catch(()=>null)
 let map,visible=[],hits=[],selected=0,view,zoom=1,bounds,yaw=32,pitch=30
 let epoch=0,handled=0
 let rooms=[],scans=[],previews=[],volatile,loading=0,example=false
@@ -523,7 +523,7 @@ function refreshWorld(target){
   lastRead=Date.now()
   const request=new Promise((resolve,reject)=>{
     cancelRead=reject
-    worker??=new Worker(new URL('./world-worker.js?v=39',import.meta.url),{type:'module'})
+    worker??=new Worker(new URL('./world-worker.js?v=40',import.meta.url),{type:'module'})
     worker.onerror=()=>{worker.terminate();worker=null;reject(Error('World worker unavailable'))}
     worker.onmessage=({data})=>{
       if(data.error)return reject(Error('World storage unavailable'))
@@ -717,7 +717,7 @@ if(embedded){
   $('newWorld').onclick=()=>manageWorld('reset')
   $('deleteWorld').onclick=()=>manageWorld('delete')
   load(initial?'room'+initial[1]:undefined)
-  if(!initial)import('./live-map.js?v=39').then(({subscribe})=>{
+  if(!initial)import('./live-map.js?v=40').then(({subscribe})=>{
     liveStream=subscribe(onLive)
     if(liveStream && location.hash.startsWith('#feed=') && !following){
       $('liveBar').hidden=false
@@ -820,7 +820,7 @@ function onLive({state,run,scene}){
 
 async function setup(){
   if(!await navigator.xr?.isSessionSupported('immersive-ar'))throw Error()
-  const {walk}=await import('./handheld.js?v=39')
+  const {walk}=await import('./handheld.js?v=40')
   $('support').textContent='Scan without warning taps. Use a sighted helper. AR is available. The browser must also offer depth or surface tracking. Depth samples the whole view. Sparse mode measures the centre cross only.'
   const button=$('scan')
   button.disabled=false

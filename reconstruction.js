@@ -1,4 +1,4 @@
-import {readAttitude} from './map-location.js?v=39'
+import {readAttitude} from './map-location.js?v=40'
 // Camera frame +X right, +Y down, +Z forward. Length is arbitrary throughout.
 // No DOM, device, network or persistent storage dependencies.
 export const frameSchema='sbs.observations/1'
@@ -454,7 +454,7 @@ export function structure(points){
   const nodes=points.filter(p=>p.source==='feature' && (p.kind==='corner'||p.kind==='edge') &&
     [p.x,p.y,p.height].every(Number.isFinite))
   const weight=new Map(nodes.filter(p=>p.kind==='corner').map(p=>[p.id,1]))
-  const blank={edges:[],tier:weight.size?1:0,faces:0,sealed:false,spacing:0,weight}
+  const blank={edges:[],tier:weight.size?1:0,faces:0,sealed:false,spacing:0,weight,loops:[]}
   if(nodes.length<2)return blank
   const ranked=[...nodes].sort((a,b)=>(a.kind==='corner'?0:1)-(b.kind==='corner'?0:1)||b.views-a.views||a.id-b.id).slice(0,240)
   const n=ranked.length,xyz=ranked.map(p=>[p.x,p.y,p.height])
@@ -564,6 +564,7 @@ export function structure(points){
     for(const index of face)raise(index,5)
     for(let k=0;k<face.length;k++)for(const mid of links.get(face[k]).get(face[(k+1)%face.length])??[])raise(mid,5)
   }
+  const loops=faces.slice(0,80).map(cycle=>cycle.map(k=>ranked[k].id))
   const edges=[],taken=new Set()
   for(let i=0;i<n;i++)for(const j of linked[i]){
     const a=ranked[i].id,b=ranked[j].id,lo=Math.min(a,b),hi=Math.max(a,b),key=lo+':'+hi
@@ -572,7 +573,7 @@ export function structure(points){
     edges.push({a:lo,b:hi,tier:Math.max(2,Math.min(weight.get(a)||2,weight.get(b)||2))})
   }
   edges.sort((p,q)=>p.a-q.a||p.b-q.b)
-  return {edges,tier:Math.max(0,...weight.values(),0),faces:faces.length,sealed,spacing,weight}
+  return {edges,tier:Math.max(0,...weight.values(),0),faces:faces.length,sealed,spacing,weight,loops}
 }
 
 // A shareable copy of the estimate visible at save time. Descriptors, image
@@ -613,6 +614,15 @@ export function reviewGeometry(scene){
   const s=scene.structure
   const structure=s && Number.isInteger(s.tier) && s.tier>=0 && s.tier<=5 && Number.isInteger(s.faces) &&
     s.faces>=0 && s.faces<=80 && typeof s.sealed==='boolean' ? {tier:s.tier,faces:s.faces,sealed:s.sealed} : null
+  if(structure && Array.isArray(s.loops)){
+    const loops=[]
+    for(const loop of s.loops){
+      if(loops.length>=80) break
+      if(!Array.isArray(loop) || loop.length<3 || loop.length>4 || !loop.every(id=>ids.has(id))) continue
+      loops.push(loop.map(Number))
+    }
+    if(loops.length) structure.loops=loops
+  }
   let floor=null
   if(scene.floor){
     const {normal,offset,views}=scene.floor
@@ -665,6 +675,31 @@ export function projections(scene){
       out.push({x,y,id:point.id,label:point.source==='object'?point.name:null,kind:point.kind,refined:point.views>1})
   }
   return out
+}
+
+// Lines and faces for the current picture. Both ends must be matched in this
+// view. A lost camera returns nothing, so an old shape is not drawn across the frame.
+export function overlayModel(scene){
+  const points=projections(scene).map(mark=>{
+    const source=scene.points?.find(point=>point.id===mark.id && point.source!=='camera')
+    return source?.structure?{...mark,structure:source.structure}:mark
+  })
+  if(!points.length) return {points,lines:[],shapes:[]}
+  const byId=new Map(points.map(point=>[point.id,point]))
+  const lines=[]
+  for(const edge of Array.isArray(scene.edges)?scene.edges:[]){
+    const a=byId.get(edge?.a),b=byId.get(edge?.b)
+    if(!a || !b || !Number.isInteger(edge.tier)) continue
+    lines.push({a,b,tier:edge.tier})
+  }
+  const shapes=[]
+  for(const loop of scene.structure?.loops||[]){
+    if(!Array.isArray(loop)) continue
+    const poly=loop.map(id=>byId.get(id))
+    if(poly.length<3 || poly.some(point=>!point)) continue
+    shapes.push({points:poly,tier:Math.min(...poly.map(point=>point.structure||3))})
+  }
+  return {points,lines,shapes}
 }
 
 export function createReconstruction(seed={}){
@@ -840,7 +875,7 @@ export function createReconstruction(seed={}){
         floor:floor?.views>=3?floor:null,
         pose:cameraKnown?{R:pose.R.map(row=>[...row]),t:[...pose.t]}:null,
         direction:cameraKnown?coords(pose.R[2]):null,points,
-        edges:built.edges,structure:{tier:built.tier,faces:built.faces,sealed:built.sealed},hints}
+        edges:built.edges,structure:{tier:built.tier,faces:built.faces,sealed:built.sealed,loops:built.loops},hints}
     }
   }
   process.checkpoint=()=>({depthVersion:1,pose,landmarks,objects,ratio,source,accepted,nextId,keyframes,anchors,outline,floor,id:seed.id})

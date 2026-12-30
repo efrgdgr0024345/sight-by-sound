@@ -1,4 +1,4 @@
-import {supportedLabel,floorProjection,boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=39'
+import {supportedLabel,floorProjection,boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=40'
 const $=s=>document.querySelector(s)
 const video=$('#field video'), status=$('#status'), volume=$('#volume'), growth=$('#growth')
 const zones=[...document.querySelectorAll('.zone')]
@@ -24,7 +24,7 @@ const sensorPanel=$('#sensorPanel')
 if(!params.has('review') && !params.has('project')){
   if(sender)$('#phoneSetup').append($('#placeOption'))
   if(lab)$('#linkState').after(sensorPanel)
-  import('./map-location.js?v=39').then(api=>{
+  import('./map-location.js?v=40').then(api=>{
     locationAPI=api
     if(!lab)$('#placeOption').hidden=false
     showSensors()
@@ -423,7 +423,7 @@ function labelVerifier(mirror){
     info.textContent='Second detector unavailable · showing strong repeated guesses only.'
   }
   try{
-    worker=new Worker(new URL('./labels.js?v=39',import.meta.url))
+    worker=new Worker(new URL('./labels.js?v=40',import.meta.url))
     info.textContent='Checking labels · loading EfficientDet Lite2…'
     deadline=setTimeout(failed,30000)
     worker.onerror=failed
@@ -957,21 +957,69 @@ let dotExpiry,dots=[]
 function clearDots(){
   clearTimeout(dotExpiry)
   dots=[]
+  liveModel=null
   if(phoneFrame)phoneFrame.dots=[]
   dotCanvas.clearRect(0,0,W,H)
   $('#pointStatus').textContent=''
 }
-function showDots(marks,state){
-  clearDots()
-  if(!$('#showPoints').checked || !$('#show').checked || !analysisLive || replaying)return
-  dots=marks
-  paintDots(dotCanvas,marks,video.videoWidth/video.videoHeight)
-  const matched=marks.filter(m=>m[2]>=3).length
-  $('#pointStatus').textContent=marks.length+' image points · '+(state==='lost'?'Tracking lost · candidates only':
-    matched?matched+' recent map matches':'Awaiting map matches')
-  dotExpiry=setTimeout(clearDots,500)
+const tierColour={2:'#7eb6ff',3:'#3dff9a',4:'#ffd15c',5:'#ff6ad5'}
+let liveModel=null
+function paintModel(target,model){
+  if(!model)return
+  target.save()
+  target.lineJoin='round'
+  for(const shape of model.shapes||[]){
+    target.beginPath()
+    shape.points.forEach((mark,index)=>{
+      const x=mark.x*W,y=mark.y*H
+      if(index)target.lineTo(x,y)
+      else target.moveTo(x,y)
+    })
+    target.closePath()
+    target.globalAlpha=.22
+    target.fillStyle=tierColour[shape.tier]||'#7eb6ff'
+    target.fill()
+  }
+  target.globalAlpha=1
+  target.lineWidth=1.2
+  for(const edge of model.lines||[]){
+    target.strokeStyle=tierColour[edge.tier]||'#7eb6ff'
+    target.beginPath()
+    target.moveTo(edge.a.x*W,edge.a.y*H)
+    target.lineTo(edge.b.x*W,edge.b.y*H)
+    target.stroke()
+  }
+  target.font='bold 5px monospace'
+  for(const mark of model.points||[]){
+    if(!mark.structure || mark.structure<2)continue
+    target.fillStyle=tierColour[mark.structure]
+    target.fillText(String(mark.structure),mark.x*W+3,mark.y*H-3)
+  }
+  target.restore()
 }
-$('#showPoints').onchange=$('#show').onchange=clearDots
+function paintPoints(){
+  dotCanvas.clearRect(0,0,W,H)
+  if(!$('#showPoints').checked || !$('#show').checked || !analysisLive || replaying)return
+  if(dots.length)paintDots(dotCanvas,dots,video.videoWidth/video.videoHeight)
+  paintModel(dotCanvas,liveModel)
+}
+function showDots(marks,state){
+  clearTimeout(dotExpiry)
+  dots=marks
+  paintPoints()
+  const matched=marks.filter(m=>m[2]>=3).length
+  const lines=liveModel?.lines.length||0
+  $('#pointStatus').textContent=marks.length+' image points · '+
+    (lines?lines+' lines · ':'')+
+    (state==='lost'?'Tracking lost · candidates only':
+    matched?matched+' recent map matches':'Awaiting map matches')
+  dotExpiry=setTimeout(()=>{dots=[];paintPoints()},500)
+}
+function showStructure(model){
+  liveModel=model?.lines.length || model?.shapes.length ? model : null
+  paintPoints()
+}
+$('#showPoints').onchange=$('#show').onchange=()=>{clearDots()}
 
 const overlay=$('#overlay').getContext('2d')
 overlay.scale(4,4)
@@ -1006,7 +1054,7 @@ function startDepth(){
     $('#depthState').textContent='Depth unavailable. Motion and edges still active.'
   }
   try{
-    worker=new Worker(new URL('./motion.js?v=39',import.meta.url),{type:'module'})
+    worker=new Worker(new URL('./motion.js?v=40',import.meta.url),{type:'module'})
     $('#depthState').textContent='Loading depth model and runtime…'
     watchdog=setTimeout(fail,90000)
     worker.onerror=fail
@@ -1103,7 +1151,7 @@ $('#clear').onclick=()=>$('#events').replaceChildren()
 
 // Compare the loaded modules with this page, then check the live HTML.
 // Leave any camera session running until the user chooses to reload.
-const appBuild=39
+const appBuild=40
 async function checkBuild(){
   const version=$('#version')
   if(String(appBuild)!==document.documentElement.dataset.build || appBuild!==motionBuild){
@@ -1138,11 +1186,11 @@ function download(blob,name){
 // Optional map code must never block the camera, tapping or review routes.
 let rooms
 if(!sender && !params.has('project') && !params.has('review')){
-  import('./lab-map.js?v=39').then(({createLabMap})=>{
-    mapper=createLabMap({mapFix,showDots,clearDots,attitude:()=>sensorSample()?.attitude,photoBoxes:async image=>detectObjects(await loadModel(),image),download})
+  import('./lab-map.js?v=40').then(({createLabMap})=>{
+    mapper=createLabMap({mapFix,showDots,showStructure,clearDots,attitude:()=>sensorSample()?.attitude,photoBoxes:async image=>detectObjects(await loadModel(),image),download})
     syncMap()
   }).catch(()=>{$('#sceneLink').textContent='Live map unavailable'})
-  import('./room-map.js?v=39').then(({createRoomMap})=>{
+  import('./room-map.js?v=40').then(({createRoomMap})=>{
     rooms=createRoomMap({download,video,W,H,floorProjection,lab,
       live:()=>cameraActive && !replaying,stop})
     for(const link of [$('#mapLink'),$('#surveyLink')]){
@@ -1154,7 +1202,7 @@ if(!sender && !params.has('project') && !params.has('review')){
       $("#roomMap").scrollIntoView()
     }
   }).catch(()=>{
-    $('#mapStorage').textContent='Map unavailable. Check that all Build 39 files are installed.'
+    $('#mapStorage').textContent='Map unavailable. Check that all Build 40 files are installed.'
     $('#roomMap').hidden=false
     $('#newRoom').hidden=$('#lookup').hidden=true
   })
@@ -1352,7 +1400,7 @@ function setupLink(){
   function loadPeer(){
     if(!library)library=new Promise((resolve,reject)=>{
       const script=document.createElement('script')
-      script.src='./assets/peerjs-1-5-5.js?v=39'
+      script.src='./assets/peerjs-1-5-5.js?v=40'
       script.integrity='sha384-s8kOP7fbSCH9X2zkoDXIeOjkPeBDaLGYf5hccNbdZ9F48NNyPLl+UhmvhzY/suG8'
       script.onload=()=>typeof window.Peer==='function'?resolve():script.onerror()
       script.onerror=()=>{library=null;script.remove();reject(new Error('Pairing library unavailable'))}
@@ -1983,7 +2031,8 @@ function createStudio(){
           if(sample && (sample.final || sample.samples?.length || sample.schema==='sbs.estimate/1'))snapshot.geometry=sample
           recorded.clipId=snapshot.clipId
           attach(new Blob(chunks,{type:chunks[0].type || rec.mimeType}),snapshot)
-          reviewState.textContent='Clip ready. Choose Save review ZIP or save to Admin before leaving.'
+          reviewState.textContent='Saving the recording and creating the link…'
+          library.publish()
         }
         else{
           recordFailed=true
@@ -2003,6 +2052,8 @@ function createStudio(){
       delete run.recordingEndMs
       run.recordingSettings=settings()
       flag.hidden=false
+      reviewState.textContent='This recording is saved when you stop. The link appears here if Admin is signed in.'
+      library.prime()
       const tick=()=>{
         const seconds=(elapsed()-recorded.recordingStartMs)/1000
         flag.textContent='● Recording '+stamp(seconds)
@@ -2108,7 +2159,7 @@ function createStudio(){
         files.push(['video.'+selected.ext,selected.blob])
         if(selected.recorded && current.source==='replay' && !original)addLogs(selected.recorded,'original/')
       }
-      const {diagnosticZip}=await import('./review-zip.js?v=39')
+      const {diagnosticZip}=await import('./review-zip.js?v=40')
       const zip=await diagnosticZip(files)
       if(upload){
         output.textContent='Review prepared for Admin.'
@@ -2230,7 +2281,7 @@ function createStudio(){
 }
 
 async function readReview(file){
-  const archive=await import('./review-zip.js?v=39')
+  const archive=await import('./review-zip.js?v=40')
   return archive.readReview(file,{W,H,boxColours})
 }
 
@@ -2239,7 +2290,19 @@ function createHistory(){
   const ctx=$('#historyOverlay').getContext('2d'),play=$('#historyPlay'),hear=$('#historyAudio')
   const lanes=[...document.querySelectorAll('#historyZones span')],sides=['Left','Centre','Right']
   const warning=$('#historyWarning'),speed=$('#historyRate')
-  let frames=[],taps=[],clock,context,previous=0,duration=0,data,readOnly=false,temporaryURL
+  let frames=[],taps=[],clock,context,previous=0,duration=0,data,readOnly=false,temporaryURL,modelOf
+  function geometryAt(time){
+    if(!modelOf || !data?.geometry)return null
+    const pack=data.geometry,rows=Array.isArray(pack.samples)?pack.samples:[]
+    let best=null
+    for(const row of rows){
+      if(!row?.estimate || !Number.isFinite(row.videoMs) || row.videoMs>time)continue
+      if(!best || row.videoMs>=best.videoMs)best=row
+    }
+    if(best && time-best.videoMs>1500)best=null
+    const scene=best?.estimate || (!rows.length && (pack.final || (pack.schema==='sbs.estimate/1'?pack:null)))
+    return scene?modelOf(scene):null
+  }
   const list=$('#impactList')
   function listMarkers(){
     list.replaceChildren(...data.impacts.map((m,i)=>new Option((i+1)+' · '+format(m.videoMs)+' · '+m.source,i)))
@@ -2320,6 +2383,7 @@ function createHistory(){
     // Leave a gap when tracking stalls instead of holding a stale warning indefinitely.
     const f=i>=0 && time-frames[i].videoMs<=500?frames[i]:null
     paint(f)
+    paintModel(ctx,geometryAt(time))
     const impact=data.impacts.find(m=>time>=m.videoMs && time-m.videoMs<250)
     $('#historyImpact').textContent=impact?'Impact marker · '+format(impact.videoMs)+' · '+impact.source+
       ' · '+impact.tapCount+' taps in preceding 3 s'+(impact.displayedSide?' · Phone showed '+impact.displayedSide:''):''
@@ -2417,6 +2481,10 @@ function createHistory(){
     $('#historyImage').setAttribute('aria-label',locked?'Recorded video':'Mark impact on video')
     $('#historyImage').setAttribute('role',locked?'img':'button')
     data=clip.recorded
+    if(data.geometry)import('./reconstruction.js?v=40').then(module=>{
+      modelOf=module.overlayModel
+      if(panel.open)render(Math.round((media.currentTime||0)*1000))
+    }).catch(()=>{})
     listMarkers()
     frames=data.tracking
     taps=data.tapping
@@ -2485,7 +2553,7 @@ async function reviewRequest(op,query={},headers={},body){
 function createLibrary(history,download,prepare,canWatch){
   const panel=$('#library'),form=$('#adminLogin'),pin=$('#adminPin'),message=$('#adminMessage')
   const result=$('#shareResult'),link=$('#reviewURL'),list=$('#savedReviews'),retry=$('#retryLibrary')
-  let csrf='',signed=false,busy=false,available=false,disabled=true,rows=[],idleTimer
+  let csrf='',signed=false,busy=false,available=false,disabled=true,rows=[],idleTimer,armed=false
   const date=seconds=>new Date(seconds*1000).toLocaleString()
   function say(text,problem=false){
     message.textContent=text
@@ -2563,11 +2631,39 @@ function createLibrary(history,download,prepare,canWatch){
     $('#adminTab').focus()
   }
   retry.onclick=$('#adminRefresh').onclick=()=>run(refresh)
+  async function prime(){
+    if(csrf || busy)return
+    try{state(await reviewRequest('status'))}catch{}
+  }
+  function publish(){
+    if(!available || busy)return
+    const send=async()=>{
+      if(!csrf){
+        try{state(await reviewRequest('status'))}catch(e){say(e.message,true);return}
+      }
+      if(!signed){
+        armed=true
+        panel.hidden=false
+        say('Sign in. The link is created as soon as you do.')
+        panel.scrollIntoView({block:'nearest'})
+        return
+      }
+      armed=false
+      await save(true)
+    }
+    return run(send)
+  }
   form.onsubmit=e=>{
     e.preventDefault()
     const body=new URLSearchParams({pin:pin.value})
     pin.value=''
-    run(async()=>state(await post('login',{},body)))
+    run(async()=>{
+      state(await post('login',{},body))
+      if(armed && signed && available){
+        armed=false
+        await save(true)
+      }
+    })
   }
   $('#adminLogout').onclick=()=>run(async()=>{
     await post('logout')
@@ -2584,7 +2680,7 @@ function createLibrary(history,download,prepare,canWatch){
       article.dataset.recording=id
       title.textContent=date(row.saved)+' · Build '+row.build+' · '+(row.source==='phone'?'Phone':'Replay')
       info.textContent=(row.size/1048576).toFixed(2)+' MB · Impact markers '+row.impacts+
-        (shared?' · One download · expires '+date(row.expires):' · Private')
+        (shared?' · Link expires '+date(row.expires):' · Private')
       actions.className='row'
       function button(text,action,remove=false){
         const el=document.createElement('button')
@@ -2633,15 +2729,16 @@ function createLibrary(history,download,prepare,canWatch){
     const url=new URL('./index.html?review&v='+appBuild,location.href)
     url.hash=row.id+'.'+token
     link.value=url.href
-    $('#shareExpiry').textContent='One download, or unused until '+date(expires)
+    $('#shareExpiry').textContent='Stays until you press Delete recording. Unused links expire '+date(expires)+'.'
     result.hidden=false
-    say('Copy this link. It works once. The recording is deleted from the server after that download.')
+    panel.hidden=false
+    say('Copy this link. The recording stays on the server until you delete it here.')
     result.scrollIntoView({block:'nearest'})
   }
   $('#copyReviewLink').onclick=async()=>{
     try{
       await navigator.clipboard.writeText(link.value)
-      say('Link copied. It works once, then the server copy is deleted.')
+      say('Link copied. Delete the recording in Admin when the review is finished.')
     }catch{
       link.focus()
       link.select()
@@ -2670,13 +2767,14 @@ function createLibrary(history,download,prepare,canWatch){
     }
     rows.unshift(row)
     render()
-    say('Saved privately.')
     if(createLink)await share(row)
+    else say('Saved privately. Press Delete recording when you are finished with it.')
   }
   $('#savePrivate').onclick=()=>run(()=>save(false))
   $('#saveAndShare').onclick=()=>run(()=>save(true))
   if(params.has('admin'))queueMicrotask(open)
-  return {sync,clearLink}
+  if(lab)queueMicrotask(prime)
+  return {sync,clearLink,publish,prime}
 }
 
 async function openSharedReview(){
@@ -2702,7 +2800,7 @@ async function openSharedReview(){
     }
     message.textContent='Build '+recorded.build+' · '+recorded.tracking.length+' samples · '+
       recorded.impacts.length+' impact markers · '+recorded.tapping.length+' scheduled taps.\n'+
-      'The server copy has been deleted. Keep this page open to watch or save your own copy.\n'+
+      'Lines and shapes are drawn when this recording contains them.\n'+
       'Timing is approximate. Scheduled taps cannot confirm headphone delivery.'+
       (recorded.reviewNote?'\nSaved note — '+recorded.reviewNote:'')
     $('#sharedActions').hidden=false

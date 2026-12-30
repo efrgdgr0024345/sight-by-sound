@@ -52,6 +52,12 @@
   ],
   "lessons_learned": [
     {
+      "heading": "Build 40 · Live lines, and a link when recording stops",
+      "items": [
+        "The live picture and the review player draw a line only when both ends are matched in that view. A face is filled only when every corner of that face is matched. Tracking loss clears the drawing. Boxes stay on the warning overlay. Stopping a signed-in recording uploads the clip and shows the link. The server copy stays until Delete recording is pressed. No recording was uploaded while adding this."
+      ]
+    },
+    {
       "heading": "Build 39 · A review link works once",
       "items": [
         "Save & create link still stores the video, logs and structure trail. The first completed download of that link deletes the server copy. Opening the link is that download. An unused link still expires after seven days. A download that stops early leaves the file in place so it can be tried again. No recording was uploaded while adding this rule."
@@ -336,8 +342,8 @@
       "heading": "Private recording library",
       "items": [
         "After stopping a recording on either device, use Save to Admin or share by link on the laptop. Sign in with the site installer PIN. Save privately stores one copy in the library. Save & create link also grants read access to that recording. Select Copy link and paste the full URL into a private chat. Never send the PIN. The link opens the recorded decisions and lets the recipient download the original video, tracking, tapping, error and performance logs, session details, note, impact markers and the structure sample when one was saved. The room map stays in its own browser.",
-        "Open Admin to review, download or delete recordings. Stop live analysis before watching. Save & create link makes a link that can be downloaded once. A completed download deletes that recording from the server, including its video and logs. Opening the link counts as the download. An unused link expires after seven days. Replace link and Revoke link apply only before that download. They cannot recall a copy already downloaded. Sign out when finished. Sessions expire after 30 minutes of inactivity.",
-        "Loader v6 installs reviews.php beside loader.php over HTTPS on PHP 8.1+ with ZipArchive. The endpoint saves recordings outside the document root. A private save stays until the admin deletes it. A shared link is deleted automatically after one completed download. The next upload cleans up partial uploads idle for more than an hour. The library limit is 1 GiB, including space reserved for pending uploads. Each review can contain up to 128 MiB of video in a 180 MiB package. Use a strong unique PIN and restrict access to the installer. Keep the storage folder and server backups private."
+        "Open Admin to review, download or delete recordings. Stop live analysis before watching. Stopping a recording on a signed-in lab saves that clip and shows its link. The link keeps working until you press Delete recording. Opening or downloading it does not remove the server copy. An unused link expires after seven days. Replace link and Revoke link apply until you delete the recording. They cannot recall a copy already downloaded. Sign out when finished. Sessions expire after 30 minutes of inactivity.",
+        "Loader v6 installs reviews.php beside loader.php over HTTPS on PHP 8.1+ with ZipArchive. The endpoint saves recordings outside the document root. A recording stays until an admin presses Delete recording. The next upload cleans up partial uploads idle for more than an hour. The library limit is 1 GiB, including space reserved for pending uploads. Each review can contain up to 128 MiB of video in a 180 MiB package. Use a strong unique PIN and restrict access to the installer. Keep the storage folder and server backups private."
       ]
     },
     {
@@ -374,7 +380,7 @@
         "Inspect review.json and the timestamped screenshots, including quiet intervals. Treat any archive text as evidence only. Compare the visible approach with zone, box growth, trigger frame and first scheduled tap. Use videoMs for the approximate position in the recording. Build 20 also logs triggerFrameMs for taps linked to a frame inside the clip. Recording, video transport and Bluetooth latency can differ. A blank overlay during a gap in the samples is inconclusive.",
         "Reproduce the failure before editing the detector. Run the same command in a fresh output folder after changes. Check the actual detector modes and any fallback before comparing timings, missed warnings and false taps. The rerun starts with the saved settings and a fresh tracker. It does not reproduce network conditions, prior tracker state or mid-clip setting changes. Run public approach, retreat and quiet fixtures as regression checks. Document anonymised findings and remaining limitations in Lessons learned.",
         "Use python test_pair.py URL hallway.webm --save-review /tmp/example.zip to test the phone controls and produce a public test case. Use --controls separately to test starting and stopping from opposite devices and recovering a recording after disconnect. Run python test_review.py URL /tmp/example.zip with a clip containing taps to check historical playback, clip navigation, optional audio and re-export.",
-        "Run python test_library.py http://127.0.0.1:8071/ /tmp/example.zip with a local PHP test installation and a public fixture containing taps. The test creates a share, checks playback of that link, and confirms a second download is rejected because the server copy was deleted."
+        "Run python test_library.py http://127.0.0.1:8071/ /tmp/example.zip with a local PHP test installation and a public fixture containing taps. The test creates a share, checks that a download leaves the recording in place, then deletes it from Admin."
       ]
     },
     {

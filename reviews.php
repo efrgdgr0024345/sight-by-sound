@@ -205,21 +205,15 @@ function inspectArchive(string $path): array {
     $zip->close();
     return ['build'=>$s['build'],'impacts'=>count($s['impacts']??[]),'source'=>$s['source']];
 }
-function streamArchive(string $path,$lock,?string $meta=null): never {
+function streamArchive(string $path,$lock): never {
     $fp=fopen($path,'rb');
     if(!$fp)reject('Recording unavailable.',404);
     $size=fstat($fp)['size'];
     flock($lock,LOCK_UN);
-    if($meta)ignore_user_abort(true);
     header('Content-Type: application/zip');
     header('Content-Disposition: attachment; filename="sight-by-sound-review.zip"');
     header('Content-Length: '.$size);
-    $sent=fpassthru($fp);
-    fclose($fp);
-    if($meta && $sent===$size && !connection_aborted()){
-        @unlink($path);
-        @unlink($meta);
-    }
+    fpassthru($fp);
     exit;
 }
 
@@ -347,7 +341,7 @@ try {
         $token=$_SERVER['HTTP_X_SBS_LINK']??'';
         if($row['expires']<=time() || !hash_equals($row['linkHash']??'',hash('sha256',$token)))
             reject('Recording unavailable or link expired.',404);
-        streamArchive($name.'.zip',$lock,$meta);
+        streamArchive($name.'.zip',$lock);
     }
     if($op==='download')streamArchive($name.'.zip',$lock);
     if($op==='delete'){

@@ -21,4 +21,4 @@ A review ZIP or diagnostic export may include one `geometry.json` sample. Build 
 
 ## Review a shared recording
 
-Ask for the review link from **Save & create link**. Download it once with `python3 review_session.py - review-out --frames` and the link on stdin. A completed download deletes the server copy. Read `review-out/review.json` and the saved frames. Change the reconstruction only where the same failure repeats. A tier is not a measured object and it does not make a path safe. Keep the local ZIP until the review is finished, then delete that copy too. Do not open the link in a browser first, and do not commit the ZIP, the frames or the link.
+Ask for the review link shown when a recording stops. Download it with `python3 review_session.py - review-out --frames` and the link on stdin. A download does not delete the server copy. The sender deletes it with **Delete recording** in Admin. Read `review-out/review.json` and the saved frames. Change the reconstruction only where the same failure repeats. A tier is not a measured object and it does not make a path safe. Do not commit the ZIP, the frames or the link.
