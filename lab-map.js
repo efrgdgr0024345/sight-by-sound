@@ -1,8 +1,8 @@
 // The studio hands off one aligned image and its detection list at a time.
 // Optional workers never block the tap loop or write room or review data.
-import {frameSchema,projections,liveFeatures,reviewGeometry} from './reconstruction.js?v=37'
-import {visit,watchWorld} from './world-store.js?v=37'
-import {publisher} from './live-map.js?v=37'
+import {frameSchema,projections,liveFeatures,reviewGeometry,reviewPackage} from './reconstruction.js?v=38'
+import {visit,watchWorld} from './world-store.js?v=38'
+import {publisher} from './live-map.js?v=38'
 const $=id=>document.getElementById(id)
 
 export function observation(source,boxes,ratio,seq,time,context,origin){
@@ -22,6 +22,7 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null,attitude=()=>n
   const buffer=document.createElement('canvas')
   const link=$('pointLink'),live=publisher(link)
   let active,latest,expiry,streaming=false,previewTimer,previewSource
+  let clock=null,trail=[],lastTrail=0
   function publish(state,data){
     if(live)live.publish(state,data)
     const label=state==='frame'?'Point map · Live ↗':state==='loading'?'Point map · Starting ↗':'Point map ↗'
@@ -122,7 +123,7 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null,attitude=()=>n
     if(!panel.open || !latest)return
     if(viewer.hidden){
       viewer.hidden=false
-      viewer.src='./point-map.html?v=37&estimate'
+      viewer.src='./point-map.html?v=38&estimate'
     }else send()
   }
   panel.addEventListener('toggle',()=>{
@@ -135,6 +136,15 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null,attitude=()=>n
     data.segment=active.segment
     if(area)data.area=area
     latest=data
+    const now=performance.now()
+    if(clock && now-lastTrail>=1000){
+      const estimate=reviewGeometry(data)
+      if(estimate){
+        trail.push({videoMs:clock.videoMs,elapsedMs:clock.elapsedMs,estimate})
+        if(trail.length>90)trail.shift()
+        lastTrail=now
+      }
+    }
     if(active.live && !active.paused)publish('frame',data)
     renderViewer()
     const refined=data.points.filter(p=>p.source==='feature' && p.views>1).length
@@ -169,6 +179,8 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null,attitude=()=>n
       viewer.removeAttribute('src')
     }
     $('mapQuality').textContent=$('sceneSizes').textContent=''
+    trail=[]
+    lastTrail=0
     const job=active={photo,segment:crypto.randomUUID?.()??String(Date.now()),seq:0,last:-Infinity,live:streaming && !photo}
     const storage=job.storage=text=>{
       const label=$('worldStorage')
@@ -184,7 +196,7 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null,attitude=()=>n
     sync()
     const fail=message=>{if(active===job)stop(message)}
     try{
-      job.engine=new Worker(new URL('./reconstruction.js?v=37',import.meta.url),{type:'module'})
+      job.engine=new Worker(new URL('./reconstruction.js?v=38',import.meta.url),{type:'module'})
       job.engine.onerror=()=>fail('Mapping worker unavailable. Analysis can continue.')
       job.engine.onmessage=async ({data})=>{
         if(active!==job)return
@@ -277,7 +289,7 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null,attitude=()=>n
       status.textContent='Loading depth model locally…'
       function loadDepth(){
         if(job!==active)return
-        const worker=job.depth=new Worker(new URL('./motion.js?v=37',import.meta.url),{type:'module'})
+        const worker=job.depth=new Worker(new URL('./motion.js?v=38',import.meta.url),{type:'module'})
         worker.onerror=()=>{if(job.depth===worker)fallback()}
         worker.onmessage=({data})=>{
           if(job!==active || job.depth!==worker)return
@@ -427,6 +439,13 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null,attitude=()=>n
     end(){
       if(active && !active.photo && !active.live)stop('Analysis ended. Mapping stopped.')
     },
-    geometry:()=>reviewGeometry(latest)
+    geometry(){
+      const final=reviewGeometry(latest)
+      return reviewPackage(final,trail.length?trail:final?[{videoMs:clock?.videoMs??null,elapsedMs:clock?.elapsedMs??null,estimate:final}]:[])
+    },
+    note(time){
+      if(!Number.isFinite(time?.elapsedMs))return
+      clock={videoMs:Number.isSafeInteger(time.videoMs)&&time.videoMs>=0?time.videoMs:null,elapsedMs:Math.round(time.elapsedMs)}
+    }
   }
 }

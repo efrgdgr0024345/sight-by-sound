@@ -1,5 +1,5 @@
 // WebXR owns camera and inertial tracking. Only metric surface hits leave this adapter.
-import {schema,alignment,readSurvey} from './world-map.js?v=37'
+import {schema,alignment,readSurvey} from './world-map.js?v=38'
 
 const xyz = p => [p.x,p.y,p.z]
 

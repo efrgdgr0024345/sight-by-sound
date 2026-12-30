@@ -17,4 +17,8 @@ Start with [READ_FIRST.md](READ_FIRST.md) and [PROJECT_RULES.md](PROJECT_RULES.m
 
 Laptop estimates may include optional `edges` and `structure` on `sbs.estimate/1`. The score is 1 corner, 2 line, 3 face, 4 joined sides, 5 sealed shell. It is a relative-unit inspection aid. It is not object-recognition confidence and it does not drive a warning.
 
-A review ZIP or diagnostic export may include one `geometry.json` sample of that estimate. Do not put descriptors, GPS, room plans or the world database in it. Do not send it anywhere except the save or share action the user already chose.
+A review ZIP or diagnostic export may include one `geometry.json` sample. Build 38 uses `sbs.review-geometry/1`: the latest estimate plus up to 90 samples, at most one per second, each with clip time. Do not put descriptors, GPS, room plans or the world database in it.
+
+## Review a shared recording
+
+Ask for the review ZIP or the Admin link. Do not ask for a screenshot of the point map instead. Run `python3 review_session.py recording.zip review-out --frames`, or pass `-` and the link on stdin. Read `review-out/review.json`. Use `structure.timeline` and the saved frames to see whether the lines sit on the object in the picture. Change the reconstruction only where the same failure repeats. A tier is not a measured object and it does not make a path safe. Do not commit the ZIP, the frames or the link.

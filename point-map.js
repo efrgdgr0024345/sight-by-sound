@@ -1,5 +1,5 @@
 // The points island consumes world-aligned observations. It never owns room storage.
-import {readSurvey,alignment} from './world-map.js?v=37'
+import {readSurvey,alignment} from './world-map.js?v=38'
 
 export const schema='sbs.points/1'
 export const sources=['depth','surface','wall','item','floor','manual']
@@ -94,6 +94,7 @@ export function openMaps(data){
 
 // Estimates must never be accepted by the metric point reader.
 export function readEstimate(data,limit=1100){
+  if(data?.schema==='sbs.review-geometry/1')data=data.final
   const xyz=p=>p && [p.x,p.y,p.height].every(n=>Number.isFinite(n) && Math.abs(n)<1e4)
   check(data?.schema==='sbs.estimate/1' && ['photo','live','replay'].includes(data.source) && Array.isArray(data.points) && data.points.length<=limit &&
     ['initial','tracking','lost'].includes(data.state) && (data.direction===null || xyz(data.direction)),

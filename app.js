@@ -1,4 +1,4 @@
-import {supportedLabel,floorProjection,boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=37'
+import {supportedLabel,floorProjection,boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=38'
 const $=s=>document.querySelector(s)
 const video=$('#field video'), status=$('#status'), volume=$('#volume'), growth=$('#growth')
 const zones=[...document.querySelectorAll('.zone')]
@@ -24,7 +24,7 @@ const sensorPanel=$('#sensorPanel')
 if(!params.has('review') && !params.has('project')){
   if(sender)$('#phoneSetup').append($('#placeOption'))
   if(lab)$('#linkState').after(sensorPanel)
-  import('./map-location.js?v=37').then(api=>{
+  import('./map-location.js?v=38').then(api=>{
     locationAPI=api
     if(!lab)$('#placeOption').hidden=false
     showSensors()
@@ -423,7 +423,7 @@ function labelVerifier(mirror){
     info.textContent='Second detector unavailable · showing strong repeated guesses only.'
   }
   try{
-    worker=new Worker(new URL('./labels.js?v=37',import.meta.url))
+    worker=new Worker(new URL('./labels.js?v=38',import.meta.url))
     info.textContent='Checking labels · loading EfficientDet Lite2…'
     deadline=setTimeout(failed,30000)
     worker.onerror=failed
@@ -775,6 +775,7 @@ async function start(side,compare=false,replay=false){
           // Object boxes are mirrored for display, the detector image is not.
           const aligned=objects && mirror?boxes.map(b=>({...b,x:W-b.x})):boxes
           mapper.offer(objects?input:canvas,objects?aligned:[],video.videoWidth/video.videoHeight,'live',objects && mirror)
+          mapper.note?.(timestamp)
         }
         if(lab){
           const elapsed=performance.now()-now
@@ -1005,7 +1006,7 @@ function startDepth(){
     $('#depthState').textContent='Depth unavailable. Motion and edges still active.'
   }
   try{
-    worker=new Worker(new URL('./motion.js?v=37',import.meta.url),{type:'module'})
+    worker=new Worker(new URL('./motion.js?v=38',import.meta.url),{type:'module'})
     $('#depthState').textContent='Loading depth model and runtime…'
     watchdog=setTimeout(fail,90000)
     worker.onerror=fail
@@ -1102,7 +1103,7 @@ $('#clear').onclick=()=>$('#events').replaceChildren()
 
 // Compare the loaded modules with this page, then check the live HTML.
 // Leave any camera session running until the user chooses to reload.
-const appBuild=37
+const appBuild=38
 async function checkBuild(){
   const version=$('#version')
   if(String(appBuild)!==document.documentElement.dataset.build || appBuild!==motionBuild){
@@ -1137,11 +1138,11 @@ function download(blob,name){
 // Optional map code must never block the camera, tapping or review routes.
 let rooms
 if(!sender && !params.has('project') && !params.has('review')){
-  import('./lab-map.js?v=37').then(({createLabMap})=>{
+  import('./lab-map.js?v=38').then(({createLabMap})=>{
     mapper=createLabMap({mapFix,showDots,clearDots,attitude:()=>sensorSample()?.attitude,photoBoxes:async image=>detectObjects(await loadModel(),image),download})
     syncMap()
   }).catch(()=>{$('#sceneLink').textContent='Live map unavailable'})
-  import('./room-map.js?v=37').then(({createRoomMap})=>{
+  import('./room-map.js?v=38').then(({createRoomMap})=>{
     rooms=createRoomMap({download,video,W,H,floorProjection,lab,
       live:()=>cameraActive && !replaying,stop})
     for(const link of [$('#mapLink'),$('#surveyLink')]){
@@ -1153,7 +1154,7 @@ if(!sender && !params.has('project') && !params.has('review')){
       $("#roomMap").scrollIntoView()
     }
   }).catch(()=>{
-    $('#mapStorage').textContent='Map unavailable. Check that all Build 37 files are installed.'
+    $('#mapStorage').textContent='Map unavailable. Check that all Build 38 files are installed.'
     $('#roomMap').hidden=false
     $('#newRoom').hidden=$('#lookup').hidden=true
   })
@@ -1351,7 +1352,7 @@ function setupLink(){
   function loadPeer(){
     if(!library)library=new Promise((resolve,reject)=>{
       const script=document.createElement('script')
-      script.src='./assets/peerjs-1-5-5.js?v=37'
+      script.src='./assets/peerjs-1-5-5.js?v=38'
       script.integrity='sha384-s8kOP7fbSCH9X2zkoDXIeOjkPeBDaLGYf5hccNbdZ9F48NNyPLl+UhmvhzY/suG8'
       script.onload=()=>typeof window.Peer==='function'?resolve():script.onerror()
       script.onerror=()=>{library=null;script.remove();reject(new Error('Pairing library unavailable'))}
@@ -1978,7 +1979,8 @@ function createStudio(){
           snapshot.stopReason='Recording finished'
           snapshot.ended=new Date().toISOString()
           const sample=mapper?.geometry?.()
-          if(sample)snapshot.geometry=sample
+          if(sample?.samples)sample.samples=sample.samples.filter(row=>Number.isSafeInteger(row.videoMs))
+          if(sample && (sample.final || sample.samples?.length || sample.schema==='sbs.estimate/1'))snapshot.geometry=sample
           recorded.clipId=snapshot.clipId
           attach(new Blob(chunks,{type:chunks[0].type || rec.mimeType}),snapshot)
           reviewState.textContent='Clip ready. Choose Save review ZIP or save to Admin before leaving.'
@@ -2106,7 +2108,7 @@ function createStudio(){
         files.push(['video.'+selected.ext,selected.blob])
         if(selected.recorded && current.source==='replay' && !original)addLogs(selected.recorded,'original/')
       }
-      const {diagnosticZip}=await import('./review-zip.js?v=37')
+      const {diagnosticZip}=await import('./review-zip.js?v=38')
       const zip=await diagnosticZip(files)
       if(upload){
         output.textContent='Review prepared for Admin.'
@@ -2114,8 +2116,8 @@ function createStudio(){
       }
       download(zip,'sight-by-sound-'+(original?'review-':'')+new Date().toISOString().replace(/[:.]/g,'-')+'.zip')
       const structure=files.some(([name])=>name==='geometry.json')
-      output.textContent=withClip?(structure?'ZIP prepared with video and the current structure sample.':'ZIP prepared with video.'):
-        (structure?'ZIP prepared with logs and the current structure sample.':'ZIP prepared with logs only.')
+      output.textContent=withClip?(structure?'ZIP prepared with video, logs and the timed structure trail.':'ZIP prepared with video.'):
+        (structure?'ZIP prepared with logs and the timed structure trail.':'ZIP prepared with logs only.')
     }catch(e){
       output.textContent=e.message
       error('Export failed',e.name)
@@ -2206,6 +2208,7 @@ function createStudio(){
         }
       }
       // Use the exact pixels sent to object detection, including on replay.
+      mapper?.note?.(timestamp)
       mapper?.offer(objects?input:canvas,objects?boxes:[],video.videoWidth/video.videoHeight,replaying?'replay':'live')
       run.tracking.push({...timestamp,mode:mode.value,processingMs:round(ms),points:points.length,
         sourceWidth:video.videoWidth,sourceHeight:video.videoHeight,overlayShown:$('#show').checked,
@@ -2227,7 +2230,7 @@ function createStudio(){
 }
 
 async function readReview(file){
-  const archive=await import('./review-zip.js?v=37')
+  const archive=await import('./review-zip.js?v=38')
   return archive.readReview(file,{W,H,boxColours})
 }
 

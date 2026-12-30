@@ -75,6 +75,12 @@ Open `geometry.json` in Point map, or send the review ZIP or the Admin link. Not
 
 The sample keeps display points, edges, the structure summary, an optional floor and the camera direction. It drops matching descriptors, image patches, GPS, room plans and the saved world database. A review without the file still opens. The score remains a relative-unit inspection aid. It does not change a warning and it does not prove that a physical object was sealed.
 
+## Review package · Build 38
+
+`geometry.json` may instead be `sbs.review-geometry/1`. `final` is the estimate at save time. `samples` holds up to 90 earlier estimates, at most one per second. Each sample has `videoMs` and `elapsedMs` so it can be compared with the video and the tracking log. A sample can include the camera pose, image ratio and matched point ids. Those fields project the dots back onto the picture. They are not descriptors.
+
+`python3 review_session.py recording.zip review-out --frames` writes `review.json`. Its `structure.timeline` lists the tier, face count, edge count and named object scores at each sample. The frames are pictures from the same video. A code change should cite a repeated mismatch between those frames and the trail. Opening the package in Point map shows `final` only. An older file that is a plain `sbs.estimate/1` object still opens.
+
 ## Boundaries and relative floor spacing · Build 31
 
 The optional feature field kind is edge or corner. For example, a point can carry `{"source":"feature","kind":"corner","name":"Corner","id":32,"views":2,"time":1700000000000,"x":0.1,"y":-1,"height":-0.2}`. Sixteen short rays test contrast on either side of the boundary. Two non-collinear arms indicate a possible corner. Extra outline samples in low-texture tiles have no descriptor and cannot vote for pose. Retired junctions seen more than once can help recover a lost view with at least 16 geometric matches. Texture, reflections and shadows can resemble object boundaries.

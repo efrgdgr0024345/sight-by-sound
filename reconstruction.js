@@ -1,4 +1,4 @@
-import {readAttitude} from './map-location.js?v=37'
+import {readAttitude} from './map-location.js?v=38'
 // Camera frame +X right, +Y down, +Z forward. Length is arbitrary throughout.
 // No DOM, device, network or persistent storage dependencies.
 export const frameSchema='sbs.observations/1'
@@ -622,9 +622,31 @@ export function reviewGeometry(scene){
   }
   const direction=scene.direction && [scene.direction.x,scene.direction.y,scene.direction.height]
     .every(n=>Number.isFinite(n) && Math.abs(n)<1e4) ? {x:scene.direction.x,y:scene.direction.y,height:scene.direction.height} : null
+  const R=scene.pose?.R,t=scene.pose?.t
+  const pose=Array.isArray(R) && R.length===3 && R.every(row=>Array.isArray(row) && row.length===3 &&
+      row.every(n=>Number.isFinite(n) && Math.abs(n)<=1.01)) && Array.isArray(t) && t.length===3 &&
+    t.every(n=>Number.isFinite(n) && Math.abs(n)<1e4) ? {R:R.map(row=>row.map(Number)),t:t.map(Number)} : null
+  const known=new Set(points.map(p=>p.id))
+  const matchedIds=Array.isArray(scene.matchedIds)?scene.matchedIds.filter(id=>known.has(id)).slice(0,200):null
+  const ratio=Number.isFinite(scene.ratio) && scene.ratio>=.2 && scene.ratio<=5 ? scene.ratio : null
   return {schema:sceneSchema,source:scene.source,state:scene.state,direction,floor,points,edges,structure,
+    ...(pose?{pose}:{}),...(ratio!=null?{ratio}:{}),...(matchedIds?{matchedIds}:{}),
     ...(ranked.length>1100?{truncated:true}:{}),
-    note:'Relative units at save time. Not a measurement and not a frame-by-frame recording.'}
+    note:'Relative units. Not a measurement.'}
+}
+
+// The saved review carries the latest estimate plus at most one sample per second.
+export function reviewPackage(final,samples=[]){
+  const trail=[]
+  for(const row of samples){
+    if(trail.length>=90 || !row?.estimate || row.estimate.schema!==sceneSchema) continue
+    const videoMs=Number.isSafeInteger(row.videoMs) && row.videoMs>=0 ? row.videoMs : null
+    const elapsedMs=Number.isSafeInteger(row.elapsedMs) && row.elapsedMs>=0 ? row.elapsedMs : null
+    trail.push({videoMs,elapsedMs,estimate:row.estimate})
+  }
+  if((!final || final.schema!==sceneSchema) && !trail.length) return null
+  return {schema:'sbs.review-geometry/1',final:final?.schema===sceneSchema?final:null,samples:trail,
+    note:'Video plus at most one structure sample per second. Relative units. Not a measurement.'}
 }
 
 // Only reproject landmarks actually matched in this view. Never draw a

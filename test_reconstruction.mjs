@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {liveFeatures,cameraAxes,createMapper,createReconstruction,resumeArea,frameSchema,locate,triangulate,sizeHints,projections,structure,reviewGeometry} from './reconstruction.js'
+import {liveFeatures,cameraAxes,createMapper,createReconstruction,resumeArea,frameSchema,locate,triangulate,sizeHints,projections,structure,reviewGeometry,reviewPackage} from './reconstruction.js'
 import {floorSpacing,readEstimate,readPoints} from './point-map.js'
 
 const pose={R:[[1,0,0],[0,1,0],[0,0,1]],t:[0,0,0]}
@@ -344,6 +344,12 @@ test('a shared structure sample keeps dots and lines and drops descriptors',()=>
   assert.equal(Object.hasOwn(sample.points[0],'desc'),false)
   assert.equal(sample.points[0].structure,3)
   assert.equal(sample.edges.length,0)
-  assert.equal(readEstimate(sample).structure.tier,3)
+  assert.equal(sample.pose.t.length,3)
+  assert.equal(Object.hasOwn(sample,'pixelMatches'),false)
+  const pack=reviewPackage(sample,[{videoMs:1000,elapsedMs:4000,estimate:sample},{videoMs:2000,elapsedMs:5000,estimate:sample}])
+  assert.equal(pack.schema,'sbs.review-geometry/1')
+  assert.equal(pack.samples.length,2)
+  assert.equal(pack.samples[1].videoMs,2000)
+  assert.equal(readEstimate(pack).structure.tier,3)
   assert.equal(reviewGeometry({...scene,points:[]}),null)
 })

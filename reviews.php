@@ -152,6 +152,23 @@ function pairStore(string $base,string $op,string $id): never {
     respond($entry);
 }
 
+function geometryOk($geometry, int $depth=0): bool {
+    if(!is_array($geometry) || isset($geometry['pixelMatches']) || $depth>2) return false;
+    if(($geometry['schema'] ?? '')==='sbs.estimate/1'){
+        $points=$geometry['points'] ?? null;
+        return is_array($points) && count($points)>=1 && count($points)<=1100;
+    }
+    if(($geometry['schema'] ?? '')!=='sbs.review-geometry/1' || !is_array($geometry['samples'] ?? null) ||
+        count($geometry['samples'])>90) return false;
+    if(array_key_exists('final',$geometry) && $geometry['final']!==null && !geometryOk($geometry['final'],$depth+1)) return false;
+    if(($geometry['final'] ?? null)===null && count($geometry['samples'])<1) return false;
+    foreach($geometry['samples'] as $row){
+        if(!is_array($row) || !geometryOk($row['estimate'] ?? null,$depth+1)) return false;
+        if(array_key_exists('videoMs',$row) && $row['videoMs']!==null &&
+            (!is_int($row['videoMs']) || $row['videoMs']<0)) return false;
+    }
+    return true;
+}
 function inspectArchive(string $path): array {
     $zip=new ZipArchive();
     if ($zip->open($path,ZipArchive::RDONLY)!==true) reject('Expected a native review ZIP.');
@@ -163,7 +180,7 @@ function inspectArchive(string $path): array {
         $name=$s['name'];
         if(!preg_match('/^(?:(session|tracking|performance|tapping|errors|geometry)\.json|video\.(webm|mp4))$/D',$name)
             || isset($seen[$name]) || $s['comp_method']!==ZipArchive::CM_STORE || $s['size']<1 ||
-            $s['size']>(str_starts_with($name,'video.')?128:($name==='geometry.json'?2:32))*1048576) reject('Unsupported review entry.');
+            $s['size']>(str_starts_with($name,'video.')?128:($name==='geometry.json'?8:32))*1048576) reject('Unsupported review entry.');
         $seen[$name]=true;
     }
     if(isset($seen['video.webm'])===isset($seen['video.mp4']))reject('Expected one recorded video.');
@@ -177,9 +194,7 @@ function inspectArchive(string $path): array {
     if(isset($seen['geometry.json'])){
         $sample=$zip->getFromName('geometry.json');
         $geometry=json_decode($sample ?? '', true, 32);
-        if(!is_array($geometry) || ($geometry['schema'] ?? '')!=='sbs.estimate/1' ||
-            !is_array($geometry['points'] ?? null) || count($geometry['points'])<1 || count($geometry['points'])>1100 ||
-            isset($geometry['pixelMatches'])) reject('Invalid structure sample.');
+        if(!geometryOk($geometry)) reject('Invalid structure sample.');
     }
     $raw=$zip->getFromName('session.json');
     if(!$raw || strlen($raw)>1048576) reject('Session metadata missing or too large.');

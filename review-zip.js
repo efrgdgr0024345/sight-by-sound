@@ -65,7 +65,7 @@ export async function readReview(file,{W,H,boxColours}){
     if(entries.has(name) || offset+size>file.size ||
        !/^(video\.(webm|mp4|video)|(original\/)?(session|tracking|tapping|performance|errors)\.json|geometry\.json)$/.test(name))invalid()
     const media=name.startsWith('video.')
-    if(size>(media?128:name==='geometry.json'?2:32)*1048576)invalid()
+    if(size>(media?128:name==='geometry.json'?8:32)*1048576)invalid()
     const blob=file.slice(offset,offset+size,media?'video/'+name.split('.')[1]:'application/json')
     if(await zipChecksum(blob)!==h.getUint32(14,true))invalid()
     entries.set(name,blob)
@@ -110,12 +110,23 @@ export async function readReview(file,{W,H,boxColours}){
   if(entries.has('geometry.json')){
     let geometry
     try{geometry=JSON.parse(await entries.get('geometry.json').text())}catch{invalid()}
-    if(geometry?.schema!=='sbs.estimate/1' || !['photo','live','replay'].includes(geometry.source) ||
-      !Array.isArray(geometry.points) || geometry.points.length>1100 || geometry.points.length<1 ||
-      (geometry.edges && (!Array.isArray(geometry.edges) || geometry.edges.length>800)) ||
-      Object.hasOwn(geometry,'pixelMatches'))invalid()
+    if(!validGeometry(geometry))invalid()
     recorded.geometry=geometry
   }
   if(!recorded.tracking.length)throw Error('No recorded tracking frames found in this ZIP.')
   return {blob:entries.get(videos[0]),recorded}
+}
+
+function validGeometry(geometry,depth=0){
+  if(!geometry || typeof geometry!=='object' || depth>2 || Object.hasOwn(geometry,'pixelMatches'))return false
+  if(geometry.schema==='sbs.estimate/1'){
+    return ['photo','live','replay'].includes(geometry.source) && Array.isArray(geometry.points) &&
+      geometry.points.length>=1 && geometry.points.length<=1100 &&
+      (!geometry.edges || (Array.isArray(geometry.edges) && geometry.edges.length<=800))
+  }
+  if(geometry.schema!=='sbs.review-geometry/1' || !Array.isArray(geometry.samples) || geometry.samples.length>90)return false
+  if(geometry.final!=null && !validGeometry(geometry.final,depth+1))return false
+  if(geometry.final==null && !geometry.samples.length)return false
+  return geometry.samples.every(row=>row && (row.videoMs==null || (Number.isSafeInteger(row.videoMs) && row.videoMs>=0)) &&
+    validGeometry(row.estimate,depth+1))
 }

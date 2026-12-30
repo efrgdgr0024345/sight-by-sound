@@ -52,6 +52,12 @@
   ],
   "lessons_learned": [
     {
+      "heading": "Build 38 · A review package can be checked against the video",
+      "items": [
+        "Save review ZIP now keeps a structure trail, at most one sample per second, with the clip time on each sample. The video and the decision logs stay in the same ZIP. python3 review_session.py recording.zip review-out --frames writes the tier timeline and pictures from that video. A single snapshot was not enough to tell whether a line sat on the object. The trail is still relative units, not a measurement, and it does not change a warning. Descriptors, GPS and the room plan stay out. No device recording was available while adding the trail."
+      ]
+    },
+    {
       "heading": "Build 37 · Structure sample in a shared review",
       "items": [
         "A saved review can now include geometry.json beside the video and logs. The file is the dots, lines and structure score at the moment recording stops, or at the moment a diagnostic session is exported. It is one snapshot, not a mesh for every frame. Descriptors, GPS and room plans stay out. Old reviews without the file still open. Sharing the ZIP or the Admin link is a deliberate act. Nothing is sent to a reviewer automatically. The score is still not a measured object and it does not change a warning."
@@ -317,7 +323,7 @@
         "2. When the phone says Clip ready on laptop, enter a short note on the laptop about the scene, approximate time and any unexpected feedback. Choose Save to Admin or share by link or Save review ZIP before leaving the page. Both keep video, the original evidence and, when mapping has points, geometry.json. Save video only omits the evidence. The laptop holds one clip in memory. Choose Clear clip on the laptop after saving to enable a new recording. If the phone loses the control connection, check the laptop before assuming recording has stopped. Disconnecting the video stream ends recording and the laptop finalises any footage received.",
         "3. Choose Review original or Open a saved review ZIP. This stops live analysis. Disconnect separately to stop phone sharing. Use half or quarter speed, previous and next analysed frames and previous and next tap. Hear taps plays a reduced-volume simulation of direction, frequency and duration. The original video stays muted. The viewer draws the logged boxes, zones and available feature points over the footage. This is a reconstruction and cannot establish physical headphone delivery. It omits the optional depth heatmap.",
         "4. Reanalyse video runs the current detector on the same footage with the current settings. It can produce different results. Export diagnostic session saves the latest log without video by default. Selecting Include video in ZIP after reanalysis includes the original log under original/ when available. The historical viewer prefers that log. It can also open native video ZIPs from Builds 17–19, which have fewer overlay details.",
-        "5. To request a review, paste the full review link into chat or attach a saved review ZIP. Nothing is sent automatically. Only share material you have permission to share. Check the scene and note for personal details. geometry.json is the structure sample for that moment. Open it in Point map or keep it inside the ZIP. It uses relative units and does not measure the room. Imported files are included intact and may contain audio or location information. Keep private footage, notes and reports out of GitHub."
+        "5. To have a recording reviewed, choose Save to Admin or share by link, or Save review ZIP. The package contains the video, the decision logs and geometry.json when mapping produced points. geometry.json is the latest structure and a trail taken at most once a second, with each sample's clip time. From a checkout run python3 review_session.py recording.zip review-out --frames. For a link, run python3 review_session.py - review-out --frames and supply the link. The report lists the structure tier over time and writes frames from the video. Nothing is sent automatically. Only share material you have permission to share. Keep the ZIP, the frames and the link out of GitHub."
       ]
     },
     {

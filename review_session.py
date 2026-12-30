@@ -76,15 +76,64 @@ def read_session(path, *, original=True):
             raise ValueError("No time-aligned tracking samples")
         if "geometry.json" in names:
             item = z.getinfo("geometry.json")
-            if item.compress_type != ZIP_STORED or item.file_size > 2*MIB:
+            if item.compress_type != ZIP_STORED or item.file_size > 8*MIB:
                 raise ValueError("Invalid structure sample")
             geometry = json.loads(z.read(item))
-            if (not isinstance(geometry, dict) or geometry.get("schema") != "sbs.estimate/1"
-                    or not isinstance(geometry.get("points"), list) or not geometry["points"]
-                    or "pixelMatches" in geometry):
+            if not geometry_ok(geometry):
                 raise ValueError("Invalid structure sample")
             data["geometry"] = geometry
         return data
+
+
+def geometry_ok(geometry, depth=0):
+    if not isinstance(geometry, dict) or "pixelMatches" in geometry or depth > 2:
+        return False
+    if geometry.get("schema") == "sbs.estimate/1":
+        points = geometry.get("points")
+        return isinstance(points, list) and 1 <= len(points) <= 1100
+    if geometry.get("schema") != "sbs.review-geometry/1" or not isinstance(geometry.get("samples"), list):
+        return False
+    samples = geometry["samples"]
+    if len(samples) > 90:
+        return False
+    final = geometry.get("final")
+    if final is not None and not geometry_ok(final, depth + 1):
+        return False
+    if final is None and not samples:
+        return False
+    return all(isinstance(row, dict) and geometry_ok(row.get("estimate"), depth + 1) and
+               (row.get("videoMs") is None or type(row.get("videoMs")) is int and row["videoMs"] >= 0)
+               for row in samples)
+
+
+def structure_report(geometry):
+    if not geometry:
+        return None
+    final = geometry.get("final") if geometry.get("schema") == "sbs.review-geometry/1" else geometry
+    rows = geometry.get("samples") if geometry.get("schema") == "sbs.review-geometry/1" else [{"videoMs": None, "estimate": geometry}]
+    trail = []
+    for row in rows:
+        estimate = row.get("estimate") or {}
+        summary = estimate.get("structure") or {}
+        objects = [p for p in estimate.get("points") or [] if p.get("source") == "object"]
+        trail.append({
+            "videoMs": row.get("videoMs"),
+            "tier": summary.get("tier"),
+            "faces": summary.get("faces"),
+            "sealed": summary.get("sealed"),
+            "points": len(estimate.get("points") or []),
+            "edges": len(estimate.get("edges") or []),
+            "objects": [{"name": p.get("name"), "score": p.get("score"), "structure": p.get("structure")} for p in objects[:8]],
+        })
+    tiers = [row["tier"] for row in trail if type(row["tier"]) is int]
+    return {
+        "samples": len(trail),
+        "maxTier": max(tiers) if tiers else None,
+        "sealed": any(row["sealed"] is True for row in trail) or bool((final or {}).get("structure", {}).get("sealed")),
+        "stuckOnCorners": sum(1 for tier in tiers if tier <= 1),
+        "timeline": trail,
+        "note": "Relative units. A tier is not a measured object and does not make a path safe.",
+    }
 
 
 def summary(data):
@@ -104,7 +153,8 @@ def summary(data):
                 tapCounts=Counter(t["side"] for t in taps),
                 firstTapMs=taps[0]["videoMs"] if taps else None,
                 scheduledTaps=taps, errors=data["errors"],
-                settings=data.get("recordingSettings",data.get("initialSettings",{})))
+                settings=data.get("recordingSettings",data.get("initialSettings",{})),
+                structure=structure_report(data.get("geometry")))
 
 
 def render(args, original, report):
@@ -214,6 +264,10 @@ def analyse(args):
             result = report[name]
             print(name, result["actualModes"], result["analysedFrames"], "frames",
                   dict(result["tapCounts"]), "first tap (ms)", result["firstTapMs"])
+            structure = result.get("structure")
+            if structure:
+                print(name, "structure samples", structure["samples"], "max tier", structure["maxTier"],
+                      "sealed", structure["sealed"], "samples stuck at a corner", structure["stuckOnCorners"])
 
 
 if __name__ == "__main__":

@@ -2,6 +2,10 @@
 
 **Rule 1 — Use a real video feed whenever possible.** Test camera and tapping changes with recorded footage through the camera input or a physical camera. Review the footage alongside tap times and directions. Include quiet scenes and people moving away. If video is unavailable, document the gap. Use synthetic shapes and enlarging photographs for additional controlled checks.
 
+## Build 38 · A review package can be checked against the video
+
+Save review ZIP now keeps a structure trail, at most one sample per second, with the clip time on each sample. The video and the decision logs stay in the same ZIP. `python3 review_session.py recording.zip review-out --frames` writes the tier timeline and pictures from that video. A single snapshot was not enough to tell whether a line sat on the object. The trail is still relative units, not a measurement, and it does not change a warning. Descriptors, GPS and the room plan stay out. No device recording was available while adding the trail.
+
 ## Build 37 · Structure sample in a shared review
 
 A saved review can now include `geometry.json` beside the video and logs. The file is the dots, lines and structure score at the moment recording stops, or at the moment a diagnostic session is exported. It is one snapshot, not a mesh for every frame. Descriptors, GPS and room plans stay out. Old reviews without the file still open. Sharing the ZIP or the Admin link is a deliberate act. Nothing is sent to a reviewer automatically. The score is still not a measured object and it does not change a warning.

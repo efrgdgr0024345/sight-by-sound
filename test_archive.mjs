@@ -17,5 +17,10 @@ test('standalone review ZIP round trip with host geometry, without the app',asyn
   const withSample=await diagnosticZip([...files,['video.webm',new Blob(['fixture'])],['geometry.json',new Blob([JSON.stringify(geometry)])]])
   const opened=await readReview(withSample,host)
   assert.equal(opened.recorded.geometry.structure.tier,1)
-  assert.equal(opened.recorded.tracking.length,1)
+  const estimate=opened.recorded.geometry
+  const pack={schema:'sbs.review-geometry/1',final:estimate,samples:[{videoMs:1000,elapsedMs:1000,estimate}]}
+  const trail=await diagnosticZip([...files,['video.webm',new Blob(['fixture'])],['geometry.json',new Blob([JSON.stringify(pack)])]])
+  const timed=await readReview(trail,host)
+  assert.equal(timed.recorded.geometry.samples[0].videoMs,1000)
+  assert.equal(timed.recorded.tracking.length,1)
 })
