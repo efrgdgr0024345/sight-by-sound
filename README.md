@@ -224,7 +224,7 @@ The release island owns sbs.release/1. Register each path with its island and th
 
 Loader v6 installs [public.php](public.php) alongside index.html. The page requires PHP 8.3 with cURL and outbound HTTPS to raw.githubusercontent.com. Open public.php for server-rendered HTML or public.php?format=json for JSON. No login, JavaScript or camera access is required. GitHub and browser caches may delay updates.
 
-After changes to the rules, lessons or prototype documentation, run `python3 build_project.py`, review the public diff and commit project.json with the source changes. Run `python3 build_project.py --check` to check freshness. The generator includes the README sections before the installer instructions, the project rules and lessons before the replay instructions. Keep these sections public and free of private details.
+After changes to the rules, lessons or prototype documentation, run `python3 build_project.py`, review the public diff and commit project.json with the source changes. Run `python3 build_project.py --check` to check freshness. The generator includes the README sections before the installer instructions, the project rules, and every lesson except the headed section `Reproduce the test`. Keep these sections public and free of private details.
 
 ## Website build number
 

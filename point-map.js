@@ -1,5 +1,5 @@
 // The points island consumes world-aligned observations. It never owns room storage.
-import {readSurvey,alignment} from './world-map.js?v=35'
+import {readSurvey,alignment} from './world-map.js?v=36'
 
 export const schema='sbs.points/1'
 export const sources=['depth','surface','wall','item','floor','manual']
@@ -110,6 +110,10 @@ export function readEstimate(data,limit=1100){
       check(source==='feature' && ['corner','edge'].includes(p.kind),'Invalid feature type.')
       item.kind=p.kind
     }
+    if(p.structure!=null){
+      check(Number.isInteger(p.structure) && p.structure>=1 && p.structure<=5,'Invalid structure score.')
+      item.structure=p.structure
+    }
     if(source==='object'){
       check([p.width,p.size].every(n=>n===null || (Number.isFinite(n) && n>0 && n<1e4)) &&
         Number.isFinite(p.score) && p.score>=0 && p.score<=1,'Invalid object estimate.')
@@ -126,7 +130,26 @@ export function readEstimate(data,limit=1100){
       Number.isSafeInteger(views) && views>=3,'Invalid floor estimate.')
     floor={normal:[...normal],offset,views}
   }
-  return {schema:data.schema,floor,name:'Laptop estimate · '+data.source,source:data.source,state:data.state,points,direction}
+  const ids=new Set(points.filter(p=>p.source==='feature').map(p=>p.id))
+  let edges=[]
+  if(data.edges!=null){
+    check(Array.isArray(data.edges) && data.edges.length<=800,'Invalid structure lines.')
+    const seen=new Set()
+    edges=data.edges.map(e=>{
+      check(e && ids.has(e.a) && ids.has(e.b) && e.a<e.b && !seen.has(e.a+':'+e.b) &&
+        Number.isInteger(e.tier) && e.tier>=2 && e.tier<=5,'Invalid structure line.')
+      seen.add(e.a+':'+e.b)
+      return {a:e.a,b:e.b,tier:e.tier}
+    })
+  }
+  let summary=null
+  if(data.structure!=null){
+    const s=data.structure
+    check(Number.isInteger(s.tier) && s.tier>=0 && s.tier<=5 && Number.isInteger(s.faces) &&
+      s.faces>=0 && s.faces<=80 && typeof s.sealed==='boolean','Invalid structure summary.')
+    summary={tier:s.tier,faces:s.faces,sealed:s.sealed}
+  }
+  return {schema:data.schema,floor,name:'Laptop estimate · '+data.source,source:data.source,state:data.state,points,direction,edges,structure:summary}
 }
 
 // Orthogonal projection onto an estimated plane in display coordinates.

@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {liveFeatures,cameraAxes,createMapper,createReconstruction,resumeArea,frameSchema,locate,triangulate,sizeHints,projections} from './reconstruction.js'
+import {liveFeatures,cameraAxes,createMapper,createReconstruction,resumeArea,frameSchema,locate,triangulate,sizeHints,projections,structure} from './reconstruction.js'
 import {floorSpacing,readEstimate,readPoints} from './point-map.js'
 
 const pose={R:[[1,0,0],[0,1,0],[0,0,1]],t:[0,0,0]}
@@ -153,6 +153,11 @@ test('a rectangle yields four distinct junctions and edges without inventing pos
     assert.ok(corners.some(p=>Math.hypot(128*p.x+80-x,60-128*p.height-y)<2))
   }
   assert.ok(scene.points.filter(p=>p.kind==='edge').length>15)
+  assert.ok(scene.edges.length>=4)
+  assert.equal(scene.structure.sealed,false)
+  assert.equal(scene.structure.faces,1)
+  assert.equal(scene.structure.tier,3)
+  assert.ok(corners.every(p=>p.structure===3))
   assert.ok(update.checkpoint().landmarks.length<10)
   assert.equal(createMapper()({...f,persist:true}).waiting,true)
   f.boxes=[{label:'person',x:.5,y:.5,w:1,h:1,score:.96}]
@@ -299,4 +304,30 @@ test('device angles account for screen rotation and cannot establish a camera po
   for(const attitude of [[0,0,0],[0,0,0,0,1],[0,0,0,100,true],[0,0,99,0,false],[NaN,0,0,90,true]]){
     assert.throws(()=>update({...frame(2),attitude}),/orientation/)
   }
+})
+
+test('structure ranks a corner, a line, a face and a sealed shell',()=>{
+  const corner={source:'feature',kind:'corner',id:1,name:'Corner',x:0,y:0,height:0,views:1,time:1}
+  assert.equal(structure([corner]).tier,1)
+  assert.equal(structure([corner]).edges.length,0)
+  const chain=[0,1,2,3].map(i=>({source:'feature',kind:'corner',id:i+1,name:'Corner',x:i,y:0,height:0,views:1,time:1}))
+  const open=structure(chain)
+  assert.equal(open.sealed,false)
+  assert.equal(open.edges.length,3)
+  assert.equal(open.tier,2)
+  const cube=[]
+  let id=1
+  for(const x of [0,1])for(const y of [0,1])for(const height of [0,1])
+    cube.push({source:'feature',kind:'corner',id:id++,name:'Corner',x,y,height,views:2,time:1})
+  const closed=structure(cube)
+  assert.equal(closed.sealed,true)
+  assert.equal(closed.tier,5)
+  assert.equal(closed.faces,6)
+  assert.equal(closed.edges.length,12)
+  const read=readEstimate({schema:'sbs.estimate/1',source:'photo',state:'tracking',direction:null,
+    points:cube.map(p=>({...p,structure:closed.weight.get(p.id)})),edges:closed.edges,
+    structure:{tier:closed.tier,faces:closed.faces,sealed:true}})
+  assert.equal(read.structure.tier,5)
+  assert.equal(read.points.every(p=>p.structure===5),true)
+  assert.throws(()=>readEstimate({...read,points:read.points,edges:[{a:1,b:2,tier:9}]}))
 })

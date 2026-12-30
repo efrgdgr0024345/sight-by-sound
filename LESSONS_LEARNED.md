@@ -2,6 +2,10 @@
 
 **Rule 1 — Use a real video feed whenever possible.** Test camera and tapping changes with recorded footage through the camera input or a physical camera. Review the footage alongside tap times and directions. Include quiet scenes and people moving away. If video is unavailable, document the gap. Use synthetic shapes and enlarging photographs for additional controlled checks.
 
+## Build 36 · Connected structure scores
+
+Boundary points can now be joined. A corner alone scores 1. A verified line scores 2. A closed face, such as four sides of a rectangle, scores 3. A side shared by another face scores 4. A shell whose sides are all shared by two faces scores 5. The point map draws those lines and shows the number. A synthetic cube scored 5 with six faces. A flat rectangle scored 3 and was not treated as sealed. An open chain stayed at 2. These are software checks in relative units. They do not measure a real object, and they do not change warning taps. Shadows, print and repeated texture can still look like a boundary. Live video overlay of the same score is not in this build.
+
 ## Build 35 · Image points, object names and camera turns
 
 Local Chromium tests used recorded footage and simulated sensors. With one TUM Freiburg 1 Desk frame held in a camera stream, the same map tracked a 25° roll, a return to zero, a 90° portrait switch, another return and a 180° inversion. Sensor access was off from the portrait turn onwards. The test checks roll, visible dots and camera dimensions. A different random texture still causes tracking loss. Reversing the original greyscale buffer now correctly tests inversion.

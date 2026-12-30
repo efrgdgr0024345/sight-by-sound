@@ -47,6 +47,20 @@ Every displayed point carries source (feature, object or camera), id, name, x, y
 
 A snapshot can be reopened in Point map for inspection. It cannot initialise a measured room or restore a tracking session. Stop mapping releases the workers and retains saved areas. Photo and replay estimates are temporary unless downloaded.
 
+## Connected structure · Build 36
+
+An estimate may add optional `edges` and `structure`. `edges` is an array of `{a, b, tier}` joining feature point ids, with `a < b`. `structure` is `{tier, faces, sealed}`. A feature, and a nearby object estimate, may carry `structure` from 1 to 5:
+
+| Score | Meaning |
+|---|---|
+| 1 | Corner with no verified connection |
+| 2 | Point on a verified line |
+| 3 | Point on a closed face, such as four connected sides |
+| 4 | Side shared with another face |
+| 5 | Face set joined into a sealed shell |
+
+Lines are nearest consistent boundary neighbours, not a surface mesh. A face is a planar triangle or quad of corners, including boundary samples that lie between those corners. Sealed means every face side in that set is shared by exactly two faces and there are at least four faces. The viewer draws the lines in a score colour and prints the number on corners and object labels. Missing `edges` or `structure` remains valid. The score uses relative units, never changes tapping, and is not a detector confidence. A sealed score is still not a measured object or a free-space claim.
+
 ## Boundaries and relative floor spacing · Build 31
 
 The optional feature field kind is edge or corner. For example, a point can carry `{"source":"feature","kind":"corner","name":"Corner","id":32,"views":2,"time":1700000000000,"x":0.1,"y":-1,"height":-0.2}`. Sixteen short rays test contrast on either side of the boundary. Two non-collinear arms indicate a possible corner. Extra outline samples in low-texture tiles have no descriptor and cannot vote for pose. Retired junctions seen more than once can help recover a lost view with at least 16 geometric matches. Texture, reflections and shadows can resemble object boundaries.

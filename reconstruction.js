@@ -1,4 +1,4 @@
-import {readAttitude} from './map-location.js?v=35'
+import {readAttitude} from './map-location.js?v=36'
 // Camera frame +X right, +Y down, +Z forward. Length is arbitrary throughout.
 // No DOM, device, network or persistent storage dependencies.
 export const frameSchema='sbs.observations/1'
@@ -447,6 +447,134 @@ export function sizeHints(current){
   return hints
 }
 
+// Score boundary points by how much verified geometry they belong to.
+// 1 corner, 2 line, 3 face, 4 face joined to another face, 5 sealed shell.
+// Relative units only. This never measures metres or changes a warning.
+export function structure(points){
+  const nodes=points.filter(p=>p.source==='feature' && (p.kind==='corner'||p.kind==='edge') &&
+    [p.x,p.y,p.height].every(Number.isFinite))
+  const weight=new Map(nodes.filter(p=>p.kind==='corner').map(p=>[p.id,1]))
+  const blank={edges:[],tier:weight.size?1:0,faces:0,sealed:false,spacing:0,weight}
+  if(nodes.length<2)return blank
+  const ranked=[...nodes].sort((a,b)=>(a.kind==='corner'?0:1)-(b.kind==='corner'?0:1)||b.views-a.views||a.id-b.id).slice(0,240)
+  const n=ranked.length,xyz=ranked.map(p=>[p.x,p.y,p.height])
+  const dist=Array.from({length:n},()=>new Float64Array(n))
+  const nearest=new Array(n).fill(Infinity)
+  for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){
+    const d=Math.hypot(xyz[i][0]-xyz[j][0],xyz[i][1]-xyz[j][1],xyz[i][2]-xyz[j][2])
+    dist[i][j]=dist[j][i]=d
+    if(d>1e-5){if(d<nearest[i])nearest[i]=d;if(d<nearest[j])nearest[j]=d}
+  }
+  const finite=nearest.filter(d=>d<Infinity).sort((a,b)=>a-b)
+  if(!finite.length)return blank
+  const spacing=finite[Math.floor(finite.length/2)],limit=spacing*1.65
+  const adj=Array.from({length:n},()=>[])
+  for(let i=0;i<n;i++){
+    const near=[]
+    for(let j=0;j<n;j++)if(i!==j && dist[i][j]<=limit)near.push(j)
+    near.sort((a,b)=>dist[i][a]-dist[i][b]||ranked[a].id-ranked[b].id)
+    adj[i]=near.slice(0,ranked[i].kind==='corner'?3:2)
+  }
+  const linked=Array.from({length:n},()=>[])
+  for(let i=0;i<n;i++)for(const j of adj[i])if(adj[j].includes(i)){
+    if(!linked[i].includes(j))linked[i].push(j)
+    if(!linked[j].includes(i))linked[j].push(i)
+  }
+  const cornerSet=new Set(ranked.map((p,i)=>p.kind==='corner'?i:-1).filter(i=>i>=0))
+  const links=new Map()
+  function cornerLinks(start){
+    const found=new Map()
+    for(const n0 of linked[start]){
+      const via=[]
+      let prev=start,cur=n0,guard=0,dead=false
+      while(guard++<64 && !cornerSet.has(cur)){
+        via.push(cur)
+        if(linked[cur].length!==2){dead=true;break}
+        const nxt=linked[cur][0]===prev?linked[cur][1]:linked[cur][0]
+        prev=cur;cur=nxt
+      }
+      if(dead || !cornerSet.has(cur) || cur===start)continue
+      const previous=found.get(cur)
+      if(!previous || via.length<previous.length)found.set(cur,via)
+    }
+    return found
+  }
+  for(const i of cornerSet)links.set(i,cornerLinks(i))
+  for(const [i,nbrs] of links)for(const j of [...nbrs.keys()]){
+    if(!links.get(j)?.has(i))nbrs.delete(j)
+  }
+  const planar=cycle=>{
+    if(cycle.length<3)return false
+    let nrm=[0,0,0]
+    for(let k=0;k<cycle.length;k++){
+      const p=xyz[cycle[k]],q=xyz[cycle[(k+1)%cycle.length]]
+      nrm[0]+=(p[1]-q[1])*(p[2]+q[2]);nrm[1]+=(p[2]-q[2])*(p[0]+q[0]);nrm[2]+=(p[0]-q[0])*(p[1]+q[1])
+    }
+    const len=Math.hypot(...nrm)
+    if(len<1e-8)return false
+    const nu=nrm.map(v=>v/len)
+    const mid=cycle.reduce((s,k)=>plus(s,xyz[k]),[0,0,0]).map(v=>v/cycle.length)
+    let dev=0,span=0
+    for(const k of cycle){
+      dev=Math.max(dev,Math.abs(dot(sub(xyz[k],mid),nu)))
+      span=Math.max(span,Math.hypot(...sub(xyz[k],mid)))
+    }
+    return span>1e-5 && dev<=span*.22
+  }
+  const faces=[],seen=new Set()
+  const addFace=cycle=>{
+    if(!planar(cycle))return
+    const key=cycle.map(k=>ranked[k].id).sort((a,b)=>a-b).join(',')
+    if(seen.has(key))return
+    seen.add(key)
+    faces.push(cycle)
+  }
+  for(const a of cornerSet)for(const b of links.get(a).keys())if(ranked[b].id>ranked[a].id){
+    for(const c of links.get(b).keys())if(c!==a && links.get(c).has(a))addFace([a,b,c])
+    for(const c of links.get(b).keys())if(c!==a)for(const d of links.get(c).keys()){
+      if(d===a || d===b || c===a || !links.get(d).has(a) || !links.get(a).has(d))continue
+      if(new Set([a,b,c,d]).size<4)continue
+      addFace([a,b,c,d])
+    }
+  }
+  for(let i=0;i<n;i++)if(linked[i].length)weight.set(ranked[i].id,Math.max(weight.get(ranked[i].id)||0,2))
+  const raise=(index,tier)=>{
+    const id=ranked[index].id
+    weight.set(id,Math.max(weight.get(id)||0,tier))
+  }
+  const linkUse=new Map()
+  const linkKey=(a,b)=>ranked[a].id<ranked[b].id?ranked[a].id+':'+ranked[b].id:ranked[b].id+':'+ranked[a].id
+  for(const face of faces){
+    for(const index of face)raise(index,3)
+    for(let k=0;k<face.length;k++){
+      const a=face[k],b=face[(k+1)%face.length],key=linkKey(a,b)
+      linkUse.set(key,(linkUse.get(key)||0)+1)
+      for(const mid of links.get(a).get(b)??[])raise(mid,3)
+    }
+  }
+  for(const [key,count] of linkUse)if(count>=2){
+    for(const [a,nbrs] of links)for(const [b,via] of nbrs){
+      if(linkKey(a,b)!==key)continue
+      raise(a,4);raise(b,4)
+      for(const mid of via)raise(mid,4)
+    }
+  }
+  const sealed=faces.length>=4 && linkUse.size>0 && [...linkUse.values()].every(count=>count===2)
+  if(sealed)for(const face of faces){
+    for(const index of face)raise(index,5)
+    for(let k=0;k<face.length;k++)for(const mid of links.get(face[k]).get(face[(k+1)%face.length])??[])raise(mid,5)
+  }
+  const edges=[],taken=new Set()
+  for(let i=0;i<n;i++)for(const j of linked[i]){
+    const a=ranked[i].id,b=ranked[j].id,lo=Math.min(a,b),hi=Math.max(a,b),key=lo+':'+hi
+    if(taken.has(key))continue
+    taken.add(key)
+    edges.push({a:lo,b:hi,tier:Math.max(2,Math.min(weight.get(a)||2,weight.get(b)||2))})
+  }
+  edges.sort((p,q)=>p.a-q.a||p.b-q.b)
+  return {edges,tier:Math.max(0,...weight.values(),0),faces:faces.length,sealed,spacing,weight}
+}
+
 // Only reproject landmarks actually matched in this view. Never draw a
 // previously visible object through a wall or across a tracking interruption.
 export function projections(scene){
@@ -619,12 +747,26 @@ export function createReconstruction(seed={}){
         views:l.views,time:l.time,...(l.name?{width:l.width??null,size:l.size??null,score:l.score,clipped:l.clipped,visible:l.seq===seq}:{})
       }))
       if(cameraKnown)points.push({...coords(centre(pose)),source:'camera',name:'Camera estimate',id:0,time,views:1})
+      const built=structure(points)
+      for(const p of points){
+        const tier=built.weight.get(p.id)
+        if(tier)p.structure=tier
+      }
+      if(built.spacing)for(const p of points)if(p.source==='object'){
+        let best=Infinity,tier=0
+        for(const q of points)if(q.structure && q.source==='feature'){
+          const d=Math.hypot(p.x-q.x,p.y-q.y,p.height-q.height)
+          if(d<best){best=d;tier=q.structure}
+        }
+        if(tier && best<=built.spacing*4)p.structure=tier
+      }
       return {schema:sceneSchema,state,source,seq,accepted,
         ...(frame.persist?{pixelMatches:matches.filter(m=>!m.l.pending).map(m=>[m.f.x,m.f.y,m.f.desc])}:{}),time,ratio,pending:samples.filter(l=>l.pending).length,matchedIds:matches.map(m=>m.l.id),matched:matches.length,depth:!!depth,
         // Row-major world-to-camera rotation and translation, in native camera axes.
         floor:floor?.views>=3?floor:null,
         pose:cameraKnown?{R:pose.R.map(row=>[...row]),t:[...pose.t]}:null,
-        direction:cameraKnown?coords(pose.R[2]):null,points,hints}
+        direction:cameraKnown?coords(pose.R[2]):null,points,
+        edges:built.edges,structure:{tier:built.tier,faces:built.faces,sealed:built.sealed},hints}
     }
   }
   process.checkpoint=()=>({depthVersion:1,pose,landmarks,objects,ratio,source,accepted,nextId,keyframes,anchors,outline,floor,id:seed.id})

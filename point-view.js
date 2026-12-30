@@ -1,5 +1,5 @@
-import {combine} from './world-layout.js?v=35'
-import {mostlyPlanar,floorSpacing,readEstimate,openMaps,readPoints,roomPoints,sources} from './point-map.js?v=35'
+import {combine} from './world-layout.js?v=36'
+import {mostlyPlanar,floorSpacing,readEstimate,openMaps,readPoints,roomPoints,sources} from './point-map.js?v=36'
 
 const $=id=>document.getElementById(id)
 const canvas=$('plot'),ctx=canvas.getContext('2d')
@@ -12,8 +12,10 @@ const palette={
   wall:['Wall observations','#ffc975'],item:['Survey items','#fa98cd'],
   floor:['Floor estimates','#b6a1ff'],manual:['Manual plan','#e0ee9b']
 }
+const tierColour=['#9aa8b5','#9aa8b5','#7eb6ff','#5dce8a','#ffb454','#f0c93a']
+const tierName=['','corner','line','face','joined sides','sealed']
 let following=false,liveStream,liveRun,liveArea,liveSeq=0,history=new Map()
-const world=import('./world-store.js?v=35').catch(()=>null)
+const world=import('./world-store.js?v=36').catch(()=>null)
 let map,visible=[],hits=[],selected=0,view,zoom=1,bounds,yaw=32,pitch=30
 let epoch=0,handled=0
 let rooms=[],scans=[],previews=[],volatile,loading=0,example=false
@@ -110,6 +112,19 @@ function draw(){
     axis(project(0,y1,0),'Y','#a2ceff')
     if(pitch<85 && z1>0)axis(project(0,0,z1),'H','#ffd591')
   }
+  if(isEstimate(map) && map.edges?.length){
+    const byId=new Map(map.points.map(p=>[p.source+':'+p.id,p]))
+    const shown=new Set(visible)
+    ctx.lineWidth=2
+    for(const e of map.edges){
+      const a=byId.get('feature:'+e.a),b=byId.get('feature:'+e.b)
+      if(!a || !b || !shown.has(a) || !shown.has(b))continue
+      ctx.globalAlpha=e.tier>=5?.95:e.tier>=3?.8:.55
+      line(project(a.x,a.y,a.height??0),project(b.x,b.y,b.height??0),tierColour[e.tier]||'#7eb6ff')
+    }
+    ctx.globalAlpha=1
+    ctx.lineWidth=1
+  }
   const radius=visible.length>3000?1.5:visible.length>200?2.5:5
   visible.forEach((p,i)=>{
     const [x,y]=project(p.x,p.y,p.height??0)
@@ -126,7 +141,7 @@ function draw(){
         ctx.lineWidth=1
       }else{
         ctx.font='bold 13px system-ui'
-        ctx.fillText((p.score<.5?'? ':'')+p.name+' #'+p.id,x+9,y-8)
+        ctx.fillText((p.score<.5?'? ':'')+p.name+' #'+p.id+(p.structure?' · '+p.structure:''),x+9,y-8)
       }
     }else if(p.source==='feature'){
       ctx.globalAlpha=p.views>1?1:(p.kind ? .8 : .5)
@@ -138,6 +153,11 @@ function draw(){
     }else if(p.height===null)ctx.fillRect(x-4,y-4,8,8)
     else if(radius<2)ctx.fillRect(x-1,y-1,2,2)
     else {ctx.beginPath();ctx.arc(x,y,radius,0,2*Math.PI);ctx.fill()}
+    if(p.kind==='corner' && p.structure>=2){
+      ctx.font='bold 11px system-ui'
+      ctx.fillStyle=tierColour[p.structure]
+      ctx.fillText(String(p.structure),x+6,y-6)
+    }
   })
   const p=visible[selected]
   const [x,y]=project(p.x,p.y,p.height??0)
@@ -157,7 +177,8 @@ function draw(){
   ctx.fillStyle='#e2fff3';ctx.beginPath();ctx.roundRect(left,top,size,27,6);ctx.fill()
   ctx.fillStyle='#132f32';ctx.fillText(label,left+11,top+18,size-20)
   ctx.fillStyle='#aac4c8';ctx.font='12px system-ui'
-  ctx.fillText('Grid '+fmt(step)+' · '+(map.floor?'Estimated floor':isEstimate(map)?'First camera axes':map.room?'Plan level':'Starting phone level'),20,h-49)
+  ctx.fillText('Grid '+fmt(step)+' · '+(map.floor?'Estimated floor':isEstimate(map)?'First camera axes':map.room?'Plan level':'Starting phone level')+
+    (map.structure?.tier? ' · Structure '+map.structure.tier+'/5'+(map.structure.sealed?' sealed':map.structure.faces?' · '+map.structure.faces+' faces':''):''),20,h-49)
 }
 
 function inspect(i){
@@ -175,6 +196,7 @@ function inspect(i){
         if(p.score<.5)name.textContent='Tentative '+name.textContent
       }
       if(p.source!=='camera')name.textContent+=' · '+(p.views>1?p.views+' views':'provisional')
+      if(p.structure)name.textContent+=' · structure '+p.structure+'/5 '+tierName[p.structure]
       if(p.width && p.size)name.textContent+=' · '+fmt(p.width)+' × '+fmt(p.size)
     }
     meta.textContent=(p.survey && map.room?'Survey '+p.survey+' · ':'')+new Date(p.time).toLocaleString()
@@ -501,7 +523,7 @@ function refreshWorld(target){
   lastRead=Date.now()
   const request=new Promise((resolve,reject)=>{
     cancelRead=reject
-    worker??=new Worker(new URL('./world-worker.js?v=35',import.meta.url),{type:'module'})
+    worker??=new Worker(new URL('./world-worker.js?v=36',import.meta.url),{type:'module'})
     worker.onerror=()=>{worker.terminate();worker=null;reject(Error('World worker unavailable'))}
     worker.onmessage=({data})=>{
       if(data.error)return reject(Error('World storage unavailable'))
@@ -695,7 +717,7 @@ if(embedded){
   $('newWorld').onclick=()=>manageWorld('reset')
   $('deleteWorld').onclick=()=>manageWorld('delete')
   load(initial?'room'+initial[1]:undefined)
-  if(!initial)import('./live-map.js?v=35').then(({subscribe})=>{
+  if(!initial)import('./live-map.js?v=36').then(({subscribe})=>{
     liveStream=subscribe(onLive)
     if(liveStream && location.hash.startsWith('#feed=') && !following){
       $('liveBar').hidden=false
@@ -779,7 +801,7 @@ function onLive({state,run,scene}){
       (scene.depth?' · Relative depth':scene.pending?' · '+scene.pending+' waiting for depth':'')+
       (scene.area?' · World map':' · Temporary view')
     $('notice').textContent=(previousArea?'Area changed. Earlier views remain in the world map. ':'')+
-      'Orange diamonds mark corners. Blue squares mark edges. Pink marks the camera. Amber labels are object estimates.'
+      'Orange diamonds mark corners. Blue squares mark edges. Lines join verified boundaries and carry a structure score from 1 to 5. Pink marks the camera. Amber labels are object estimates.'
   }else if(map){
     paintLive=null
     depthStatus(null)
@@ -798,7 +820,7 @@ function onLive({state,run,scene}){
 
 async function setup(){
   if(!await navigator.xr?.isSessionSupported('immersive-ar'))throw Error()
-  const {walk}=await import('./handheld.js?v=35')
+  const {walk}=await import('./handheld.js?v=36')
   $('support').textContent='Scan without warning taps. Use a sighted helper. AR is available. The browser must also offer depth or surface tracking. Depth samples the whole view. Sparse mode measures the centre cross only.'
   const button=$('scan')
   button.disabled=false

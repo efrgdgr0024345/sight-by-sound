@@ -52,6 +52,12 @@
   ],
   "lessons_learned": [
     {
+      "heading": "Build 36 · Connected structure scores",
+      "items": [
+        "Boundary points can now be joined. A corner alone scores 1. A verified line scores 2. A closed face, such as four sides of a rectangle, scores 3. A side shared by another face scores 4. A shell whose sides are all shared by two faces scores 5. The point map draws those lines and shows the number. A synthetic cube scored 5 with six faces. A flat rectangle scored 3 and was not treated as sealed. An open chain stayed at 2. These are software checks in relative units. They do not measure a real object, and they do not change warning taps. Shadows, print and repeated texture can still look like a boundary. Live video overlay of the same score is not in this build."
+      ]
+    },
+    {
       "heading": "Build 35 · Image points, object names and camera turns",
       "items": [
         "Local Chromium tests used recorded footage and simulated sensors. With one TUM Freiburg 1 Desk frame held in a camera stream, the same map tracked a 25° roll, a return to zero, a 90° portrait switch, another return and a 180° inversion. Sensor access was off from the portrait turn onwards. The test checks roll, visible dots and camera dimensions. A different random texture still causes tracking loss. Reversing the original greyscale buffer now correctly tests inversion.",
@@ -210,6 +216,21 @@
       "items": [
         "Seven independent observations from the public hallway, retreat and XYZ recordings produced four visual joins. The three unrelated scenes remained separate in the overview. A synthetic bridge connected two previously unaligned regions after another observation arrived. Reopening the viewer preserved the links and original geometry. Brief fast desk samples lacked enough consistent matches. These checks demonstrate association, not real-world positioning accuracy.",
         "A paired Firefox test used a recorded hallway feed and a simulated location. The watch began after confirmation and stopped when disabled. The laptop saved the fix locally. The exported diagnostic session excluded the location. Actual phone GPS, compass and indoor accuracy remain unverified."
+      ]
+    },
+    {
+      "heading": "Build 33 sensor status",
+      "items": [
+        "Compass and tilt can be checked even while location is missing. Keep numeric changes out of the live announcement so turning a phone does not cause continuous speech. A browser can confirm readings or permission errors. It cannot identify a powered-off physical sensor from silence.",
+        "A Firefox pair used a recorded hallway clip and simulated location and orientation. Both screens detected the near-vertical lens and opt-out. Exported session logs contained neither coordinates nor sensor status. Chromium tested permission denial, retry, stale and coarse location, relative tilt without heading, unsupported APIs and stop. The 360 px test exposed long camera labels overflowing the screen. Wrap them. The existing synthetic left, centre and right tapping checks passed at 300 Hz. No approach thresholds changed. Physical phone sensor accuracy and VoiceOver and TalkBack behaviour remain unverified."
+      ]
+    },
+    {
+      "heading": "Build 34 · Thin point clouds and world controls",
+      "items": [
+        "A camera view can look flat edge-on. The old fallback also assigned every missing depth a value of one. Matching the same image after the depth model became available could leave those points on the original plane. Live world mapping now keeps unsupported positions in the tracker and revises matched seeds when depth arrives. Old features which are never matched again can still stay flat.",
+        "Tests used a public TUM XYZ frame with the first two depth fields withheld, followed by eight observations of that same image with relative depth. The 10th to 90th percentile forward-depth span of features changed from 0.000 u in the previous implementation to 0.966 u. This measures spread, not accuracy. Hallway and Retreat clips also exercised changing views. In a separate browser run the first model request was deliberately blocked. The viewer showed the camera alone, then recovered automatically with 221 displayed points including the camera. Measurements against a real room and independent camera motion remain outstanding.",
+        "The recorded Retreat feed exercised automatic restart on reset and confirmed deletion while the camera stayed active. An older writer could not restore deleted data in the updated build. Update all tabs before use. Camera analysis and the warning algorithm are unchanged."
       ]
     }
   ],

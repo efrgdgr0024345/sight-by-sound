@@ -36,10 +36,15 @@ def sections(text):
     return groups
 
 
+def lessons_for_record(text):
+    parts = re.split(r"(?=^## )", text, flags=re.M)
+    return "".join(part for part in parts if not part.startswith("## Reproduce the test"))
+
+
 def build():
     rules = read("PROJECT_RULES.md")
     title, testing, goal, _ = rules.split("\n\n", 3)
-    lessons = read("LESSONS_LEARNED.md").split("## Reproduce the test")[0]
+    lessons = lessons_for_record(read("LESSONS_LEARNED.md"))
     guide = read("README.md").split("## Optional PHP installer")[0]
     return {
         "schema_version": 1,
