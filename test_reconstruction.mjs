@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {liveFeatures,cameraAxes,createMapper,createReconstruction,resumeArea,frameSchema,locate,triangulate,sizeHints,projections,structure,reviewGeometry,reviewPackage,overlayModel,lineSupported} from './reconstruction.js'
+import {liveOverlay,liveFeatures,levelRotation,cameraAxes,createMapper,createReconstruction,resumeArea,frameSchema,locate,triangulate,sizeHints,projections,structure,reviewGeometry,reviewPackage,overlayModel,lineSupported} from './reconstruction.js'
 import {floorSpacing,readEstimate,readPoints} from './point-map.js'
 
 const pose={R:[[1,0,0],[0,1,0],[0,0,1]],t:[0,0,0]}
@@ -375,4 +375,137 @@ test('a shared structure sample keeps dots and lines and drops descriptors',()=>
   assert.equal(pack.samples[1].videoMs,2000)
   assert.equal(readEstimate(pack).structure.tier,3)
   assert.equal(reviewGeometry({...scene,points:[]}),null)
+})
+
+test('turn disagreement freezes the map, even through a candidate search, then recovers in the same area',()=>{
+  const map=createMapper()
+  const sample=(seq,alpha)=>map({...frame(seq),persist:true,attitude:[alpha,90,0,0,false],candidates:[]})
+  const first=sample(1,0)
+  assert.ok(first.levelled)
+  for(let i=2;i<=5;i++){
+    const lost=sample(i,25)
+    assert.equal(lost.state,'lost')
+    assert.ok(lost.conflict)
+    assert.equal(lost.pose,null)
+    assert.equal(lost.accepted,1)
+    assert.ok(!lost.checkpoint && !lost.rebased)
+    assert.deepEqual(lost.pixelMatches,[])
+  }
+  const back=sample(6,0)
+  assert.equal(back.state,'tracking')
+  assert.equal(back.accepted,2)
+  assert.ok(Math.hypot(...back.pose.t)<1e-9)
+  assert.ok(back.pose.R.flat().every((v,i)=>Math.abs(v-first.pose.R.flat()[i])<1e-9))
+  assert.ok(!JSON.stringify(back.checkpoint).includes('attitude'))
+})
+
+test('gravity levels a new area, survives reload and never reorients an older world',()=>{
+  const angles=[148,57,23,90,false]
+  const R=levelRotation(angles)
+  assert.equal(levelRotation([0,0,0,0,false]),null)
+  for(let i=0;i<3;i++){
+    assert.ok(Math.abs(R[i][1]+cameraAxes(angles)[2][i])<1e-8)
+    for(let j=0;j<3;j++)assert.ok(Math.abs(R[i].reduce((v,x,k)=>v+x*R[j][k],0)-(i===j?1:0))<1e-8)
+  }
+  const create=attitude=>createMapper()({...frame(1),persist:true,attitude})
+  const check=create(angles).checkpoint
+  assert.equal(check.levelled,true)
+  const reload=createReconstruction(structuredClone(check))
+  const bad=reload({...frame(1),persist:true,attitude:[0,90,0,0,false]})
+  assert.ok(bad.conflict && !bad.pose)
+  assert.deepEqual(reload.checkpoint().pose.R,R)
+  const old=create(null).checkpoint
+  delete old.levelled
+  const resume=createReconstruction(old)({...frame(1),persist:true,attitude:angles})
+  assert.equal(resume.levelled,false)
+  assert.equal(resume.state,'tracking')
+})
+
+test('a pure turn preserves the optical centre and adds no triangulation, a sideways step can translate',()=>{
+  const map=createMapper()
+  const start=map({...frame(1),persist:true,attitude:[0,0,0,0,false]})
+  const next=frame(2)
+  next.rgba.reverse()
+  const roll=map({...next,persist:true,attitude:[180,0,0,0,false]})
+  assert.equal(roll.state,'tracking')
+  assert.ok(roll.pose.R[0][0]<-.99)
+  assert.equal(roll.points.filter(p=>p.views>1).length,0)
+  assert.ok(Math.hypot(...roll.pose.t)<.02)
+  assert.ok(roll.pending>=start.pending && !roll.points.some(p=>p.source==='feature'))
+  const step=createMapper()
+  step({...frame(1),persist:true,attitude:[0,90,0,0,false]})
+  const moved=step({...frame(2,9),persist:true,attitude:[0,90,0,0,false]})
+  assert.ok(moved.pose.t[0]<-.05)
+  assert.ok(moved.points.some(p=>p.views>1))
+})
+
+test('live overlay re-finds mapped pixels, verifies current edges and keeps raw candidates opt-in',()=>{
+  const map=createMapper(),depth=Float32Array.from({length:19200},(_,i)=>i%160)
+  map({...frame(1),persist:true,depth})
+  const scene=map({...frame(2),persist:true,depth})
+  const current=frame(3)
+  const fresh=liveOverlay(current,scene.pixelMatches,scene)
+  assert.ok(fresh.dots.length>30 && fresh.dots.every(d=>d[2]>=3))
+  assert.ok(fresh.model?.lines.length)
+  assert.equal(liveOverlay(current,[],scene).dots.length,0)
+  assert.ok(liveOverlay(current,[],scene,true).dots.length>0)
+  assert.equal(liveOverlay(current,scene.pixelMatches.slice(0,1),scene).model,null)
+  const other=frame(4,0,[],18423)
+  assert.deepEqual(liveOverlay(other,scene.pixelMatches,scene),{dots:[],model:null})
+  const mirrored=liveOverlay(current,scene.pixelMatches,scene,false,true)
+  assert.equal(mirrored.dots[0][0]+fresh.dots[0][0],159)
+})
+
+test('known perspective pans and tilts track without inventing sideways movement or depth',()=>{
+  // Inverse-render a pinhole image independently of the mapper.
+  for(const axis of ['pan','tilt'])for(const degrees of [-14,8,18]){
+    const angle=degrees*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle)
+    const map=createMapper(),a=frame(1),b=frame(2)
+    b.rgba.fill(0)
+    for(let y=0;y<120;y++)for(let x=0;x<160;x++){
+      const u=(x-80)/128,v=(y-60)/128
+      const [X,Y,Z]=axis==='pan'?[u*c-s,v,u*s+c]:[u,v*c-s,v*s+c]
+      const j=Math.round(80+128*X/Z),k=Math.round(60+128*Y/Z)
+      if(j>=0 && k>=0 && j<160 && k<120)b.rgba.fill(a.rgba[(k*160+j)*4],(y*160+x)*4,(y*160+x+1)*4)
+    }
+    const depth=Float32Array.from({length:19200},(_,i)=>i%160)
+    const before=[0,90,0,0,false]
+    const after=axis==='pan'?[(degrees+360)%360,90,0,0,false]:[0,90+degrees,0,0,false]
+    map({...a,persist:true,depth,attitude:before})
+    const last=map({...a,seq:2,persist:true,depth,attitude:before})
+    b.attitude=after
+    if(degrees===8){
+      const moved=liveOverlay(b,last.pixelMatches,last,false,false,before)
+      assert.ok(moved.dots.length>10)
+      assert.equal(liveOverlay(b,last.pixelMatches,last).dots.length,0)
+      assert.equal(liveOverlay({...b,attitude:[40,90,0,0,false]},last.pixelMatches,last,false,false,before).dots.length,0)
+    }
+    const scene=map({...b,seq:3,persist:true})
+    assert.equal(scene.state,'tracking')
+    assert.ok(scene.matched>=16)
+    assert.ok(Math.hypot(...scene.pose.t)<1e-8)
+    assert.ok(!scene.points.some(p=>p.views>1))
+    assert.ok(Math.abs(scene.pose.R[axis==='pan'?0:1][2]-s)<1e-7)
+    // Compare projected 3D landmarks with detections on the new pixels.
+    const projected=new Map(projections(scene).map(p=>[p.id,p]))
+    const errors=scene.pixelMatches.map(([x,y,,id])=>{
+      const p=projected.get(id)
+      return Math.hypot(x-160*p.x,y-120*p.y)
+    }).sort((a,b)=>a-b)
+    assert.ok(errors.length>=16)
+    assert.ok(errors[Math.floor(.95*errors.length)]<1.5)
+  }
+})
+
+test('a steep plane accepted without orientation cannot become a floor in an upright, levelled area',()=>{
+  const depth=Float32Array.from({length:19200},(_,i)=>Math.floor(i/160))
+  for(const beta of [90,45]){
+    const map=createMapper()
+    let scene
+    for(let seq=1;seq<=5;seq++)scene=map({...frame(seq),persist:true,attitude:[0,beta,0,0,false],
+      depth:seq%2?depth:null,skipDepth:seq%2===0})
+    assert.ok(scene.levelled)
+    if(beta===90)assert.equal(scene.floor,null)
+    else assert.equal(scene.floor?.views,3)
+  }
 })

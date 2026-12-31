@@ -17,6 +17,19 @@ with sync_playwright() as pw:
     errors=[]
     p.on('pageerror',lambda e:errors.append(str(e)))
     p.set_default_timeout(15000)
+    # The review export intentionally omits worker counters and depth flags.
+    # Check those on the mapper, then compare the actual exported pose and IDs.
+    p.add_init_script("""window.Worker=class extends Worker {
+      constructor(url,options){
+        super(url,options)
+        if(!String(url).includes('reconstruction.js'))return
+        this.addEventListener('message',({data})=>{
+          if(!data.points)return
+          const {seq,accepted,matched,matchedIds,state,source,depth,pose}=data
+          window.observed={seq,accepted,matched,matchedIds,state,source,depth,pose}
+        })
+      }
+    }""")
     if args.model:
         p.route('https://huggingface.co/**',lambda route:route.fulfill(path=args.model,
             headers={'access-control-allow-origin':'*'}))
@@ -39,7 +52,9 @@ with sync_playwright() as pw:
     rendered(p.frame_locator('#sceneView'))
     data=download()
     assert p.is_visible("#mapPreview") and "First view" in p.inner_text("#previewInfo")
-    assert data['schema']=='sbs.estimate/1' and data['depth'] and data['state']=='initial'
+    assert data['schema']=='sbs.estimate/1' and data['state']=='initial'
+    assert p.evaluate("observed.source==='photo' && observed.depth")
+    assert data['pose']==p.evaluate("observed.pose")
     assert len(data['points'])>30 and any(q['source']=='object' for q in data['points'])
     assert all('desc' not in q and 'rgba' not in q for q in data['points'])
     print('Photo',len(data['points']),p.inner_text('#sceneSizes'),flush=True)
@@ -60,9 +75,15 @@ with sync_playwright() as pw:
     p.wait_for_function("document.querySelector('#mapProgress').textContent.includes('Analysis ended')",timeout=75000)
     rendered(p.frame_locator('#sceneView'))
     replay=download()
-    assert p.is_hidden("#mapPreview") and len(replay["matchedIds"])==replay["matched"]
-    print('Replay',replay['seq'],'sampled,',replay['accepted'],'accepted,',replay['matched'],'matched at end',flush=True)
-    assert replay['accepted']>=3 and replay['state'] in ('tracking','lost')
+    last=p.evaluate("observed")
+    assert last['source']==replay['source']=='replay' and p.is_hidden("#mapPreview")
+    assert len(last['matchedIds'])==last['matched']
+    exported={point['id'] for point in replay['points']}
+    assert replay['matchedIds']==[i for i in last['matchedIds'] if i in exported][:200]
+    assert replay.get('pose')==last['pose'] and replay['state']==last['state']
+    assert 'pixelMatches' not in replay and 'attitude' not in replay
+    print('Replay',last['seq'],'sampled,',last['accepted'],'accepted,',last['matched'],'matched at end',flush=True)
+    assert last['accepted']>=3 and replay['state'] in ('tracking','lost')
     assert not p.evaluate("localStorage.getItem('sbs.rooms.v1')")
     assert not p.locator('#mapClear').count()
     assert not p.is_hidden('#sceneView') and not p.is_disabled('#mapSave')

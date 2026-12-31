@@ -18,8 +18,8 @@ with sync_playwright() as pw:
         model=Path(sys.argv[sys.argv.index('--model')+1])
         p.route('https://huggingface.co/**',lambda route:route.fulfill(path=model,
             headers={'access-control-allow-origin':'*'}))
-    p.goto(sys.argv[1]+'?laboratory&v=41')
-    p.get_by_text('Build 41 · Current',exact=True).wait_for()
+    p.goto(sys.argv[1]+'?laboratory&v=42')
+    p.get_by_text('Build 42 · Current',exact=True).wait_for()
     p.click('#mapLink')
     for selector,value in [('roomName','Test room'),('roomWidth','5'),('roomLength','4')]:
         p.fill('#'+selector,value)
@@ -59,6 +59,12 @@ with sync_playwright() as pw:
           const g=canvas.getContext('2d')
           setInterval(()=>g.drawImage(img,0,0,640,480),60)
           const stream=canvas.captureStream(15)
+          // A canvas stream has no WebRTC capture clock. Simulate the
+          // receiver's metadata explicitly, with and without a capture time.
+          const callback=HTMLVideoElement.prototype.requestVideoFrameCallback
+          HTMLVideoElement.prototype.requestVideoFrameCallback=function(listener){
+            return callback.call(this,(now,meta)=>listener(now,{...meta,captureTime:window.timed?now-30:undefined}))
+          }
           const append=document.head.append.bind(document.head)
           document.head.append=node=>{
             if(!node.src?.includes('/assets/peerjs-'))return append(node)
@@ -72,7 +78,11 @@ with sync_playwright() as pw:
                   pc.connectionState='connected'
                   window.confirmSharing=()=>this.attach({
                     peer:'test-phone',label:'tracking-v1',serialization:'json',open:true,
-                    peerConnection:pc,close(){},send(packet){window.reply=packet},on(type,cb){
+                    peerConnection:pc,close(){},send(packet){
+                      window.reply=packet
+                      if(packet.dots?.length)window.freshReply=packet
+                      window.echo=[packet.posePing,performance.now()+5000]
+                    },on(type,cb){
                       if(type==='open')cb()
                       if(type==='data')window.sendPoll=cb
                     }
@@ -124,13 +134,30 @@ with sync_playwright() as pw:
         if mapping:
             p.wait_for_function("document.querySelector('#mapQuality').textContent.includes('live ·')",timeout=30000)
             p.wait_for_function("document.querySelector('#mapProgress').textContent.includes('Comparing views')")
-            p.wait_for_function("!mapPreview.hidden && previewInfo.textContent.includes('White matches')")
+            p.wait_for_function("!mapPreview.hidden && previewInfo.textContent.includes('Orange corners')")
             viewer.wait_for_function("n=>parseInt(liveStats.textContent.split(' ')[1])>n",arg=start)
-            p.wait_for_function('''()=>{
-              sendPoll({time:++phonePoll.time,mapStatus:'off'})
-              return window.reply?.dots?.length>0
+            p.evaluate("sendPoll({time:++phonePoll.time,mapStatus:'off'})")
+            # With no capture time, a current angle alone cannot steer the map.
+            assert 'Visual only' in p.inner_text('#mapQuality')
+            assert p.evaluate('!reply.dots && reply.dotAge==null && Number.isFinite(reply.posePing)')
+            p.evaluate('''()=>{
+              window.timed=true
+              window.poller=setInterval(()=>{
+                const turns=Array.from({length:24},(_,i)=>[(23-i)*24,phonePoll.attitude])
+                sendPoll({...phonePoll,time:performance.now()+5000,poseEcho:window.echo,turns})
+              },80)
             }''')
-            assert p.evaluate("reply.dots.every(d=>d.length===3 && d.every(Number.isInteger)) && !reply.pose && !reply.pixelMatches")
+            p.wait_for_function("""()=>mapQuality.textContent.includes('Rotation aligned') &&
+                window.freshReply?.dots?.length>0""",timeout=30000)
+            assert p.evaluate('Number.isFinite(freshReply.dotAge) && freshReply.dotAge>=0 && freshReply.dotAge<200')
+            assert p.evaluate('!freshReply.turns && !freshReply.attitude && !freshReply.pixelMatches && !freshReply.pose')
+            assert p.evaluate('freshReply.dots.every(d=>d.length===3 && d.every(Number.isInteger))')
+            p.evaluate("""()=>{
+              clearInterval(poller)
+              sendPoll({time:performance.now()+5001,mapStatus:'off'})
+            }""")
+            p.wait_for_function("mapQuality.textContent.includes('Visual only')")
+            print('Paired capture time, clock offset, rotation and opt-out passed')
             p.click('#mapPause')
             assert not p.text_content('#pointStatus')
             viewer.wait_for_function("liveBar.dataset.state==='paused'")
@@ -139,6 +166,7 @@ with sync_playwright() as pw:
             p.click('#mapPause')
             p.wait_for_function("document.querySelector('#mapProgress').textContent.includes('Comparing views')")
             print('Live map, pause and same-view recovery passed',p.inner_text('#mapQuality'))
+            p.click('#scenePanel summary')
         p.click('#recordClip')
         p.check('#rememberItems')
         p.click('#floorSetup summary')
@@ -167,7 +195,8 @@ with sync_playwright() as pw:
             if 'geometry.json' in z.namelist():
                 sample=json.loads(z.read('geometry.json'))
                 assert sample['schema'] in ('sbs.estimate/1','sbs.review-geometry/1')
-                assert 'pixelMatches' not in json.dumps(sample)
+                assert all(key not in json.dumps(sample) for key in
+                           ('pixelMatches','attitude','poseEcho','posePing','dotAge','turns'))
         p.click('#stop')
         if mapping:
             # The confirmed preview is still shared when only tapping stops.

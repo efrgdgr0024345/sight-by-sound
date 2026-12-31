@@ -1,4 +1,4 @@
-import {readAttitude} from './map-location.js?v=41'
+import {readAttitude} from './map-location.js?v=42'
 // Camera frame +X right, +Y down, +Z forward. Length is arbitrary throughout.
 // No DOM, device, network or persistent storage dependencies.
 export const frameSchema='sbs.observations/1'
@@ -189,24 +189,69 @@ function features({rgba,boxes},uv){
   return {feats:result,edges,gray}
 }
 
-// Draw on the current analysis frame, even when depth is busy or tracking
-// has dropped. A recent match must still have its patch at this location.
-export function liveFeatures(frame,recent=[]){
-  const {feats,edges}=features(frame,()=>null)
-  const marks=[]
-  for(const f of [...feats,...edges]){
-    let type=f.kind==='corner'?1:f.kind==='edge'?2:0
-    if(f.desc && recent.some(([x,y,desc])=>{
-      if(Math.abs(f.x-x)>2 || Math.abs(f.y-y)>2)return false
-      let score=0
-      for(let i=0;i<49;i++)score+=f.desc[i]*desc[i]
-      return score>.9
-    }))type+=3
-    marks.push([f.x,f.y,type])
+// Re-find each resolved landmark on the *current* detector pixels. A delayed
+// worker result never paints its old coordinates on the live video. Candidate
+// features are available for diagnosis, separately from matched landmarks.
+export function liveOverlay(frame,recent=[],scene=null,showCandidates=false,mirror=false,previousAxes=null){
+  const {feats,edges,gray}=features(frame,()=>null)
+  const dots=[],byId=new Map()
+  const axes=frame.attitude
+  let delta
+  if(recent.length && previousAxes && axes){
+    // Predict where to search for the old IDs between slower 3D updates.
+    // A predicted pixel is never itself displayed or saved.
+    if(previousAxes[3]!==axes[3] || previousAxes[4]!==axes[4])recent=[]
+    else{
+      const turn=product(transpose(cameraAxes(axes)),cameraAxes(previousAxes))
+      const degrees=rotationError(turn,identity().R)
+      if(degrees>18)recent=[]
+      else if(degrees>.25){
+        delta=turn
+        const fx=.8*W*Math.max(1,1/frame.ratio),fy=.8*H*Math.max(1,frame.ratio)
+        recent=recent.map(([x,y,desc,id])=>{
+          const [u,v,z]=mul(delta,[(x-W/2)/fx,(y-H/2)/fy,1])
+          return [W/2+fx*u/z,H/2+fy*v/z,desc,id]
+        })
+      }
+    }
   }
-  return marks
+  for(const f of [...feats,...edges]){
+    const type=f.kind==='corner'?1:f.kind==='edge'?2:0
+    const patch=f.desc && (delta?turnedPatch(gray,f,delta,frame.ratio,frame.ratio):f.desc)
+    const hit=patch && recent.find(([x,y,desc,id])=>{
+      if(Math.abs(f.x-x)>2 || Math.abs(f.y-y)>2 || byId.has(id))return false
+      let score=0
+      for(let i=0;i<49;i++)score+=patch[i]*desc[i]
+      return score>.9
+    })
+    if(hit)byId.set(hit[3],f)
+    if(hit || showCandidates)dots.push([mirror?W-1-f.x:f.x,f.y,type+(hit?3:0)])
+  }
+  const lines=[],shapes=[],points=new Map(),supported=new Set()
+  const mark=(id,f)=>{
+    if(!points.has(id))points.set(id,{id,x:(mirror?W-1-f.x:f.x)/W,y:f.y/H})
+    return points.get(id)
+  }
+  const key=(a,b)=>a<b?a+':'+b:b+':'+a
+  for(const {a,b,tier} of scene?.edges??[]){
+    const u=byId.get(a),v=byId.get(b)
+    if(!u || !v || !lineSupported(gray,u.x,u.y,v.x,v.y))continue
+    const left=mark(a,u),right=mark(b,v)
+    for(const end of [left,right])end.structure=Math.max(tier,end.structure??0)
+    lines.push({a:left,b:right,tier})
+    supported.add(key(a,b))
+  }
+  for(const loop of scene?.structure?.loops??[]){
+    if(!loop.every((id,i)=>supported.has(key(id,loop[(i+1)%loop.length]))))continue
+    const poly=loop.map(id=>points.get(id))
+    shapes.push({points:poly,tier:Math.min(...poly.map(p=>p.structure))})
+  }
+  return {dots,model:lines.length?{points:[...points.values()],lines,shapes}:null}
 }
 
+export function liveFeatures(frame,recent=[]){
+  return liveOverlay(frame,recent,null,true).dots
+}
 
 // DeviceOrientation uses intrinsic Z-X-Y rotations. Convert the screen-aligned
 // rear camera (right, down, forward) to the device's orientation reference.
@@ -222,16 +267,35 @@ function product(A,B){
   return transpose(transpose(B).map(col=>mul(A,col)))
 }
 
+// World +Y is down. Use only gravity to level a new area. Keep yaw local,
+// and leave nearly vertical cameras in the original first-view frame.
+export function levelRotation(axes){
+  const down=cameraAxes(axes)[2].map(v=>-v)
+  if(Math.hypot(down[0],down[1])<.2)return null
+  const right=unit([down[1],-down[0],0])
+  const forward=[right[1]*down[2],-right[0]*down[2],right[0]*down[1]-right[1]*down[0]]
+  return transpose([right,down,forward])
+}
+
+function rotationError(A,B){
+  const trace=A.reduce((sum,row,i)=>sum+dot(row,B[i]),0)
+  return Math.acos(clamp((trace-1)/2,-1,1))*180/Math.PI
+}
+
 // Re-sample the current patch in the previous image's axes. This accounts
 // for the non-square pixels introduced by resizing both frames to 160 × 120.
 function turnedPatch(gray,f,delta,ratio,previous){
-  const ax=W*Math.max(1,1/ratio),ay=H*Math.max(1,ratio)
-  const bx=W*Math.max(1,1/previous),by=H*Math.max(1,previous)
+  const ax=.8*W*Math.max(1,1/ratio),ay=.8*H*Math.max(1,ratio)
+  const bx=.8*W*Math.max(1,1/previous),by=.8*H*Math.max(1,previous)
+  const du=(f.x-W/2)/ax,dv=(f.y-H/2)/ay
+  const z=delta[0][2]*du+delta[1][2]*dv+delta[2][2]
+  if(z<=.05)return
   const desc=new Float32Array(49)
   let avg=0,sum=0,k=0
   for(let j=-3;j<=3;j++)for(let i=-3;i<=3;i++){
-    const x=f.x+ax*(delta[0][0]*i/bx+delta[0][1]*j/by)
-    const y=f.y+ay*(delta[1][0]*i/bx+delta[1][1]*j/by)
+    const dz=z*(delta[2][0]*i/bx+delta[2][1]*j/by)
+    const x=W/2+ax*(du+z*(delta[0][0]*i/bx+delta[0][1]*j/by))/(1+dz)
+    const y=H/2+ay*(dv+z*(delta[1][0]*i/bx+delta[1][1]*j/by))/(1+dz)
     if(x<0 || y<0 || x>=W-1 || y>=H-1)return
     const u=x%1,v=y%1,n=Math.floor(x)+W*Math.floor(y)
     const value=(1-v)*((1-u)*gray[n]+u*gray[n+1])+v*((1-u)*gray[n+W]+u*gray[n+W+1])
@@ -264,16 +328,40 @@ function panFit(previous,pose,feats){
   return fit
 }
 
+function rotationFit(previous,pose,frame,feats,gray,delta){
+  // Rotate both R and t to keep the optical centre fixed. Only a visual
+  // solution with additional image displacement can translate the camera.
+  const guess={R:product(delta,pose.R),t:mul(delta,pose.t)}
+  const rotated=[]
+  for(const f of feats){
+    const desc=turnedPatch(gray,f,delta,frame.ratio,previous.ratio)
+    if(desc)rotated.push({...f,desc,original:f})
+  }
+  const pairs=match(previous.patches,rotated,guess,.12)
+  const fit=locate(guess,pairs)
+  if(!fit)return
+  const errors=fit.good.map(m=>{
+    const q=image(guess,m.point)
+    return q?Math.hypot(...sub(q,m.uv)):Infinity
+  })
+  // Sub-pixel residuals do not justify inventing parallax from solver noise.
+  if(median(errors)<.008 && errors[Math.floor(.85*errors.length)]<.016){
+    fit.pose=guess
+    fit.good=fit.good.filter(m=>{
+      const q=image(guess,m.point)
+      return q && Math.hypot(...sub(q,m.uv))<.023
+    })
+    if(!distributed(fit.good,pairs.length))return
+  }
+  for(const m of fit.good){m.f=m.f.original;m.l=m.l.landmark}
+  return fit
+}
+
 function tryTurn(previous,pose,frame,feats,gray){
   if(!previous || previous.patches.length<10)return
   const pan=panFit(previous,pose,feats)
   if(pan)return pan
   const turns=[]
-  const a=previous.attitude,b=frame.attitude
-  if(a && b && a[4]===b[4]){
-    const delta=product(transpose(cameraAxes(b)),cameraAxes(a))
-    if(delta[0][0]+delta[1][1]+delta[2][2]<2.9999)turns.push(delta)
-  }
   if(Math.abs(frame.ratio/previous.ratio-1)>.025)turns.push(identity().R)
   // A locked display, a rotated video track or missing permissions can
   // leave the image itself sideways. Test visual quarter turns either way.
@@ -286,17 +374,8 @@ function tryTurn(previous,pose,frame,feats,gray){
     turns.push([[c,-s,0],[s,c,0],[0,0,1]])
   }
   for(const delta of turns){
-    const guess={R:product(delta,pose.R),t:mul(delta,pose.t)}
-    const rotated=[]
-    for(const f of feats){
-      const desc=turnedPatch(gray,f,delta,frame.ratio,previous.ratio)
-      if(desc)rotated.push({...f,desc,original:f})
-    }
-    const pairs=match(previous.patches,rotated,guess,.075)
-    const fit=locate(guess,pairs)
-    if(!fit)continue
-    for(const m of fit.good){m.f=m.f.original;m.l=m.l.landmark}
-    return fit
+    const fit=rotationFit(previous,pose,frame,feats,gray,delta)
+    if(fit)return fit
   }
 }
 
@@ -344,6 +423,10 @@ function update(p,[a,b,c,x,y,z]){
     [d*x*z-s*y,d*y*z+s*x,1-d*(x*x+y*y)]]
   return {R:transpose(transpose(p.R).map(col=>mul(R,col))),t:plus(mul(R,p.t),[a,b,c])}
 }
+function distributed(good,total){
+  const quadrants=new Set(good.map(({uv})=>(uv[0]>0?1:0)+(uv[1]>0?2:0)))
+  return good.length>=10 && good.length>=total*.52 && quadrants.size>=3
+}
 export function locate(previous,pairs){
   if(pairs.length<10)return null
   let p=previous
@@ -367,8 +450,7 @@ export function locate(previous,pairs){
     const guess=image(p,point)
     return guess && Math.hypot(...sub(guess,uv))<.023
   })
-  const quadrants=new Set(good.map(({uv})=>(uv[0]>0?1:0)+(uv[1]>0?2:0)))
-  if(good.length<10 || good.length<pairs.length*.52 || quadrants.size<3)return null
+  if(!distributed(good,pairs.length))return null
   return {pose:p,good}
 }
 
@@ -734,6 +816,7 @@ export function createReconstruction(seed={}){
   let {pose=identity(),landmarks=[],objects=[],ratio,source,accepted=0,nextId=1}=seed
   let previous,lastSeq=0,cameraKnown=false,outline=seed.outline??[],floor=seed.floor
   const seenLines=new Set()
+  let levelled=seed.levelled===true
   // Legacy checkpoints stored fallback points on a unit-depth sheet.
   // Only reconsider single-view estimates, never overwrite triangulation.
   if(seed.accepted && !seed.depthVersion){
@@ -752,14 +835,29 @@ export function createReconstruction(seed={}){
     if(frame.source!==source)throw Error('Source changed. Start a new map.')
     ratio??=frame.ratio
     if(Math.abs(frame.ratio/ratio-1)>.025 && !frame.persist)throw Error('View aspect changed. Start a new map.')
-    ratio=frame.ratio
     // Approximate pinhole model. A longer-axis focal length of .8 image lengths.
-    const fx=.8*Math.max(1,1/ratio),fy=fx*ratio
+    const fx=.8*Math.max(1,1/frame.ratio),fy=fx*frame.ratio
     const uv=(x,y)=>[(x-.5)/fx,(y-.5)/fy]
     const {feats,edges,gray}=features(frame,uv),depth=depthReader(frame.depth)
-    let good=[]
+    let good=[],conflict=false
+    const axes=frame.persist && frame.source==='live'?frame.attitude:null
+    if(!accepted && axes){
+      const R=levelRotation(axes)
+      if(R){
+        levelled=true
+        pose={R,t:[0,0,0]}
+        keyframes[0]=pose
+      }
+    }
     if(landmarks.length>=10){
-      let fit=locate(pose,match(landmarks,feats,pose,.16))
+      // Compare only samples from the same sensor reference and feed.
+      // Previous refers to the last *accepted* image, even after a dropout.
+      const last=previous?.attitude
+      const delta=last && axes && last[4]===axes[4]?
+        product(transpose(cameraAxes(axes)),cameraAxes(last)):null
+      const prediction=delta && product(delta,pose.R)
+      let fit=delta && rotationFit(previous,pose,frame,feats,gray,delta)
+      if(!fit)fit=locate(pose,match(landmarks,feats,pose,.16))
       if(!fit && frame.persist)fit=tryTurn(previous,pose,frame,feats,gray)
       if(!fit){
         // A known view can be closer to an earlier pose than to the last accepted one.
@@ -793,21 +891,32 @@ export function createReconstruction(seed={}){
       }
       // Re-check junctions from earlier views only after normal tracking
       // fails. Never spend the active landmark budget on the recovery set.
+      let recovered
       if(!fit && anchors.length>=16){
         const pairs=match(anchors,feats,identity(),Infinity)
         for(const p of keyframes){
           const recovery=locate(p,pairs)
           if(!recovery || recovery.good.length<16)continue
           fit=recovery
-          const back=new Set(fit.good.map(m=>m.l))
-          landmarks.push(...back)
-          anchors=anchors.filter(l=>!back.has(l))
+          recovered=new Set(fit.good.map(m=>m.l))
           break
         }
       }
-      if(!fit){
+      // Never let an apparently good visual fit silently undo a measured
+      // turn, or a matching patch on a moving object tip a levelled world.
+      if(fit && axes){
+        const down=cameraAxes(axes)[2].map(v=>-v)
+        const gravity=fit.pose.R.map(row=>row[1])
+        conflict=!!(prediction && rotationError(prediction,fit.pose.R)>6) ||
+          (levelled && dot(down,gravity)<Math.cos(10*Math.PI/180))
+      }
+      if(!fit || conflict){
         cameraKnown=false
         return snapshot('lost',[],[])
+      }
+      if(recovered){
+        landmarks.push(...recovered)
+        anchors=anchors.filter(l=>!recovered.has(l))
       }
       pose=fit.pose
       good=fit.good
@@ -819,6 +928,7 @@ export function createReconstruction(seed={}){
       // There was never enough texture to connect views. Replace the isolated image.
       objects=[];landmarks=[];outline=[];floor=undefined
     }
+    ratio=frame.ratio
     cameraKnown=true
     accepted++
     const eye=centre(pose),seen=new Set()
@@ -856,7 +966,7 @@ export function createReconstruction(seed={}){
     }
     if(frame.persist){
       const retained=new Set(landmarks)
-      previous={ratio,attitude:frame.attitude,patches:patches.filter(p=>retained.has(p.landmark))}
+      previous={ratio,attitude:axes,patches:patches.filter(p=>retained.has(p.landmark))}
     }
     // Keep the boundary sample budget independent of the pose landmarks.
     // A straight edge cannot be triangulated without a unique match.
@@ -871,8 +981,10 @@ export function createReconstruction(seed={}){
     if(outline.length>120)outline=outline.slice(-120)
     if(depth){
       const estimate=floorFit(boxes,uv,at,pose,eye,objects,seq)
-      floor=agreeFloor(floor,estimate,eye)
-    }else floor=undefined
+      // A relative depth slope alone cannot turn a wall into the floor.
+      floor=levelled && estimate && estimate.normal[2]>-Math.cos(18*Math.PI/180)?
+        undefined:agreeFloor(floor,estimate,eye)
+    }else if(!frame.skipDepth)floor=undefined
     return snapshot(good.length?'tracking':'initial',good,sizeHints(frame.persist?current.filter(item=>!item.obj.pending):current))
 
     function snapshot(state,matches,hints){
@@ -912,7 +1024,10 @@ export function createReconstruction(seed={}){
         if(tier && best<=built.spacing*4)p.structure=tier
       }
       return {schema:sceneSchema,state,source,seq,accepted,
-        ...(frame.persist?{pixelMatches:matches.filter(m=>!m.l.pending).map(m=>[m.f.x,m.f.y,m.f.desc])}:{}),time,ratio,pending:samples.filter(l=>l.pending).length,matchedIds:matches.map(m=>m.l.id),matched:matches.length,depth:!!depth,
+        ...(frame.persist?{conflict,levelled,
+          pixelMatches:matches.filter(m=>!m.l.pending).map(m=>[m.f.x,m.f.y,m.f.desc,m.l.id])}:{}),
+        time,ratio:frame.ratio,pending:samples.filter(l=>l.pending).length,
+        matchedIds:matches.map(m=>m.l.id),matched:matches.length,depth:!!depth,
         // Row-major world-to-camera rotation and translation, in native camera axes.
         floor:floor?.views>=3?floor:null,
         pose:cameraKnown?{R:pose.R.map(row=>[...row]),t:[...pose.t]}:null,
@@ -920,7 +1035,7 @@ export function createReconstruction(seed={}){
         edges:built.edges,structure:{tier:built.tier,faces:built.faces,sealed:built.sealed,loops:built.loops},hints}
     }
   }
-  process.checkpoint=()=>({depthVersion:1,pose,landmarks,objects,ratio,source,accepted,nextId,keyframes,anchors,outline,floor,id:seed.id})
+  process.checkpoint=()=>({depthVersion:1,levelled,pose,landmarks,objects,ratio,source,accepted,nextId,keyframes,anchors,outline,floor,id:seed.id})
   return process
 }
 
@@ -947,6 +1062,8 @@ export function createMapper(){
     if(!process && !live)process=createReconstruction()
     let scene=process?.(data)
     if(live){
+      // A conflicting view must not switch areas or seed a new saved map.
+      if(scene?.conflict){trial=null;return scene}
       if(!process || scene.state==='lost'){
         let next
         if(trial){
