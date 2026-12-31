@@ -53,7 +53,7 @@ with sync_playwright() as pw:
       Object.defineProperty(navigator,'geolocation',{value:{watchPosition(ok,fail){fail({code:1})}}})
       navigator.mediaDevices.getUserMedia=async()=>c.captureStream(15)
     }""")
-    page.check('#placeWorld')
+    page.check('#rotateOnly')
     page.click('#camera')
     page.wait_for_function("pointStatus.textContent.includes('recent map matches')",timeout=75000)
     page.wait_for_function("labelStatus.textContent.includes('cross-check on')",timeout=40000)
@@ -61,11 +61,14 @@ with sync_playwright() as pw:
     print(page.inner_text('#labelStatus'),page.inner_text('#pointStatus'))
     for angle in [0,25,0,90,0,180]:
         if angle==90:
-            page.uncheck('#placeWorld')
+            page.uncheck('#rotateOnly')
         page.evaluate("a=>{window.startAt=historyLog.length;turn(a)}",angle)
         page.wait_for_function("""a=>historyLog.slice(startAt).some(f=>f.state==='tracking' &&
           Math.abs(Math.abs(f.roll)-a)<4 && Math.abs(f.ratio-(a===90?.75:4/3))<.02)""",arg=angle)
-        page.wait_for_timeout(900)
+        # Test the overlay while it is current. It deliberately expires
+        # between analyses on slower machines.
+        page.wait_for_function("""()=>pointStatus.textContent.includes('recent map matches') &&
+            pointOverlay.getContext('2d').getImageData(0,0,640,480).data.some(v=>v)""")
         frames=page.evaluate('historyLog.slice(-3)')
         print(angle,frames,page.inner_text('#pointStatus'),page.inner_text('#sceneSizes')[:120],flush=True)
         if len(sys.argv)>4:
@@ -73,7 +76,6 @@ with sync_playwright() as pw:
         assert page.evaluate("""()=>{
           const a=pointOverlay.getBoundingClientRect(),b=document.querySelector('#field video').getBoundingClientRect()
           return Math.abs(a.width-b.width)<1 && Math.abs(a.height-b.height)<1
-            && pointOverlay.getContext('2d').getImageData(0,0,640,480).data.some(v=>v)
         }""")
     print(page.evaluate('historyLog.filter(f=>f.state!=="tracking")'))
     page.uncheck('#showPoints')

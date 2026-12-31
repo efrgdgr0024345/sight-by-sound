@@ -1,4 +1,4 @@
-import {supportedLabel,floorProjection,boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=41'
+import {supportedLabel,floorProjection,boxState,motionBuild,W,H,tracks,cue,contours,createDetector,createBoxTracker} from './motion.js?v=42'
 const $=s=>document.querySelector(s)
 const video=$('#field video'), status=$('#status'), volume=$('#volume'), growth=$('#growth')
 const zones=[...document.querySelectorAll('.zone')]
@@ -19,22 +19,22 @@ const lab=params.has('laboratory'),sender=!lab && params.has('camera')
 let remoteStream=null,studio=null,replaying=false,phoneFrame=null
 // Only the camera device supplies location. Keep the sensor adapter optional.
 let sensors,remoteSensors,locationAPI,rearLens=null,sensorTimer,monitoring=false
-const placeWorld=$('#placeWorld'),placeStatus=$('#placeStatus'),placeNumbers=$('#placeNumbers')
+const rotateOnly=$('#rotateOnly'),placeWorld=$('#placeWorld'),placeStatus=$('#placeStatus'),placeNumbers=$('#placeNumbers')
 const sensorPanel=$('#sensorPanel')
 if(!params.has('review') && !params.has('project')){
   if(sender)$('#phoneSetup').append($('#placeOption'))
   if(lab)$('#linkState').after(sensorPanel)
-  import('./map-location.js?v=41').then(api=>{
+  import('./map-location.js?v=42').then(api=>{
     locationAPI=api
     if(!lab)$('#placeOption').hidden=false
     showSensors()
   }).catch(()=>{
-    if(!lab){$('#placeOption').hidden=false;placeWorld.disabled=true}
+    if(!lab){$('#placeOption').hidden=false;rotateOnly.disabled=placeWorld.disabled=true}
     showSensors()
   })
 }
 function sensorSample(){
-  if(!lab)return sensors?.sample(sender || rearLens)??(placeWorld.checked?null:{status:'off'})
+  if(!lab)return sensors?.sample(sender || rearLens)??(placeWorld.checked || rotateOnly.checked?null:{status:'off'})
   if(!remoteSensors)return null
   const {fix,status,received,attitude}=remoteSensors
   const elapsed=performance.now()-received
@@ -53,9 +53,11 @@ function showSensors(tick=false){
   sensorPanel.hidden=lab && !monitoring
   const sample=monitoring?sensorSample():null
   const state=sample?.status
-  sensorPanel.classList.toggle('ready',state?.gps==='ready' && state.direction==='ready' && state.tilt==='ready')
+  sensorPanel.classList.toggle('ready',state?.tilt==='ready' &&
+    (state.gps==='off'?!!sample?.attitude:state.gps==='ready' && state.direction==='ready'))
   let text
   if(!locationAPI)text='Map sensor checks unavailable. Reload the page to retry.'
+  else if(!monitoring && rotateOnly.checked)text='Rotation only · allow orientation when starting the rear camera. GPS off.'
   else if(!monitoring && placeWorld.checked)
     text='GPS, compass and tilt will be checked when you '+(sender?'share video.':'start the camera.')
   else if(!monitoring)text='GPS, compass and tilt off for mapping.'
@@ -70,8 +72,11 @@ function showSensors(tick=false){
 }
 function startLocation(){
   monitoring=true
-  if(!lab && !sensors && placeWorld.checked && locationAPI){
-    try{sensors=locationAPI.observeLocation()}catch{}
+  if(!lab && !sensors && (placeWorld.checked || rotateOnly.checked) && locationAPI){
+    try{sensors=locationAPI.observeLocation(placeWorld.checked,axes=>{
+      if(rearLens && dots.length && (!dotAxes || locationAPI.turned(dotAxes,axes)))clearDots()
+      if(sender)clearPhoneDots?.(axes)
+    })}catch{}
   }
   if(sensorTimer==null)sensorTimer=setInterval(()=>showSensors(true),500)
   showSensors()
@@ -85,10 +90,22 @@ function endLocation(){
   rearLens=null
   showSensors()
 }
-placeWorld.onchange=()=>{
-  if(!placeWorld.checked){sensors?.stop();sensors=null}
+placeWorld.onchange=rotateOnly.onchange=event=>{
+  if(event.target.checked)(event.target===placeWorld?rotateOnly:placeWorld).checked=false
+  sensors?.stop()
+  sensors=null
+  clearDots()
   if(monitoring)startLocation()
   else showSensors()
+}
+// Rotation is sampled against the video frame, before a potentially slow
+// detector. An unaligned remote report is useful for status only.
+let videoClock,clearPhoneDots
+function attitudeForFrame(time){
+  if(!Number.isFinite(time) || !monitoring)return null
+  if(!lab)return rearLens?sensors?.at(time):null
+  if(!remoteSensors || performance.now()-remoteSensors.received>500)return null
+  return locationAPI?.attitudeAt(remoteSensors.samples,time)??null
 }
 let mapper,analysisLive=false,sharedPreview=null,pairTrace
 // Preview and analysis are two views of the same confirmed phone stream.
@@ -217,6 +234,8 @@ video.addEventListener('resize',()=>{
 new ResizeObserver(fitCamera).observe(stageArea)
 
 function stop(message='Stopped'){
+  videoClock?.stop()
+  videoClock=null
   verifier?.stop()
   verifier=null
   clearDots()
@@ -423,7 +442,7 @@ function labelVerifier(mirror){
     info.textContent='Second detector unavailable · showing strong repeated guesses only.'
   }
   try{
-    worker=new Worker(new URL('./labels.js?v=41',import.meta.url))
+    worker=new Worker(new URL('./labels.js?v=42',import.meta.url))
     info.textContent='Checking labels · loading EfficientDet Lite2…'
     deadline=setTimeout(failed,30000)
     worker.onerror=failed
@@ -682,6 +701,10 @@ async function start(side,compare=false,replay=false){
       if(id!==session)return
       cameraEvent('Replay playing '+video.videoWidth+'x'+video.videoHeight)
     }
+    if(!replay)videoClock=locationAPI?.watchVideo(video,now=>{
+      if(id===session && analysisLive && objects && !interrupted && video.readyState>=2)
+        mapper?.refresh(video,now,videoClock.at(now,lab))
+    })
     if(objects && !replay)verifier=labelVerifier(mirror)
     if(!objects)startDepth()
     fitCamera()
@@ -730,6 +753,7 @@ async function start(side,compare=false,replay=false){
         updated=now;time=video.currentTime
         phoneFrame=null
         const timestamp=studio?.timestamp(now)
+        const capture=videoClock?videoClock.at(now,lab):lab?null:now
         let points=[],boxes,decision
         if(objects){
           try{boxes=objectBoxes(model,mirror)}
@@ -774,12 +798,12 @@ async function start(side,compare=false,replay=false){
         if(!lab && mapper){
           // Object boxes are mirrored for display, the detector image is not.
           const aligned=objects && mirror?boxes.map(b=>({...b,x:W-b.x})):boxes
-          mapper.offer(objects?input:canvas,objects?aligned:[],video.videoWidth/video.videoHeight,'live',objects && mirror)
           mapper.note?.(timestamp)
+          mapper.offer(objects?input:canvas,objects?aligned:[],video.videoWidth/video.videoHeight,'live',objects && mirror,now,capture)
         }
         if(lab){
           const elapsed=performance.now()-now
-          studio.frame(objects,points,boxes,decision,elapsed,timestamp)
+          studio.frame(objects,points,boxes,decision,elapsed,timestamp,now,capture)
           frames++
           work+=elapsed
           if(now-batchStart>=1000){
@@ -810,7 +834,7 @@ async function start(side,compare=false,replay=false){
           lastReason=reason
           draw(points,boxes,intensity,target,objects)
           if(lab && !replay){
-            phoneFrame={at:now,dots,ratio:video.videoWidth/video.videoHeight,target,
+            phoneFrame={at:now,dotCapture,dots,ratio:video.videoWidth/video.videoHeight,target,
               boxes:boxes.map(b=>[b.x,b.y,b.w,b.h,boxState(b,target)])}
           }
         }
@@ -953,12 +977,13 @@ function paintDots(g,dots,ratio){
 }
 const dotCanvas=$('#pointOverlay').getContext('2d')
 dotCanvas.scale(4,4)
-let dotExpiry,dots=[]
+let dotExpiry,dotAxes,dotCapture,dots=[]
 function clearDots(){
   clearTimeout(dotExpiry)
   dots=[]
+  dotAxes=dotCapture=null
   liveModel=null
-  if(phoneFrame)phoneFrame.dots=[]
+  if(phoneFrame){phoneFrame.dots=[];phoneFrame.dotCapture=null}
   dotCanvas.clearRect(0,0,W,H)
   $('#pointStatus').textContent=''
 }
@@ -1003,23 +1028,33 @@ function paintPoints(){
   if(dots.length)paintDots(dotCanvas,dots,video.videoWidth/video.videoHeight)
   paintModel(dotCanvas,liveModel)
 }
-function showDots(marks,state){
+function showDots(marks,state,model,start,axes,conflict,capture){
   clearTimeout(dotExpiry)
+  const remaining=200-(performance.now()-start)
+  if(remaining<=0 || (!lab && locationAPI?.turned(axes,sensorSample()?.attitude))){
+    clearDots()
+    $('#pointStatus').textContent='View changed · waiting for a fresh image.'
+    return
+  }
   dots=marks
+  dotCapture=capture
+  if(phoneFrame){phoneFrame.dots=dots;phoneFrame.dotCapture=dotCapture}
+  liveModel=model
+  dotAxes=axes??(!lab?sensorSample()?.attitude:null)
   paintPoints()
   const matched=marks.filter(m=>m[2]>=3).length
   const lines=liveModel?.lines.length||0
-  $('#pointStatus').textContent=marks.length+' image points · '+
-    (lines?lines+' lines · ':'')+
-    (state==='lost'?'Tracking lost · candidates only':
-    matched?matched+' recent map matches':'Awaiting map matches')
-  dotExpiry=setTimeout(()=>{dots=[];paintPoints()},500)
+  const message=conflict?'Turn disagrees with image · map frozen':
+    state==='lost'?'Tracking lost · return to a familiar view':
+    matched?matched+' recent map matches'+(lines?' · '+lines+(lines===1?' line':' lines'):''):
+    'Looking for matching features'
+  $('#pointStatus').textContent=message+' · '+(axes?'Rotation aligned':'Visual only')
+  dotExpiry=setTimeout(()=>{
+    clearDots()
+    $('#pointStatus').textContent='Waiting for a fresh image.'
+  },remaining)
 }
-function showStructure(model){
-  liveModel=model?.lines.length || model?.shapes.length ? model : null
-  paintPoints()
-}
-$('#showPoints').onchange=$('#show').onchange=()=>{clearDots()}
+$('#showCandidates').onchange=$('#showPoints').onchange=$('#show').onchange=()=>{clearDots()}
 
 const overlay=$('#overlay').getContext('2d')
 overlay.scale(4,4)
@@ -1054,7 +1089,7 @@ function startDepth(){
     $('#depthState').textContent='Depth unavailable. Motion and edges still active.'
   }
   try{
-    worker=new Worker(new URL('./motion.js?v=41',import.meta.url),{type:'module'})
+    worker=new Worker(new URL('./motion.js?v=42',import.meta.url),{type:'module'})
     $('#depthState').textContent='Loading depth model and runtime…'
     watchdog=setTimeout(fail,90000)
     worker.onerror=fail
@@ -1151,7 +1186,7 @@ $('#clear').onclick=()=>$('#events').replaceChildren()
 
 // Compare the loaded modules with this page, then check the live HTML.
 // Leave any camera session running until the user chooses to reload.
-const appBuild=41
+const appBuild=42
 async function checkBuild(){
   const version=$('#version')
   if(String(appBuild)!==document.documentElement.dataset.build || appBuild!==motionBuild){
@@ -1186,11 +1221,11 @@ function download(blob,name){
 // Optional map code must never block the camera, tapping or review routes.
 let rooms
 if(!sender && !params.has('project') && !params.has('review')){
-  import('./lab-map.js?v=41').then(({createLabMap})=>{
-    mapper=createLabMap({mapFix,showDots,showStructure,clearDots,attitude:()=>sensorSample()?.attitude,photoBoxes:async image=>detectObjects(await loadModel(),image),download})
+  import('./lab-map.js?v=42').then(({createLabMap})=>{
+    mapper=createLabMap({mapFix,showDots,clearDots,attitude:attitudeForFrame,photoBoxes:async image=>detectObjects(await loadModel(),image),download})
     syncMap()
   }).catch(()=>{$('#sceneLink').textContent='Live map unavailable'})
-  import('./room-map.js?v=41').then(({createRoomMap})=>{
+  import('./room-map.js?v=42').then(({createRoomMap})=>{
     rooms=createRoomMap({download,video,W,H,floorProjection,lab,
       live:()=>cameraActive && !replaying,stop})
     for(const link of [$('#mapLink'),$('#surveyLink')]){
@@ -1202,7 +1237,7 @@ if(!sender && !params.has('project') && !params.has('review')){
       $("#roomMap").scrollIntoView()
     }
   }).catch(()=>{
-    $('#mapStorage').textContent='Map unavailable. Check that all Build 41 files are installed.'
+    $('#mapStorage').textContent='Map unavailable. Check that all Build 42 files are installed.'
     $('#roomMap').hidden=false
     $('#newRoom').hidden=$('#lookup').hidden=true
   })
@@ -1222,7 +1257,7 @@ function phoneDisplay(preview){
   const lanes=[...$('#phoneZones').children]
   const states=['','new','still','moving','approach']
   const labels=['—','New','Still','Moving','Approach']
-  let expiry
+  let expiry,pointExpiry,removePoints,phoneAxes
   ctx.scale(4,4)
   function showZones(values){
     lanes.forEach((lane,i)=>{
@@ -1231,7 +1266,12 @@ function phoneDisplay(preview){
       lane.querySelector('span').textContent=labels[values[i]]
     })
   }
+  clearPhoneDots=axes=>{
+    if(!phoneAxes || locationAPI?.turned(phoneAxes,axes))removePoints?.()
+  }
   function clear(text){
+    clearTimeout(pointExpiry)
+    removePoints=null
     clearTimeout(expiry)
     ctx.clearRect(0,0,W,H)
     showZones([0,0,0])
@@ -1244,13 +1284,29 @@ function phoneDisplay(preview){
       'Preview only. Confirm sharing to see laptop tracking.')
   }
   preview.addEventListener('resize',fit)
-  function draw({boxes,target,ratio,dots},lifetime){
+  function draw({boxes,target,ratio,dots},lifetime,pointAge){
     if(!preview.videoHeight || !Number.isFinite(ratio) || Math.abs(preview.videoWidth/preview.videoHeight-ratio)>.04 ||
        !Array.isArray(boxes) || boxes.length>24 || ![-1,0,1,2].includes(target))return
     clearTimeout(expiry)
     expiry=setTimeout(()=>clear('Tracking delayed · Waiting for a fresh frame.'),lifetime)
     ctx.clearRect(0,0,W,H)
-    paintDots(ctx,dots,ratio)
+    // Expire dots separately. Keep the decision and box overlay on its
+    // original schedule and do not resurrect it after disconnect.
+    clearTimeout(pointExpiry)
+    removePoints=null
+    if(dots?.length && pointAge>=0 && pointAge<200){
+      phoneAxes=sensors?.at(performance.now()-pointAge)
+      if(!locationAPI?.turned(phoneAxes,sensorSample()?.attitude)){
+        paintDots(ctx,dots,ratio)
+        const end=performance.now()+lifetime
+        removePoints=()=>{
+          const remaining=end-performance.now()
+          if(remaining>0)draw({boxes,target,ratio},remaining)
+          else clear('Waiting for a fresh frame.')
+        }
+        pointExpiry=setTimeout(removePoints,200-pointAge)
+      }
+    }
     const levels=[0,0,0]
     ctx.strokeStyle='#ffffffcc'
     ctx.setLineDash([2,2])
@@ -1400,7 +1456,7 @@ function setupLink(){
   function loadPeer(){
     if(!library)library=new Promise((resolve,reject)=>{
       const script=document.createElement('script')
-      script.src='./assets/peerjs-1-5-5.js?v=41'
+      script.src='./assets/peerjs-1-5-5.js?v=42'
       script.integrity='sha384-s8kOP7fbSCH9X2zkoDXIeOjkPeBDaLGYf5hccNbdZ9F48NNyPLl+UhmvhzY/suG8'
       script.onload=()=>typeof window.Peer==='function'?resolve():script.onerror()
       script.onerror=()=>{library=null;script.remove();reject(new Error('Pairing library unavailable'))}
@@ -1573,6 +1629,7 @@ function setupLink(){
         if(!channel.open || channel.bufferSize || channel.dataChannel?.bufferedAmount)return
         try{channel.send(packet)}catch{closed()}
       }
+      const clock=lab?locationAPI?.peerClock():null
       if(lab){
         // The phone opens this verified return link only after Share video.
         link.log?.emit('tracking.verified')
@@ -1588,7 +1645,10 @@ function setupLink(){
             const fix=locationAPI?.readFix(request.mapFix)
             const status=locationAPI?.readStatus(request.mapStatus)
             const attitude=status?.tilt==='ready'?locationAPI?.readAttitude(request.attitude):null
-            remoteSensors={attitude,fix:status==='off'?null:fix,status,received:performance.now()}
+            const received=performance.now()
+            const sent=clock?.align(request.poseEcho,request.time,received)
+            const samples=attitude?locationAPI.readTurns(request.turns,sent):[]
+            remoteSensors={attitude,fix:status==='off'?null:fix,status,received,samples}
           }
           if(Array.isArray(request.markers)){
             for(const m of request.markers.slice(0,8)){
@@ -1605,20 +1665,24 @@ function setupLink(){
           const recording={...studio.recording(),ack,markerAck,marked}
           const frame=phoneFrame
           if(!frame || !cameraActive || replaying || video.srcObject?.getVideoTracks()[0]?.muted){
-            send({time:request.time,recording,waiting:true})
+            send({time:request.time,recording,waiting:true,posePing:clock?.ping(performance.now())})
             return
           }
-          const {at,...tracking}=frame
-          send({...tracking,time:request.time,recording,shownAt:at,age:performance.now()-at})
+          const {at,dotCapture,dots,...tracking}=frame
+          const now=performance.now()
+          const age=dotCapture==null?Infinity:now-dotCapture
+          send({...tracking,time:request.time,recording,shownAt:at,age:now-at,posePing:clock?.ping(now),
+            ...(age>=0 && age<200?{dots,dotAge:age}:{})})
         })
       }else{
-        let last=-1
+        let last=-1,poseEcho
         channel.on('data',packet=>{
           if(!active() || !Number.isFinite(packet?.time) || packet.time<=last)return
           const elapsed=performance.now()-packet.time
           if(!link.firstReply){link.firstReply=true;link.log?.emit('tracking.firstReply',{roundTripMs:Math.round(elapsed)})}
           if(elapsed<0 || elapsed>600)return
           last=packet.time
+          poseEcho=Number.isFinite(packet.posePing)?[packet.posePing,performance.now()]:undefined
           controls.update(packet.recording,elapsed)
           controls.shown(null)
           if(packet.waiting)return monitorUI.clear('Waiting for live laptop analysis.')
@@ -1626,14 +1690,16 @@ function setupLink(){
           const age=packet.age+elapsed
           if(Number.isFinite(age) && age>=0 && age<600){
             if(!link.firstOverlay){link.firstOverlay=true;link.log?.emit('tracking.firstOverlay',{delayMs:Math.round(age)})}
-            monitorUI.draw(packet,600-age)
+            const pointAge=Number.isFinite(packet.dotAge) && packet.dotAge>=0?packet.dotAge+elapsed:Infinity
+            monitorUI.draw(packet,600-age,pointAge)
             controls.shown(packet.shownAt)
           }
         })
         const poll=()=>{
           if(!active())return
           const sample=sensorSample()
-          send({time:performance.now(),command:controls.command(),markers:controls.markers(),
+          const time=performance.now()
+          send({time,poseEcho,turns:sample?.attitude?sensors?.recent(time):undefined,command:controls.command(),markers:controls.markers(),
             mapStatus:sample?.status,attitude:sample?.attitude,...(sample?.fix?{mapFix:sample.fix}:{})})
         }
         link.poll=setInterval(poll,150)
@@ -2159,7 +2225,7 @@ function createStudio(){
         files.push(['video.'+selected.ext,selected.blob])
         if(selected.recorded && current.source==='replay' && !original)addLogs(selected.recorded,'original/')
       }
-      const {diagnosticZip}=await import('./review-zip.js?v=41')
+      const {diagnosticZip}=await import('./review-zip.js?v=42')
       const zip=await diagnosticZip(files)
       if(upload){
         output.textContent='Review prepared for Admin.'
@@ -2246,7 +2312,7 @@ function createStudio(){
         network:replaying?null:net,jsHeapBytes:performance.memory?.usedJSHeapSize??null})
       if(run.performance.length>600){run.performance.shift();run.truncated=true}
     },
-    frame(objects,points,boxes,decision,ms,timestamp){
+    frame(objects,points,boxes,decision,ms,timestamp,now,capture){
       const side=directions[decision?.zone]||'Quiet'
       const tracked=boxes.map(b=>({id:b.id,name:objects?b.kind:undefined,
         confidence:objects?round(b.score):undefined,x:round(b.x),y:round(b.y),w:round(b.w),h:round(b.h),
@@ -2260,7 +2326,7 @@ function createStudio(){
       }
       // Use the exact pixels sent to object detection, including on replay.
       mapper?.note?.(timestamp)
-      mapper?.offer(objects?input:canvas,objects?boxes:[],video.videoWidth/video.videoHeight,replaying?'replay':'live')
+      mapper?.offer(objects?input:canvas,objects?boxes:[],video.videoWidth/video.videoHeight,replaying?'replay':'live',false,now,capture)
       run.tracking.push({...timestamp,mode:mode.value,processingMs:round(ms),points:points.length,
         sourceWidth:video.videoWidth,sourceHeight:video.videoHeight,overlayShown:$('#show').checked,
         marks:timestamp.videoMs==null?undefined:points.map(p=>[round(p.x+p.dx),round(p.y+p.dy)]),
@@ -2281,7 +2347,7 @@ function createStudio(){
 }
 
 async function readReview(file){
-  const archive=await import('./review-zip.js?v=41')
+  const archive=await import('./review-zip.js?v=42')
   return archive.readReview(file,{W,H,boxColours})
 }
 
@@ -2481,7 +2547,7 @@ function createHistory(){
     $('#historyImage').setAttribute('aria-label',locked?'Recorded video':'Mark impact on video')
     $('#historyImage').setAttribute('role',locked?'img':'button')
     data=clip.recorded
-    if(data.geometry)import('./reconstruction.js?v=41').then(module=>{
+    if(data.geometry)import('./reconstruction.js?v=42').then(module=>{
       modelOf=module.overlayModel
       if(panel.open)render(Math.round((media.currentTime||0)*1000))
     }).catch(()=>{})

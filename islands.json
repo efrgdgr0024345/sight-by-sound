@@ -2,7 +2,7 @@
   "schema": "sbs.islands/1",
   "repository": "efrgdgr0024345/sight-by-sound",
   "rules": "docs/INTERFACES.md",
-  "website": ["labels.js", "world-layout.js", "world-worker.js", "map-location.js", "app.js", "pair-log.js", "assets/peerjs-1-5-5.js", "handheld.js", "index.html", "lab-map.js", "live-map.js", "world-store.js", "motion.js", "point-map.html", "point-map.js", "point-view.js", "public.php", "reconstruction.js", "review-zip.js", "reviews.php", "room-map.js", "world-map.js", "xr-survey.js"],
+  "website": ["labels.js", "world-layout.js", "world-worker.js", "map-location.js", "pose-time.js", "app.js", "pair-log.js", "assets/peerjs-1-5-5.js", "handheld.js", "index.html", "lab-map.js", "live-map.js", "world-store.js", "motion.js", "point-map.html", "point-map.js", "point-view.js", "public.php", "reconstruction.js", "review-zip.js", "reviews.php", "room-map.js", "world-map.js", "xr-survey.js"],
   "islands": {
     "runtime": {
       "files": ["index.html", "app.js", "test_camera_recovery.py"],
@@ -92,18 +92,18 @@
       "files": ["lab-map.js", "test_turn.py", "test_live_map.py", "index.html", "docs/RECONSTRUCTION.md", "test_lab_map.py", "test_mapping_video.py", "test_map.py"],
       "entry": "createLabMap, observation and scenePanel for local or paired feeds",
       "consult": "Photo, feed and replay sampling, depth worker, lifetime, display, exports or session boundaries.",
-      "uses": ["tracking", "reconstruction", "points", "live-map"],
+      "uses": ["tracking", "reconstruction", "points", "live-map", "world-layout"],
       "rule": "Keep one aligned frame in flight. Never feed estimated locations into warning or room history."
     },
     "world-layout": {
-      "files": ["world-layout.js", "world-worker.js", "map-location.js", "test_layout.mjs", "test_sensors.py", "test_world_view.py", "docs/WORLD_LAYOUT.md"],
-      "entry": "register, components, combine, observeLocation and world-worker.js. See docs/WORLD_LAYOUT.md.",
-      "consult": "Visual joins, local world continuity, sensor permissions, location, compass or camera origins.",
+      "files": ["world-layout.js", "world-worker.js", "map-location.js", "pose-time.js", "test_layout.mjs", "test_sensors.py", "test_world_view.py", "docs/WORLD_LAYOUT.md"],
+      "entry": "register, components, combine, observeLocation, attitudeAt, peerClock and world-worker.js. See docs/WORLD_LAYOUT.md.",
+      "consult": "Visual joins, local world continuity, sensor permissions, frame timing, location, compass or camera origins.",
       "uses": ["live-map", "reconstruction"],
       "rule": "Only geometric agreement can align visual regions. Location fixes stay private and never define scale."
     },
     "live-map": {
-      "files": ["live-map.js", "world-store.js", "map-location.js", "test_live_map.py", "test_map.py", "docs/RECONSTRUCTION.md"],
+      "files": ["live-map.js", "world-store.js", "map-location.js", "pose-time.js", "test_live_map.py", "test_map.py", "docs/RECONSTRUCTION.md"],
       "entry": "publisher and subscribe for sbs.live/1, visit, areas, savedArea and changeWorld for local persistence",
       "consult": "Viewer discovery, feed visibility, retained geometry, reset, deletion, matching checkpoints or recovery across visits.",
       "uses": ["reconstruction"],

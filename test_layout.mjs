@@ -1,7 +1,8 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {register,components,position,combine,offset,orient} from './world-layout.js'
-import {bearing,readFix,readStatus,sensorMessage,sensorNumbers} from './map-location.js'
+import {attitudeAt,frameTime,watchVideo,peerClock,turned} from './pose-time.js'
+import {readTurns,bearing,readFix,readStatus,sensorMessage,sensorNumbers} from './map-location.js'
 
 function landmarks(n=35){
   let seed=23423
@@ -94,4 +95,52 @@ test('phone sensor status accepts known states only and stays separate from meas
   assert.equal(sensorMessage(sample),sensorMessage({...sample,heading:180,tilt:45}))
   assert.equal(sensorNumbers(sample),'Direction 0° · Tilt 24° up')
   assert.equal(sensorNumbers(null),'')
+})
+
+test('orientation uses frame time, interpolates across north and rejects stale or discontinuous readings',()=>{
+  const a=[359,179,0,0,false],b=[1,-179,2,0,false]
+  const samples=readTurns([[100,a],[20,b]],400)
+  assert.deepEqual(attitudeAt(samples,340),[0,-180,1,0,false])
+  assert.equal(attitudeAt(samples,456),null)
+  assert.equal(attitudeAt(samples,230),null)
+  assert.equal(attitudeAt(samples,null),null)
+  assert.equal(turned(a,b,4),false)
+  for(const other of [[90,179,0,0,false],[1,179,0,90,false],[1,179,0,0,true]]){
+    assert.equal(turned(a,other),true)
+    assert.equal(attitudeAt(readTurns([[100,a],[20,other]],400),340),null)
+  }
+  for(const invalid of [[[20,a],[23,b]],[[12,a],[12,b]],[[610,a]],[[0,[0]]],Array(25).fill([40,a])])
+    assert.deepEqual(readTurns(invalid,400),[])
+  assert.deepEqual(readTurns([[12,a]],null),[])
+})
+
+test('verified peer timing accounts for poll delay and rejects invented, slow and expired sync',()=>{
+  const clock=peerClock()
+  assert.equal(clock.align([90,110],245,250),null)
+  // Phone clock is 800 ms ahead, packets take 10 ms each way, poll waits 130 ms.
+  assert.equal(clock.align([clock.ping(100),910],1040,250),240)
+  assert.equal(clock.align([clock.ping(250),1090],1200,440),400)
+  assert.equal(clock.align(null,1220,500),420)
+  assert.equal(clock.align(null,1220,700),null)
+  assert.equal(clock.align(null,5000,4200),null)
+  assert.equal(clock.align([clock.ping(4200),5100],5120,4420),null)
+  assert.equal(clock.align([4200,5000],5120,4340),null)
+})
+
+test('remote frames need capture time, callbacks expire and stop with the feed',()=>{
+  assert.equal(frameTime(null,300,true),null)
+  assert.equal(frameTime(null,300,false),300)
+  assert.equal(frameTime({seen:270},300,false),270)
+  assert.equal(frameTime({seen:270},300,true),null)
+  assert.equal(frameTime({seen:270,capture:310},300,true),null)
+  assert.equal(frameTime({seen:80,capture:75},300,false),null)
+  let callback,cancelled
+  const clock=watchVideo({requestVideoFrameCallback(f){callback=f;return 4},cancelVideoFrameCallback(i){cancelled=i}})
+  callback(280,{captureTime:150})
+  assert.equal(clock.at(300,true),150)
+  assert.equal(clock.at(500,true),null)
+  clock.stop()
+  assert.equal(cancelled,4)
+  callback(610,{captureTime:530})
+  assert.equal(clock.at(630,true),null)
 })
