@@ -1,4 +1,4 @@
-import {readAttitude} from './map-location.js?v=40'
+import {readAttitude} from './map-location.js?v=41'
 // Camera frame +X right, +Y down, +Z forward. Length is arbitrary throughout.
 // No DOM, device, network or persistent storage dependencies.
 export const frameSchema='sbs.observations/1'
@@ -61,6 +61,30 @@ function boundary(gray,x,y){
     lines.push(i)
   }
   return lines.some(i=>lines.includes(i+8))?'edge':null
+}
+
+// A line between two corners has to sit on contrast in the picture.
+// Four of seven samples must agree which side is darker. A short gap can fail.
+// A blank floor, or a line that only crosses an edge, does not pass.
+export function lineSupported(gray, ax, ay, bx, by){
+  const dx=bx-ax, dy=by-ay, len=Math.hypot(dx, dy)
+  if(len<4) return false
+  const nx=-dy/len, ny=dx/len, diffs=[]
+  let samples=0
+  for(let step=2; step<=8; step++){
+    const t=step/10, x=ax+dx*t, y=ay+dy*t
+    const x1=Math.round(x+nx*2), y1=Math.round(y+ny*2)
+    const x2=Math.round(x-nx*2), y2=Math.round(y-ny*2)
+    if(x1<0 || y1<0 || x2<0 || y2<0 || x1>=W || y1>=H || x2>=W || y2>=H) continue
+    samples++
+    diffs.push(gray[y1*W+x1]-gray[y2*W+x2])
+  }
+  const strong=diffs.filter(diff=>Math.abs(diff)>=16)
+  if(samples<5 || strong.length<4) return false
+  const positive=strong.filter(diff=>diff>0).length
+  const sign=positive>=strong.length-positive ? 1 : -1
+  const hits=strong.filter(diff=>diff*sign>0).length
+  return hits>=4 && hits*2>=samples
 }
 
 // Inverse depth on a plane is linear in image coordinates. Fit the lower
@@ -450,7 +474,7 @@ export function sizeHints(current){
 // Score boundary points by how much verified geometry they belong to.
 // 1 corner, 2 line, 3 face, 4 face joined to another face, 5 sealed shell.
 // Relative units only. This never measures metres or changes a warning.
-export function structure(points){
+export function structure(points, supports){
   const nodes=points.filter(p=>p.source==='feature' && (p.kind==='corner'||p.kind==='edge') &&
     [p.x,p.y,p.height].every(Number.isFinite))
   const weight=new Map(nodes.filter(p=>p.kind==='corner').map(p=>[p.id,1]))
@@ -477,6 +501,8 @@ export function structure(points){
   }
   const linked=Array.from({length:n},()=>[])
   for(let i=0;i<n;i++)for(const j of adj[i])if(adj[j].includes(i)){
+    const a=ranked[i].id, b=ranked[j].id
+    if(typeof supports==='function' && !supports(Math.min(a,b), Math.max(a,b))) continue
     if(!linked[i].includes(j))linked[i].push(j)
     if(!linked[j].includes(i))linked[j].push(i)
   }
@@ -707,6 +733,7 @@ export function createReconstruction(seed={}){
   let anchors=seed.anchors??[]
   let {pose=identity(),landmarks=[],objects=[],ratio,source,accepted=0,nextId=1}=seed
   let previous,lastSeq=0,cameraKnown=false,outline=seed.outline??[],floor=seed.floor
+  const seenLines=new Set()
   // Legacy checkpoints stored fallback points on a unit-depth sheet.
   // Only reconsider single-view estimates, never overwrite triangulation.
   if(seed.accepted && !seed.depthVersion){
@@ -856,7 +883,22 @@ export function createReconstruction(seed={}){
         views:l.views,time:l.time,...(l.name?{width:l.width??null,size:l.size??null,score:l.score,clipped:l.clipped,visible:l.seq===seq}:{})
       }))
       if(cameraKnown)points.push({...coords(centre(pose)),source:'camera',name:'Camera estimate',id:0,time,views:1})
-      const built=structure(points)
+      const pixel=new Map()
+      if(cameraKnown)for(const p of points){
+        if(p.source!=='feature')continue
+        const seen=image(pose,[p.x,-p.height,-p.y])
+        if(!seen)continue
+        const x=(.5+seen[0]*fx)*W,y=(.5+seen[1]*fy)*H
+        if(x>=2 && y>=2 && x<W-2 && y<H-2)pixel.set(p.id,{x,y})
+      }
+      const built=structure(points,(a,b)=>{
+        const key=a+':'+b,left=pixel.get(a),right=pixel.get(b)
+        if(!left || !right)return seenLines.has(key)
+        const ok=lineSupported(gray,left.x,left.y,right.x,right.y)
+        if(ok)seenLines.add(key)
+        else seenLines.delete(key)
+        return ok
+      })
       for(const p of points){
         const tier=built.weight.get(p.id)
         if(tier)p.structure=tier

@@ -52,6 +52,13 @@
   ],
   "lessons_learned": [
     {
+      "heading": "Build 41 · A line has to appear in the picture",
+      "items": [
+        "A 33-second kitchen recording scored 4/5 on every structure sample. It stored up to 173 lines and 56 faces. 698 of the feature points were seen once, and only 7 corners returned from a second position. The lines were nearby dots, not edges of the fridge, the door or the table. Tracking was lost for 17 of the 25 samples, and the same mesh was copied while the phone moved.",
+        "Keep the corner. Add a line only when the current frame shows the same side darker along that line: at least four of seven samples, with contrast of 16 levels, and the two ends at least 4 pixels apart. A short gap may remain. A blank gap, or a line that only crosses an edge, comes out. A line that has already passed can stay while either end is out of view, and it is removed if both ends are visible and the picture no longer supports it. Do not store another copy of the mesh while tracking is lost. This is not a measurement, and it does not change a warning. The next useful recording is one object, held in view, with the phone moved slowly sideways."
+      ]
+    },
+    {
       "heading": "Build 40 · Live lines, and a link when recording stops",
       "items": [
         "The live picture and the review player draw a line only when both ends are matched in that view. A face is filled only when every corner of that face is matched. Tracking loss clears the drawing. Boxes stay on the warning overlay. Stopping a signed-in recording uploads the clip and shows the link. The server copy stays until Delete recording is pressed. No recording was uploaded while adding this."

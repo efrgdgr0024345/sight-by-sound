@@ -1,8 +1,8 @@
 // The studio hands off one aligned image and its detection list at a time.
 // Optional workers never block the tap loop or write room or review data.
-import {frameSchema,projections,overlayModel,liveFeatures,reviewGeometry,reviewPackage} from './reconstruction.js?v=40'
-import {visit,watchWorld} from './world-store.js?v=40'
-import {publisher} from './live-map.js?v=40'
+import {frameSchema,projections,overlayModel,liveFeatures,reviewGeometry,reviewPackage} from './reconstruction.js?v=41'
+import {visit,watchWorld} from './world-store.js?v=41'
+import {publisher} from './live-map.js?v=41'
 const $=id=>document.getElementById(id)
 
 export function observation(source,boxes,ratio,seq,time,context,origin){
@@ -156,7 +156,7 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null,attitude=()=>n
     if(!panel.open || !latest)return
     if(viewer.hidden){
       viewer.hidden=false
-      viewer.src='./point-map.html?v=40&estimate'
+      viewer.src='./point-map.html?v=41&estimate'
     }else send()
   }
   panel.addEventListener('toggle',()=>{
@@ -173,7 +173,7 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null,attitude=()=>n
     const now=performance.now()
     if(clock && now-lastTrail>=1000){
       const estimate=reviewGeometry(data)
-      if(estimate){
+      if(estimate && data.state!=='lost'){
         trail.push({videoMs:clock.videoMs,elapsedMs:clock.elapsedMs,estimate})
         if(trail.length>90)trail.shift()
         lastTrail=now
@@ -230,7 +230,7 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null,attitude=()=>n
     sync()
     const fail=message=>{if(active===job)stop(message)}
     try{
-      job.engine=new Worker(new URL('./reconstruction.js?v=40',import.meta.url),{type:'module'})
+      job.engine=new Worker(new URL('./reconstruction.js?v=41',import.meta.url),{type:'module'})
       job.engine.onerror=()=>fail('Mapping worker unavailable. Analysis can continue.')
       job.engine.onmessage=async ({data})=>{
         if(active!==job)return
@@ -323,7 +323,7 @@ export function createLabMap({photoBoxes,download,mapFix=()=>null,attitude=()=>n
       status.textContent='Loading depth model locally…'
       function loadDepth(){
         if(job!==active)return
-        const worker=job.depth=new Worker(new URL('./motion.js?v=40',import.meta.url),{type:'module'})
+        const worker=job.depth=new Worker(new URL('./motion.js?v=41',import.meta.url),{type:'module'})
         worker.onerror=()=>{if(job.depth===worker)fallback()}
         worker.onmessage=({data})=>{
           if(job!==active || job.depth!==worker)return

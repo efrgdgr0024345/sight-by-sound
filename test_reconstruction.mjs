@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {liveFeatures,cameraAxes,createMapper,createReconstruction,resumeArea,frameSchema,locate,triangulate,sizeHints,projections,structure,reviewGeometry,reviewPackage,overlayModel} from './reconstruction.js'
+import {liveFeatures,cameraAxes,createMapper,createReconstruction,resumeArea,frameSchema,locate,triangulate,sizeHints,projections,structure,reviewGeometry,reviewPackage,overlayModel,lineSupported} from './reconstruction.js'
 import {floorSpacing,readEstimate,readPoints} from './point-map.js'
 
 const pose={R:[[1,0,0],[0,1,0],[0,0,1]],t:[0,0,0]}
@@ -337,7 +337,22 @@ test('structure ranks a corner, a line, a face and a sealed shell',()=>{
     structure:{tier:closed.tier,faces:closed.faces,sealed:true}})
   assert.equal(read.structure.tier,5)
   assert.equal(read.points.every(p=>p.structure===5),true)
+  assert.equal(structure(cube,()=>false).edges.length,0)
+  assert.equal(structure(cube,()=>false).tier,1)
   assert.throws(()=>readEstimate({...read,points:read.points,edges:[{a:1,b:2,tier:9}]}))
+})
+
+test('image contrast keeps a real edge and drops a line across a blank area',()=>{
+  const gray=new Float32Array(160*120).fill(40)
+  for(let y=0;y<120;y++)for(let x=80;x<160;x++)gray[y*160+x]=110
+  assert.equal(lineSupported(gray,80,20,80,100),true)
+  assert.equal(lineSupported(gray,30,20,30,100),false)
+  assert.equal(lineSupported(gray,20,60,140,60),false)
+  for(let y=48;y<62;y++)for(let x=80;x<160;x++)gray[y*160+x]=40
+  assert.equal(lineSupported(gray,80,16,80,104),true)
+  for(let y=30;y<95;y++)for(let x=80;x<160;x++)gray[y*160+x]=40
+  assert.equal(lineSupported(gray,80,16,80,104),false)
+  assert.equal(lineSupported(gray,80,50,82,51),false)
 })
 
 test('a shared structure sample keeps dots and lines and drops descriptors',()=>{

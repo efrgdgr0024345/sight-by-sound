@@ -1,7 +1,7 @@
 // Build a single non-destructive view of the local world, including pre-32
 // saves. Only geometry and relative pin offsets leave this worker.
-import {areas,checkpoint,savedArea,pageSize,joins,rememberJoin} from './world-store.js?v=40'
-import {register,components,position,offset,orient} from './world-layout.js?v=40'
+import {areas,checkpoint,savedArea,pageSize,joins,rememberJoin} from './world-store.js?v=41'
+import {register,components,position,offset,orient} from './world-layout.js?v=41'
 const cache=new Map()
 const key=(a,b)=>JSON.stringify([a,b])
 const rank=p=>Math.imul(p.id,2654435761)>>>0

@@ -59,7 +59,7 @@ An estimate may add optional `edges` and `structure`. `edges` is an array of `{a
 | 4 | Side shared with another face |
 | 5 | Face set joined into a sealed shell |
 
-Lines are nearest consistent boundary neighbours, not a surface mesh. A face is a planar triangle or quad of corners, including boundary samples that lie between those corners. Sealed means every face side in that set is shared by exactly two faces and there are at least four faces. The viewer draws the lines in a score colour and prints the number on corners and object labels. Missing `edges` or `structure` remains valid. The score uses relative units, never changes tapping, and is not a detector confidence. A sealed score is still not a measured object or a free-space claim.
+Lines are nearest boundary neighbours that also sit on contrast in the current picture. A face is a planar triangle or quad of those confirmed lines. Seven samples are taken along the line, and at least four must show the same side darker by 16 grey levels. A line shorter than 4 pixels is rejected. A previously confirmed line can remain while one end is outside the picture. Seeing both ends without that contrast removes it. A lost camera adds no new trail sample. The score uses relative units, never changes tapping, and is not a detector confidence. A sealed score is still not a measured object or a free-space claim.
 
 ## Sharing a structure sample · Build 37
 
