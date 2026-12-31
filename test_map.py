@@ -142,10 +142,17 @@ with sync_playwright() as pw:
             assert p.evaluate('!reply.dots && reply.dotAge==null && Number.isFinite(reply.posePing)')
             p.evaluate('''()=>{
               window.timed=true
-              window.poller=setInterval(()=>{
+              const poll=()=>{
                 const turns=Array.from({length:24},(_,i)=>[(23-i)*24,phonePoll.attitude])
                 sendPoll({...phonePoll,time:performance.now()+5000,poseEcho:window.echo,turns})
-              },80)
+              }
+              window.poller=setInterval(poll,150)
+              // Include a poll at the instant matching pixels become available.
+              // A slow test machine may spend the entire 200 ms budget between ticks.
+              window.onMatch=new MutationObserver(()=>{
+                if(pointStatus.textContent.includes('recent map matches'))poll()
+              })
+              onMatch.observe(pointStatus,{childList:true})
             }''')
             p.wait_for_function("""()=>mapQuality.textContent.includes('Rotation aligned') &&
                 window.freshReply?.dots?.length>0""",timeout=30000)
@@ -154,6 +161,7 @@ with sync_playwright() as pw:
             assert p.evaluate('freshReply.dots.every(d=>d.length===3 && d.every(Number.isInteger))')
             p.evaluate("""()=>{
               clearInterval(poller)
+              onMatch.disconnect()
               sendPoll({time:performance.now()+5001,mapStatus:'off'})
             }""")
             p.wait_for_function("mapQuality.textContent.includes('Visual only')")
