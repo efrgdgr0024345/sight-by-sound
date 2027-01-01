@@ -14,6 +14,8 @@ For handheld use, select **Track camera turns without GPS** before starting the 
 
 **Show matched map points and lines** starts on. Green rims identify features matched to resolved map points. The live view checks both endpoints and the edge between them on the current picture. Marks disappear when they go stale or tracking fails. **Also show unconfirmed image features** adds diagnostic dots that can come from texture, reflections or shadows. Leave it off when judging the map. The paired phone can show fresh dots when the browser supplies video capture times. Inspect lines on the analysis screen.
 
+In **Point map → Layers**, **Model lines** shows the image-supported connections recorded for each area. Select **Lines only** to hide the surrounding dots, then rotate or zoom. Select an endpoint to inspect its neighbours. A dashed line has at least one provisional end. A solid line has two endpoints refined from separate views. Even a solid line can be a shadow, texture or incorrect match. Use **Show all** to restore the full view. Old point-only saves need another scan to acquire lines.
+
 For a quick check, keep a textured door frame in view. Slowly turn left and right, tilt up and down, then return. The corners should stay on the door frame or disappear until matched again. Take a small sideways step with an overlapping view to add evidence for depth. If the reported turn contradicts the picture, the map freezes. Return to a familiar view before moving on.
 
 **World map** brings earlier saves together in the same browser. It merges overlapping views when enough landmarks agree. Revisit familiar corners to help connect gaps. Unmatched views remain visible in the overview. Only matched geometry shares a 3D frame.

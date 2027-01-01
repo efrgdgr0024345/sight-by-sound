@@ -2,6 +2,14 @@
 
 **Rule 1 — Use a real video feed whenever possible.** Test camera and tapping changes with recorded footage through the camera input or a physical camera. Review the footage alongside tap times and directions. Include quiet scenes and people moving away. If video is unavailable, document the gap. Use synthetic shapes and enlarging photographs for additional controlled checks.
 
+## Build 43 · Verify connections after combining and reopening areas
+
+The reconstruction worker could return lines while the combined world and saved area readers returned only points. Count the links drawn in the viewer and reopen the saved map before calling a wireframe successful. Keep verified endpoints scoped to their original area. Never replace an unavailable connection with a nearest-neighbour guess. A late restart can create an empty area. Open an available populated area first, while keeping the empty area accessible.
+
+In Chromium 156, the public Build 41 received real TUM RGB-D Freiburg 1 recordings through a 15 Hz browser camera at normal speed. Only colour was supplied. Across two XYZ runs it tracked 17 of 27 processed inputs and 15 tracked updates reached the viewer before playback ended. Across two Desk runs it tracked 0 of 25. The saved world contained no connections. On XYZ, 10 of 31 worker lines with both ends matched agreed with an independent edge check. The check required 8 of 11 samples within about 3 pixels of a similarly oriented image edge. The control with the camera held fixed and a person walking past tracked all 9 inputs.
+
+The local Build 43 comparison saved 176 and 177 lines on XYZ. Only 23 and 10 respectively had two refined endpoints. Tracking succeeded on 22 of 52 processed inputs on XYZ and 1 of 57 on Desk. In a separate final XYZ check, 186 links and four closed outlines survived a reload. Those links formed 60 separate groups. The result is fragmented. Rendering a line is not evidence of an object boundary. These counts depend on the device, model timing and selected inputs. They do not measure handset drift. Test with a real phone, an independently measured object and held-out image views before relying on geometry. The display changes do not alter warning decisions.
+
 ## Build 42 · Check camera turns against the image
 
 A turn in place can move a corner many pixels while the camera centre barely moves. A late overlay and unconfirmed texture dots can both look like points sliding onto the floor. Check the current image before showing a match, and freeze the map if the picture contradicts the reported turn. A stable dot on a floor tile can be a genuine match. It does not establish the outline of an object.

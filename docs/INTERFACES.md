@@ -20,6 +20,8 @@ For example, a new native phone pose provider involves world, rooms, the provide
 - Preserve original observations, provenance and uncertainty. A detector category is not an item ID. An image point needs calibrated geometry before it can become a metric point. A timestamp from one device cannot establish latency on another without clock alignment.
 - Request the minimum permissions. Keep processing and storage local by default. Never put private evidence into a repository, public brief or unrelated export. Review retention, deletion and deliberate sharing whenever a boundary changes.
 
+Build 43 preserves [area connections](WORLD_LAYOUT.md#model-lines) through local storage, alignment and display. They reuse the optional lines and loops of `sbs.estimate/1`. The upload, phone channel, warnings and metric survey formats are unchanged.
+
 ## Existing connections
 
 | Provider → consumer | Contract | On failure |

@@ -144,3 +144,53 @@ test('remote frames need capture time, callbacks expire and stop with the feed',
   callback(610,{captureTime:530})
   assert.equal(clock.at(630,true),null)
 })
+
+import {retainedLines,pageLines} from './world-layout.js'
+import {readEstimate} from './point-map.js'
+
+const corner=(id,x=id*.01)=>({id,source:'feature',kind:'corner',name:'Corner',x,y:-1,height:0,views:1,time:1})
+const wire=(a,b,tier=2)=>({a,b,tier})
+test('world lines are bounded evidence, never inferred from nearby points or missing endpoints',()=>{
+  const points=[corner(1),corner(2),corner(4001),{...corner(3),source:'object'}]
+  const accepted=[wire(1,2,3),wire(2,4001,3),wire(1,4001,3)]
+  const first=retainedLines(null,{points,edges:[...accepted,wire(1,2),wire(1,3),wire(1,9),
+    wire(1,1),wire(2,1),wire(1,2,6),null],structure:{loops:[[1,2,4001],[1,2,3],[1,1,1]]}})
+  assert.deepEqual(first.edges,accepted)
+  assert.deepEqual(first.structure.loops,[[1,2,4001]])
+  assert.deepEqual(pageLines(first,points.slice(0,2)).edges,[accepted[0]])
+  assert.equal(pageLines(first,points.slice(2)).structure.faces,0)
+  assert.deepEqual(pageLines(undefined,points).edges,[])
+  // The third feature has retired. Only the first edge was tested and rejected.
+  const next=retainedLines(first,{points:points.slice(0,2),edges:[]})
+  assert.deepEqual(next.edges,accepted.slice(1))
+  assert.equal(next.structure.faces,0)
+  assert.equal(retainedLines(first,{points,edges:[]}).edges.length,0)
+  const many=Array.from({length:850},(_,i)=>corner(i+1))
+  assert.equal(retainedLines(null,{points:many,edges:many.map(p=>wire(p.id,p.id+1))}).edges.length,800)
+})
+
+test('combined lines follow region identities, verified aliases, live updates and sampling',()=>{
+  const left={id:'left',transform:components(['a'],[])[0][0].transform}
+  const right={...left,id:'right'}
+  const parts=[left,right],points=[]
+  for(const p of parts){
+    const side=p===left?-1:1
+    const active=[corner(1,0),corner(2,side),corner(3,side*2)]
+    p.wires=retainedLines(null,{points:active,edges:[wire(1,2),wire(2,3)]})
+    points.push(...position({points:active},p).points)
+  }
+  const group={parts,points,joins:[{from:'left',to:'right',ids:[[1,1],[2,2]]}]}
+  const coords=scene=>{
+    const valid=readEstimate(scene)
+    const byId=new Map(valid.points.map(p=>[p.id,p.x]))
+    return valid.edges.map(e=>[byId.get(e.a),byId.get(e.b)].sort((x,y)=>x-y))
+      .sort((a,b)=>a[0]-b[0])
+  }
+  assert.deepEqual(coords(combine(group)),[[-2,-1],[-1,0],[0,1],[1,2]])
+  const live={points:[corner(1,0),corner(2,.8)],edges:[],state:'tracking'}
+  assert.deepEqual(coords(combine(group,live,'right')),[[-2,-1],[-1,0],[.8,2]])
+  // No sampled endpoint, no segment. A second area's #3 cannot stand in.
+  assert.deepEqual(coords(combine({...group,points:points.slice(0,-1)})),[[-2,-1],[-1,0],[0,1]])
+  assert.equal(combine(group).points.length,5)
+  assert.deepEqual(group.points.map(p=>p.id),[1,2,3,1,2,3])
+})

@@ -1,4 +1,4 @@
-import {readAttitude} from './map-location.js?v=42'
+import {readAttitude} from './map-location.js?v=43'
 // Camera frame +X right, +Y down, +Z forward. Length is arbitrary throughout.
 // No DOM, device, network or persistent storage dependencies.
 export const frameSchema='sbs.observations/1'

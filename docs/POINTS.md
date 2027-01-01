@@ -2,6 +2,12 @@
 
 [The viewer](../point-map.html) has its own page and does not load the main camera or audio controllers. [point-view.js](../point-view.js) handles rendering, file selection, browser storage and the optional handheld session. [point-map.js](../point-map.js) is a DOM-free adapter. It imports only [world-map.js](../world-map.js). [handheld.js](../handheld.js) produces local snapshots. A second repository can supply the JSON directly.
 
+## Inspecting a wireframe
+
+**Model lines** defaults on for estimates. **Lines only** keeps the visible endpoints selectable, hides point symbols and fits the line view. Both endpoints must pass the active search and layer filters. The line count gives the number shown and the number available. Select a vertex to see linked IDs for this view. **Show all** clears isolation and filters. Thin dashed links include a provisional end. Solid links have two endpoints with more than one view. Endpoint refinement does not independently confirm the line or object identity.
+
+Saved model lines and outlines are estimates in relative units. A lost view freezes the last structure and removes the current camera marker. Selecting a previously saved area can show lines outside the current image. The live camera overlay has a separate, stricter freshness test. Measured surveys and manual room points never acquire connections from this layer. See [World map](WORLD_LAYOUT.md#model-lines) for identity, sampling and recovery.
+
 ## Automatic live view
 
 Open Point map in the same browser profile, origin and site directory as the active analysis page. The camera link follows that specific producer. Opening the viewer directly discovers a current producer. Live mode accepts only estimated geometry and shows a pink camera while a current pose exists. Choose Browse world & scans to browse without live updates taking over. Follow live map reconnects. An explicit room link opens that room.

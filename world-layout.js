@@ -160,9 +160,45 @@ export function offset(origin,fix){
   return {east:distance*Math.sin(angle),north:distance*Math.cos(angle),accuracy:fix.accuracy,heading:fix.heading}
 }
 
+// Store only observed boundary pairs. New evidence replaces the active
+// subgraph. A retired endpoint can still exist on an older point page.
+const lineKey=(a,b)=>a<b?a+':'+b:b+':'+a
+function graph(segments,polygons){
+  const pairs=new Map(),shapes=new Set(),loops=[]
+  for(const e of segments){
+    if(!e || !Number.isSafeInteger(e.a) || !Number.isSafeInteger(e.b) || e.a>=e.b ||
+      !Number.isInteger(e.tier) || e.tier<2 || e.tier>5)continue
+    const key=lineKey(e.a,e.b)
+    if(!pairs.has(key) && pairs.size<800)pairs.set(key,{a:e.a,b:e.b,tier:e.tier})
+  }
+  for(const loop of polygons){
+    if(loops.length>=80)break
+    if(!Array.isArray(loop) || loop.length<3 || loop.length>4 || new Set(loop).size!==loop.length ||
+       !loop.every((a,i)=>Number.isSafeInteger(a) && pairs.has(lineKey(a,loop[(i+1)%loop.length]))))continue
+    const key=[...loop].sort((a,b)=>a-b).join(':')
+    if(!shapes.has(key)){shapes.add(key);loops.push([...loop])}
+  }
+  const edges=[...pairs.values()]
+  return {edges,structure:{tier:Math.max(0,...edges.map(e=>e.tier)),faces:loops.length,sealed:false,loops}}
+}
+const featureIds=points=>new Set(points.filter(p=>p.source==='feature').map(p=>p.id))
+export function retainedLines(previous,scene){
+  const ids=featureIds(scene.points)
+  const edges=(scene.edges??[]).filter(e=>e && ids.has(e.a) && ids.has(e.b))
+  const old=(previous?.edges??[]).filter(e=>!ids.has(e.a) || !ids.has(e.b))
+  const past=(previous?.structure?.loops??[]).filter(loop=>loop.some(i=>!ids.has(i)))
+  return graph(edges.concat(old),[...(scene.structure?.loops??[]),...past])
+}
+// A page is a standalone estimate. The worker resolves cross-page lines
+// only after sampling all pages in the same area.
+export function pageLines(wires,points){
+  const ids=featureIds(points)
+  return graph((wires?.edges??[]).filter(e=>ids.has(e.a) && ids.has(e.b)),wires?.structure?.loops??[])
+}
+
 // Retain original IDs in storage and only combine verified feature pairs in
 // the view. Current revisions supersede cached copies from the worker.
-export function combine(group,active,id){
+export function combine(group,active,id,current=active){
   const part=group.parts.find(p=>p.id===id)
   const live=part && active?position(active,part):null
   const points=new Map()
@@ -184,8 +220,32 @@ export function combine(group,active,id){
       points.delete(right)
     }
   }
+  // The viewer expects numeric endpoint IDs. Namespace them for this view
+  // only, after resolving verified joins. The source IDs never change on disk.
+  const index=new Map(group.parts.map((p,i)=>[p.id,i])),vertices=new Map()
+  for(const [key,p] of points){
+    if(p.source!=='feature')continue
+    const n=p.id*index.size+index.get(p.region)
+    if(!Number.isSafeInteger(n))continue
+    vertices.set(key,n)
+    if(p.id!==n)points.set(key,{...p,id:n})
+  }
+  const segments=[],polygons=[]
+  // Prioritise the active region if a large world exceeds the display cap.
+  for(const region of part?[part,...group.parts.filter(p=>p!==part)]:group.parts){
+    const wires=live && part===region?retainedLines(region.wires,current):region.wires
+    if(!wires)continue
+    const vertex=n=>vertices.get(root(label(region.id,n)))
+    for(const e of wires.edges){
+      const a=vertex(e.a),b=vertex(e.b)
+      if(a==null || b==null || a===b)continue
+      segments.push({a:Math.min(a,b),b:Math.max(a,b),tier:e.tier})
+    }
+    for(const loop of wires.structure?.loops??[])polygons.push(loop.map(vertex))
+  }
   return {schema:'sbs.estimate/1',source:'live',state:live?.state??'tracking',
-    points:[...points.values()],direction:live?.direction??null,floor:live?live.floor:group.floor}
+    points:[...points.values()],direction:live?.direction??null,floor:live?live.floor:group.floor,
+    ...graph(segments,polygons)}
 }
 
 // Rotate an entire connected component together. In Top view -Y points
