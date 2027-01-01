@@ -1,6 +1,7 @@
 // Private to the analysis browser. Stored feature descriptors are sensitive.
 // Only the geometry goes to a viewer, never the matching checkpoint.
-import {readFix} from './map-location.js?v=42'
+import {retainedLines,pageLines} from './world-layout.js?v=43'
+import {readFix} from './map-location.js?v=43'
 const areaStore='sbs.world/1:'+new URL('.',import.meta.url).pathname
 let connection
 function open(){
@@ -85,7 +86,8 @@ export async function savedArea(id,page=0){
     const area=tx.objectStore('areas').get(id)
     const lower=page?[id,1,page*pageSize+1]:[id]
     const req=tx.objectStore('points').getAll(IDBKeyRange.bound(lower,[id,1,(page+1)*pageSize]),pageSize+96)
-    tx.oncomplete=()=>resolve({schema:'sbs.estimate/1',source:'live',state:'tracking',direction:null,floor:area.result?.floor,points:req.result})
+    tx.oncomplete=()=>resolve({schema:'sbs.estimate/1',source:'live',state:'tracking',direction:null,floor:area.result?.floor,
+      points:req.result,...pageLines(area.result?.wires,req.result)})
     tx.onabort=()=>reject(tx.error)
   })
 }
@@ -116,7 +118,8 @@ async function commit(id,scene,checkpoint,previous,fix,epoch){
         location={lat,lon,accuracy,heading,forward:scene.direction,at:scene.time,x:camera.x,y:camera.y,height:camera.height}
       }
       count=points.count(IDBKeyRange.bound([id],[id,2]))
-      count.onsuccess=()=>table.put({id,epoch,created:get.result?.created??get.result?.updated??scene.time,location,floor:scene.floor,updated:scene.time,accepted:scene.accepted,ratio:scene.ratio,
+      const wires=retainedLines(get.result?.wires,scene)
+      count.onsuccess=()=>table.put({id,epoch,wires,created:get.result?.created??get.result?.updated??scene.time,location,floor:scene.floor,updated:scene.time,accepted:scene.accepted,ratio:scene.ratio,
         features:checkpoint.landmarks.length,lastId:checkpoint.nextId-1,count:count.result},id)
     }
     tx.oncomplete=()=>resolve(count.result)

@@ -1,7 +1,7 @@
 // Optional, per-camera permission. Position and compass readings are never
 // included in diagnostics, review recordings or downloaded point snapshots.
-import {attitudeAt} from './pose-time.js?v=42'
-export {attitudeAt,peerClock,watchVideo,turned} from './pose-time.js?v=42'
+import {attitudeAt} from './pose-time.js?v=43'
+export {attitudeAt,peerClock,watchVideo,turned} from './pose-time.js?v=43'
 const range=(x,lo,hi)=>Number.isFinite(x) && x>=lo && x<=hi
 export function readFix(value){
   if(!value || !range(value.lat,-90,90) || !range(value.lon,-180,180) ||

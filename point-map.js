@@ -1,5 +1,5 @@
 // The points island consumes world-aligned observations. It never owns room storage.
-import {readSurvey,alignment} from './world-map.js?v=42'
+import {readSurvey,alignment} from './world-map.js?v=43'
 
 export const schema='sbs.points/1'
 export const sources=['depth','surface','wall','item','floor','manual']
@@ -149,6 +149,8 @@ export function readEstimate(data,limit=1100){
     check(Number.isInteger(s.tier) && s.tier>=0 && s.tier<=5 && Number.isInteger(s.faces) &&
       s.faces>=0 && s.faces<=80 && typeof s.sealed==='boolean','Invalid structure summary.')
     summary={tier:s.tier,faces:s.faces,sealed:s.sealed}
+    if(Array.isArray(s.loops))summary.loops=s.loops.slice(0,80).filter(loop=>
+      Array.isArray(loop) && [3,4].includes(loop.length) && loop.every(id=>ids.has(id))).map(loop=>[...loop])
   }
   return {schema:data.schema,floor,name:'Laptop estimate · '+data.source,source:data.source,state:data.state,points,direction,edges,structure:summary}
 }

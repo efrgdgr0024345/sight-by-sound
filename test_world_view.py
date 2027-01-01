@@ -25,10 +25,19 @@ with sync_playwright() as pw:
         if(old)points.push({...points[0],id:4001,name:'Later page'})
         points.push({source:'camera',x:0,y:0,height:0})
         const scene={points,time,ratio:4/3,state:'tracking',accepted:1,direction:{x:0,y:-1,height:0}}
+        if(!old){
+          scene.edges=[{a:1,b:2,tier:3},{a:1,b:3,tier:3},{a:2,b:3,tier:3}]
+          scene.structure={tier:3,faces:1,sealed:false,loops:[[1,2,3]]}
+        }
         const cp={landmarks,nextId:old?4002:landmarks.length+1,objects:[]}
         const visit=db.visit(()=>{})
         const id=await visit.save(scene,cp,old?null:{lat:0,lon,heading,accuracy:6,age:50})
         if(!id)throw Error('Failed to store test fragment')
+        const snap=await db.savedArea(id)
+        if(snap.edges.length!==(old?0:3) || snap.structure.faces!==(old?0:1))
+          throw Error('Lost area lines')
+        await visit.save({...scene,state:'lost',accepted:2,edges:[]},cp)
+        if((await db.savedArea(id)).edges.length!==snap.edges.length)throw Error('Lost frame changed lines')
       }
       await saveFragment(0,40,0,null,true)
       await saveFragment(40,80,.001,90)
@@ -42,9 +51,22 @@ with sync_playwright() as pw:
     assert viewer.locator('#room option').count()==1
     assert viewer.locator('#regions button').count()==3
     assert viewer.is_visible('#pins')
+    assert viewer.inner_text('#lineCount')=='3 / 3'
+    viewer.uncheck('#modelLines')
+    assert viewer.inner_text('#lineCount')=='0 / 3'
+    viewer.check('#modelLines')
+    assert viewer.inner_text('#lineCount')=='3 / 3'
+    assert 'provisional' in viewer.inner_text('#lineHint')
+    viewer.check('#wireOnly')
+    assert '3 lines · 3 endpoints' in viewer.inner_text('#count')
+    assert 'linked to' in viewer.inner_text('#detail')
+    viewer.uncheck('#modelLines')
+    assert not viewer.is_checked('#wireOnly') and viewer.is_disabled('#wireOnly')
+    viewer.click('#all')
     viewer.locator('#regions button').last.click()
     viewer.fill('#search','Later page')
     assert '1 of 41' in viewer.inner_text('#count')
+    assert viewer.inner_text('#lineCount')=='0 / 0'
     # This section sees the other two from a third viewpoint.
     page.evaluate('saveFragment(18,64,.001,90)')
     viewer.reload()
@@ -52,6 +74,11 @@ with sync_playwright() as pw:
     assert viewer.locator('#regions button').count()==2
     assert '81 of 81' in viewer.inner_text('#count'),viewer.inner_text('#count')
     assert 'approximate north' in viewer.inner_text('#worldHint')
+    assert viewer.inner_text('#lineCount')=='6 / 6'
+    viewer.fill('#search','Later page')
+    assert viewer.inner_text('#lineCount')=='0 / 6'
+    viewer.click('#all')
+    assert viewer.inner_text('#lineCount')=='6 / 6'
     assert '90°' in viewer.inner_text('#regions')
     assert viewer.evaluate("document.querySelector('#save').disabled")
     viewer.set_viewport_size({'width':360,'height':740})
@@ -78,6 +105,7 @@ with sync_playwright() as pw:
     viewer.wait_for_function("document.querySelector('#empty').textContent.includes('Empty world')")
     viewer.select_option('#room','archive0')
     viewer.wait_for_function("mode.textContent.includes('Archived world')")
+    assert viewer.inner_text('#lineCount')=='6 / 6'
     assert '81 of 81' in viewer.inner_text('#count')
     assert page.evaluate("""async()=>{
       const db=await import('./world-store.js')
@@ -104,6 +132,19 @@ with sync_playwright() as pw:
     viewer.wait_for_function("document.querySelector('#empty').textContent.includes('Empty world')")
     assert viewer.locator('#room option').count()==1
     print('Confirmed reset, archive isolation, cancel, delete all and stale writer protection passed')
+    # After a tracking restart the newest area can have no resolved depth.
+    # The populated area must open by default. Empty areas stay inspectable.
+    page.evaluate('saveFragment(40,80,.001,90)')
+    page.evaluate("""async()=>{
+      const db=await import('./world-store.js')
+      const pending={time:Date.now()+1000,accepted:1,state:'initial',points:[],ratio:4/3}
+      return db.visit(()=>{}).save(pending,{landmarks:[],objects:[],nextId:1})
+    }""")
+    viewer.reload()
+    viewer.wait_for_function("lineCount.textContent==='3 / 3'")
+    assert '40 of 40' in viewer.inner_text('#count')
+    viewer.locator('#regions button').first.click()
+    assert '0 of 0' in viewer.inner_text('#count')
     assert not errors,errors
     print('All pages, one world, GPS uncertainty, heading, bridge, deduplication and reopen passed')
     browser.close()

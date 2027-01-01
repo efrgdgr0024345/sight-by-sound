@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-build="42">
+<html lang="en" data-build="43">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
@@ -52,7 +52,9 @@ select,input[type=search]{width:100%;margin:7px 0}
 section label[for=room]{font-weight:700}
 #layers label{display:flex;align-items:center;gap:10px;min-height:37px;cursor:pointer}
 #layers span:last-child{margin-left:auto;font-variant-numeric:tabular-nums;color:#455d62;font-size:.93rem}
-#layers input{accent-color:#087567;width:20px;height:20px;min-height:20px;margin:0}
+#wireLayer label{display:flex;align-items:center;gap:10px;min-height:37px;cursor:pointer}
+#lineCount{margin-left:auto;font-variant-numeric:tabular-nums}
+#layers input,#wireLayer input{accent-color:#087567;width:20px;height:20px;min-height:20px;margin:0}
 .mark{display:inline-block;width:12px;height:12px;box-shadow:0 0 0 1px #173b4040;border-radius:50%}
 #detail{min-height:97px;overflow-wrap:anywhere;margin-top:8px}
 #detail strong{display:block}
@@ -130,7 +132,7 @@ footer{margin:18px 0 8px}
 </style>
 <header><div>
 <div class="brand"><svg width="33" height="31" viewBox="0 0 33 31" aria-hidden="true"><path d="M3 13v5M10 7v17M17 2v27M24 9v13M31 13v5" stroke="#94efd0" stroke-width="3.5" stroke-linecap="round"/></svg>Sight by Sound</div>
-<a href="./index.html?v=42#roomMap">Room editor</a>
+<a href="./index.html?v=43#roomMap">Room editor</a>
 </div></header>
 <main>
 <div class="bar">
@@ -181,6 +183,11 @@ footer{margin:18px 0 8px}
 <section>
 <div class="between"><h2>Layers</h2><button id="all" class="link">Show all</button></div>
 <div id="layers"></div>
+<div id="wireLayer" hidden>
+<label><input type="checkbox" checked id="modelLines"> Model lines <span id="lineCount"></span></label>
+<label><input type="checkbox" id="wireOnly"> Lines only</label>
+<p class="hint" id="lineHint"></p>
+</div>
 <p class="hint" id="floorStatus" hidden></p>
 <p id="flatHint" class="hint">Squares lie on the plan. Their height is unknown.</p>
 </section>
@@ -203,5 +210,5 @@ footer{margin:18px 0 8px}
 </div>
 <noscript>Enable JavaScript to read local point maps.</noscript>
 </main>
-<script type="module" src="./point-view.js?v=42"></script>
+<script type="module" src="./point-view.js?v=43"></script>
 </html>

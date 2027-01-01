@@ -1,7 +1,7 @@
 // Build a single non-destructive view of the local world, including pre-32
 // saves. Only geometry and relative pin offsets leave this worker.
-import {areas,checkpoint,savedArea,pageSize,joins,rememberJoin} from './world-store.js?v=42'
-import {register,components,position,offset,orient} from './world-layout.js?v=42'
+import {areas,checkpoint,savedArea,pageSize,joins,rememberJoin} from './world-store.js?v=43'
+import {register,components,position,offset,orient} from './world-layout.js?v=43'
 const cache=new Map()
 const key=(a,b)=>JSON.stringify([a,b])
 const rank=p=>Math.imul(p.id,2654435761)>>>0
@@ -78,6 +78,7 @@ async function build(epoch){
     const points=[]
     for(const part of parts){
       const a=meta.get(part.id)
+      part.wires=a.wires
       const scene=position({points:cache.get(part.id).points,floor:a.floor},part)
       if(scene.floor && (!floor || scene.floor.views>floor.views))floor=scene.floor
       if(a.location)part.pin=offset(origin,a.location)

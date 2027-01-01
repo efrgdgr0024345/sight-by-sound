@@ -1,5 +1,5 @@
-import {combine} from './world-layout.js?v=42'
-import {mostlyPlanar,floorSpacing,readEstimate,openMaps,readPoints,roomPoints,sources} from './point-map.js?v=42'
+import {combine} from './world-layout.js?v=43'
+import {mostlyPlanar,floorSpacing,readEstimate,openMaps,readPoints,roomPoints,sources} from './point-map.js?v=43'
 
 const $=id=>document.getElementById(id)
 const canvas=$('plot'),ctx=canvas.getContext('2d')
@@ -15,11 +15,19 @@ const palette={
 const tierColour=['#9aa8b5','#9aa8b5','#7eb6ff','#5dce8a','#ffb454','#f0c93a']
 const tierName=['','corner','line','face','joined sides','sealed']
 let following=false,liveStream,liveRun,liveArea,liveSeq=0,history=new Map()
-const world=import('./world-store.js?v=42').catch(()=>null)
+const world=import('./world-store.js?v=43').catch(()=>null)
 let map,visible=[],hits=[],selected=0,view,zoom=1,bounds,yaw=32,pitch=30
 let epoch=0,handled=0
 let rooms=[],scans=[],previews=[],volatile,loading=0,example=false
 const layers=new Map()
+let connections=[]
+const modelLines=$('modelLines'),wireOnly=$('wireOnly')
+modelLines.onchange=()=>{
+  if(!modelLines.checked)wireOnly.checked=false
+  filter(true)
+}
+wireOnly.onchange=()=>filter(true)
+const isolated=()=>isEstimate(map) && modelLines.checked && wireOnly.checked
 const fmt=n=>Number(n.toFixed(2))+(isEstimate(map)?' u':' m')
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n))
 const report=text=>{$('message').textContent=text}
@@ -64,8 +72,12 @@ function draw(){
   canvas.width=w*dpr;canvas.height=h*dpr
   ctx.scale(dpr,dpr)
   hits=[]
+  if(!isEstimate(map)){
+    connections=[]
+    $('wireLayer').hidden=true
+  }
   if(!map || !visible.length)return
-  const {x0,x1,y0,y1,z0,z1}=bounds
+  const {x0,x1,y0,y1,z0,z1}=isolated()?extents({...map,points:visible}):bounds
   const a=yaw*Math.PI/180,b=pitch*Math.PI/180
   const ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b)
   const dx=x1-x0,dy=y1-y0,dz=z1-z0
@@ -112,24 +124,24 @@ function draw(){
     axis(project(0,y1,0),'Y','#a2ceff')
     if(pitch<85 && z1>0)axis(project(0,0,z1),'H','#ffd591')
   }
-  if(isEstimate(map) && map.edges?.length){
-    const byId=new Map(map.points.map(p=>[p.source+':'+p.id,p]))
-    const shown=new Set(visible)
-    ctx.lineWidth=2
-    for(const e of map.edges){
-      const a=byId.get('feature:'+e.a),b=byId.get('feature:'+e.b)
-      if(!a || !b || !shown.has(a) || !shown.has(b))continue
-      ctx.globalAlpha=e.tier>=5?.95:e.tier>=3?.8:.55
-      line(project(a.x,a.y,a.height??0),project(b.x,b.y,b.height??0),tierColour[e.tier]||'#7eb6ff')
+  if(isEstimate(map) && modelLines.checked){
+    ctx.save()
+    ctx.lineCap='round'
+    for(const {a,b,tier,refined} of connections){
+      const focus=a===visible[selected] || b===visible[selected]
+      ctx.lineWidth=focus?3:2
+      ctx.globalAlpha=focus || refined?1:.78
+      ctx.setLineDash(refined?[]:[4,3])
+      line(project(a.x,a.y,a.height),project(b.x,b.y,b.height),tierColour[tier])
     }
-    ctx.globalAlpha=1
-    ctx.lineWidth=1
+    ctx.restore()
   }
   const radius=visible.length>3000?1.5:visible.length>200?2.5:5
   visible.forEach((p,i)=>{
     const [x,y]=project(p.x,p.y,p.height??0)
     if(x<0 || x>w || y<0 || y>h)return
     hits.push({x,y,i})
+    if(isolated())return
     ctx.fillStyle=palette[layerFor(p)][1]
     if(p.source==='camera' || p.source==='object'){
       const r=p.source==='camera'?7:6
@@ -196,6 +208,10 @@ function inspect(i){
         if(p.score<.5)name.textContent='Tentative '+name.textContent
       }
       if(p.source!=='camera')name.textContent+=' · '+(p.views>1?p.views+' views':'provisional')
+      if(p.source==='feature' && modelLines.checked){
+        const neighbours=connections.filter(e=>e.a===p || e.b===p).map(e=>'#'+(p===e.a?e.b:e.a).id)
+        if(neighbours.length)name.textContent+=' · linked to '+neighbours.join(', ')
+      }
       if(p.structure)name.textContent+=' · structure '+p.structure+'/5 '+tierName[p.structure]
       if(p.width && p.size)name.textContent+=' · '+fmt(p.width)+' × '+fmt(p.size)
     }
@@ -227,15 +243,38 @@ function filter(keep){
     num.textContent=counts.get(source)??0
     row.hidden=!map.points.some(p=>layerFor(p)===source)
   }
-  $('count').textContent=visible.length.toLocaleString()+' of '+map.points.length.toLocaleString()+' points'
+  // A line follows both endpoint filters and never supplies missing geometry.
+  connections=[]
+  $('wireLayer').hidden=!isEstimate(map)
+  if(isEstimate(map)){
+    const features=new Map(visible.filter(p=>p.source==='feature').map(p=>[p.id,p]))
+    for(const {a:left,b:right,tier} of map.edges){
+      const a=features.get(left),b=features.get(right)
+      if(a && b)connections.push({a,b,tier,refined:a.views>1 && b.views>1})
+    }
+    wireOnly.disabled=!modelLines.checked
+    if(isolated()){
+      const endpoints=new Set(connections.flatMap(({a,b})=>[a,b]))
+      visible=visible.filter(p=>endpoints.has(p))
+    }
+    const solid=connections.filter(e=>e.refined).length
+    $('lineCount').textContent=(modelLines.checked?connections.length:0)+' / '+map.edges.length
+    $('lineHint').textContent=!map.edges.length?'No recorded lines in this view.':
+      !modelLines.checked?'Lines hidden. Turn on Model lines to inspect connections.':
+      solid+' solid with both ends refined · '+(connections.length-solid)+' dashed with provisional ends. Lines are estimates.'
+  }
+  $('count').textContent=isolated()?connections.length+' lines · '+visible.length+' endpoints':
+    visible.length.toLocaleString()+' of '+map.points.length.toLocaleString()+' points'
   $('floorStatus').hidden=!isEstimate(map)
   $('floorStatus').textContent=map.floor?'Purple grid · Estimated floor from '+map.floor.views+' frames. Spacing in relative units, not metres.':'Floor unknown · Grid follows the local map axes.'
   $('flatHint').hidden=!map.points.some(p=>p.height===null)
   $('empty').hidden=!!visible.length
-  $('empty').textContent=map.points.length?'No matching points. Check layers or search.':isEstimate(map)?'No depth estimates yet.':'No measured points in this room yet.'
+  $('empty').textContent=isolated()?'No lines match this view. Show all layers or turn off Lines only.':map.points.length?'No matching points. Check layers or search.':isEstimate(map)?'No depth estimates yet.':'No measured points in this room yet.'
   inspect(before?Math.max(0,visible.findIndex(p=>p.region===before.region && p.source===before.source && p.id===before.id)):0)
 }
 function all(){
+  modelLines.checked=true
+  wireOnly.checked=false
   $('search').value=''
   $('scope').value=''
   for(const layer of layers.values())layer.input.checked=true
@@ -523,7 +562,7 @@ function refreshWorld(target){
   lastRead=Date.now()
   const request=new Promise((resolve,reject)=>{
     cancelRead=reject
-    worker??=new Worker(new URL('./world-worker.js?v=42',import.meta.url),{type:'module'})
+    worker??=new Worker(new URL('./world-worker.js?v=43',import.meta.url),{type:'module'})
     worker.onerror=()=>{worker.terminate();worker=null;reject(Error('World worker unavailable'))}
     worker.onmessage=({data})=>{
       if(data.error)return reject(Error('World storage unavailable'))
@@ -594,7 +633,7 @@ function overview(focus){
       if(current)return
       focusRegion=group.parts[0].id
       if(following){browse();load('world')}
-      else showWorld()
+      else showWorld(true)
     }
     nodes.push(button)
   }
@@ -607,8 +646,11 @@ function overview(focus){
     (pins.length?'The location inset shows camera headings and uncertainty circles.':
      groups.length>1?'View the same corners from both sides to connect them.':'Matched features update as the camera moves.')
 }
-function showWorld(){
-  const group=atlas.groups.find(g=>contains(g,focusRegion))??atlas.groups[0]
+function showWorld(explicit=false){
+  let group=atlas.groups.find(g=>contains(g,focusRegion))??atlas.groups[0]
+  // A restart just before stopping can leave an empty, provisional area.
+  // Open the most recent populated model unless the user chose that area.
+  if(!explicit && !group?.points.length)group=atlas.groups.find(g=>g.points.length)??group
   if(!group)throw Error('No saved geometry')
   focusRegion=group.parts[0].id
   bounds=null
@@ -621,7 +663,7 @@ function showWorld(){
 
 // Both viewers retain retired landmarks. A bounded, deterministic sample
 // keeps older parts visible instead of dropping a whole section at once.
-let frameKey,previousArea
+let frameKey,previousArea,lastTracked
 function showFrame(scene,key){
   if(readingEpoch!==undefined){invalidateWorld();readingEpoch=undefined}
   const current=readEstimate(scene)
@@ -629,8 +671,16 @@ function showFrame(scene,key){
   if(changed){
     previousArea=frameKey
     frameKey=key
+    lastTracked=null
     history=new Map()
     bounds=null
+  }
+  // Loss carries no new boundary evidence. Freeze the last accepted
+  // connections in this area while the camera marker disappears.
+  if(current.state!=='lost')lastTracked=current
+  else if(lastTracked){
+    current.edges=lastTracked.edges
+    current.structure=lastTracked.structure
   }
   const prior=history
   const remember=p=>prior.set(p.source+p.id,p.source==='object'?{...p,visible:false}:p)
@@ -648,7 +698,7 @@ function showFrame(scene,key){
     for(const p of current.points)points.set(p.source+p.id,p)
     const active={...current,points:[...points.values()]}
     const group=persistent && atlas?.groups.find(g=>contains(g,key))
-    showEstimate(group?combine(group,active,key):active,true,scene)
+    showEstimate(group?combine(group,active,key,lastTracked??current):active,true,scene)
     if(changed && !group)$('worldPanel').hidden=true
   }
   paintLive=paint
@@ -669,7 +719,7 @@ function worldChanged({action,epoch:next}){
   epoch=handled=next
   invalidateWorld()
   history.clear()
-  frameKey=previousArea=liveArea=liveRun=focusRegion=paintLive=null
+  lastTracked=frameKey=previousArea=liveArea=liveRun=focusRegion=paintLive=null
   $('regions').replaceChildren()
   $('pins').width=0
   $('worldTotal').textContent=$('worldHint').textContent=''
@@ -717,7 +767,7 @@ if(embedded){
   $('newWorld').onclick=()=>manageWorld('reset')
   $('deleteWorld').onclick=()=>manageWorld('delete')
   load(initial?'room'+initial[1]:undefined)
-  if(!initial)import('./live-map.js?v=42').then(({subscribe})=>{
+  if(!initial)import('./live-map.js?v=43').then(({subscribe})=>{
     liveStream=subscribe(onLive)
     if(liveStream && location.hash.startsWith('#feed=') && !following){
       $('liveBar').hidden=false
@@ -820,7 +870,7 @@ function onLive({state,run,scene}){
 
 async function setup(){
   if(!await navigator.xr?.isSessionSupported('immersive-ar'))throw Error()
-  const {walk}=await import('./handheld.js?v=42')
+  const {walk}=await import('./handheld.js?v=43')
   $('support').textContent='Scan without warning taps. Use a sighted helper. AR is available. The browser must also offer depth or surface tracking. Depth samples the whole view. Sparse mode measures the centre cross only.'
   const button=$('scan')
   button.disabled=false
